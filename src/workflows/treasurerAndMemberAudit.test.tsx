@@ -188,6 +188,19 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     const approveBtn = screen.getByRole('button', { name: /verify & approve/i });
     fireEvent.click(approveBtn);
 
+    // Final confirmation modal appears; clicking Go Back prevents accidental approval
+    expect(await screen.findByTestId('share-review-confirm-modal')).toBeDefined();
+    fireEvent.click(screen.getByTestId('cancel-share-review-confirm-btn'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('share-review-confirm-modal')).toBeNull();
+    });
+    expect(screen.getByTestId('pending-share-requests-panel')).toBeDefined();
+
+    // Re-click Verify & Approve and confirm in the final confirmation dialog
+    fireEvent.click(screen.getByRole('button', { name: /verify & approve/i }));
+    expect(await screen.findByTestId('share-review-confirm-modal')).toBeDefined();
+    fireEvent.click(screen.getByTestId('confirm-share-review-btn'));
+
     await waitFor(() => {
       expect(screen.queryByTestId('pending-share-requests-panel')).toBeNull();
     });
@@ -353,6 +366,8 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(panel.textContent).toContain('GCASH-ADV-1000');
 
     fireEvent.click(screen.getByRole('button', { name: /verify & approve/i }));
+    expect(await screen.findByTestId('share-review-confirm-modal')).toBeDefined();
+    fireEvent.click(screen.getByTestId('confirm-share-review-btn'));
     await waitFor(() => {
       expect(screen.queryByTestId('pending-share-requests-panel')).toBeNull();
     });
@@ -463,6 +478,19 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     // 2. Member pays the ₱2,000 advance interest later -> Treasurer clicks Mark Interest Paid & Activate
     const activateBtn = screen.getByRole('button', { name: /mark interest paid & activate/i });
     fireEvent.click(activateBtn);
+
+    // Final confirmation appears; clicking Go Back leaves it pending
+    expect(await screen.findByTestId('pending-committed-confirm-modal')).toBeDefined();
+    fireEvent.click(screen.getByTestId('cancel-pending-committed-confirm-btn'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('pending-committed-confirm-modal')).toBeNull();
+    });
+    expect(screen.getByTestId('member-pending-committed-panel')).toBeDefined();
+
+    // Confirm activation
+    fireEvent.click(screen.getByRole('button', { name: /mark interest paid & activate/i }));
+    expect(await screen.findByTestId('pending-committed-confirm-modal')).toBeDefined();
+    fireEvent.click(screen.getByTestId('confirm-pending-committed-btn'));
 
     await waitFor(() => {
       expect(screen.queryByTestId('member-pending-committed-panel')).toBeNull();

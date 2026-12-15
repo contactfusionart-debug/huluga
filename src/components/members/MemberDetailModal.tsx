@@ -22,7 +22,7 @@ import { formatCurrency, formatDate, formatPercent } from '../../utils/formatter
 import { getMemberCreditSummary } from '../../utils/creditLimit';
 import { calculateCreditScore } from '../../utils/creditScore';
 import { CreditScoreBadge } from '../common/CreditScoreBadge';
-import type { UserProfile, UserRole } from '../../types';
+import type { ShareRequest, UserProfile, UserRole } from '../../types';
 import { getInitials } from './MemberCard';
 import { MemberStatementModal } from './MemberStatementModal';
 import { cn } from '../../utils/cn';
@@ -67,6 +67,10 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
   const [addCommittedRefInput, setAddCommittedRefInput] = useState<string>('');
   const [isSavingCommitted, setIsSavingCommitted] = useState(false);
   const [approvingPendingCommitId, setApprovingPendingCommitId] = useState<string | null>(null);
+  const [pendingCommitConfirm, setPendingCommitConfirm] = useState<{
+    req: ShareRequest;
+    action: 'approved' | 'rejected';
+  } | null>(null);
   const [creditLimitInput, setCreditLimitInput] = useState<string>('');
   const [isUpdatingCreditLimit, setIsUpdatingCreditLimit] = useState(false);
   const [isStatementOpen, setIsStatementOpen] = useState(false);
@@ -195,7 +199,9 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
     <>
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => {
+        if (!pendingCommitConfirm) onClose();
+      }}
       title="Member Profile"
       description={`Detailed record and borrowing ledger for ${currentMember.fullName}`}
       size="lg"
@@ -571,17 +577,7 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
                           size="sm"
                           disabled={isBusy}
                           data-testid={`reject-pending-committed-${req.id}`}
-                          onClick={async () => {
-                            setApprovingPendingCommitId(req.id);
-                            try {
-                              await reviewShareRequest(req.id, 'rejected', 'Advance interest not paid');
-                              showToast('Pending committed share cancelled/rejected.', 'info');
-                            } catch (err: any) {
-                              showToast(err?.message || 'Failed to reject request.', 'error');
-                            } finally {
-                              setApprovingPendingCommitId(null);
-                            }
-                          }}
+                          onClick={() => setPendingCommitConfirm({ req, action: 'rejected' })}
                         >
                           Cancel
                         </Button>
@@ -590,24 +586,7 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
                           size="sm"
                           isLoading={isBusy}
                           data-testid={`approve-pending-committed-${req.id}`}
-                          onClick={async () => {
-                            setApprovingPendingCommitId(req.id);
-                            try {
-                              await reviewShareRequest(
-                                req.id,
-                                'approved',
-                                'Advance interest paid & verified'
-                              );
-                              showToast(
-                                `Marked advance interest (${formatCurrency(advAmount)}) paid & activated ${req.sharesCount} committed share(s).`,
-                                'success'
-                              );
-                            } catch (err: any) {
-                              showToast(err?.message || 'Failed to activate committed shares.', 'error');
-                            } finally {
-                              setApprovingPendingCommitId(null);
-                            }
-                          }}
+                          onClick={() => setPendingCommitConfirm({ req, action: 'approved' })}
                         >
                           Mark Interest Paid &amp; Activate
                         </Button>
@@ -1100,6 +1079,140 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
       isOpen={isStatementOpen}
       onClose={() => setIsStatementOpen(false)}
     />
+
+    <Modal
+      isOpen={Boolean(pendingCommitConfirm)}
+      onClose={() => {
+        if (!approvingPendingCommitId) setPendingCommitConfirm(null);
+      }}
+      title={
+        pendingCommitConfirm?.action === 'approved'
+          ? 'Confirm Committed Share Activation'
+          : 'Confirm Pending Share Cancellation'
+      }
+      description="Final confirmation required to avoid accidental approval."
+      size="sm"
+      footer={
+        pendingCommitConfirm ? (
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={Boolean(approvingPendingCommitId)}
+              onClick={() => setPendingCommitConfirm(null)}
+              data-testid="cancel-pending-committed-confirm-btn"
+            >
+              Go Back
+            </Button>
+            <Button
+              variant={pendingCommitConfirm.action === 'approved' ? 'primary' : 'danger'}
+              size="sm"
+              isLoading={approvingPendingCommitId === pendingCommitConfirm.req.id}
+              data-testid="confirm-pending-committed-btn"
+              onClick={async () => {
+                if (!reviewShareRequest || !pendingCommitConfirm) return;
+                const { req, action } = pendingCommitConfirm;
+                const advAmount = req.advanceInterestAmount || req.amount;
+                setApprovingPendingCommitId(req.id);
+                try {
+                  if (action === 'approved') {
+                    await reviewShareRequest(
+                      req.id,
+                      'approved',
+                      'Advance interest paid & verified'
+                    );
+                    showToast(
+                      `Marked advance interest (${formatCurrency(advAmount)}) paid & activated ${req.sharesCount} committed share(s).`,
+                      'success'
+                    );
+                  } else {
+                    await reviewShareRequest(req.id, 'rejected', 'Advance interest not paid');
+                    showToast('Pending committed share cancelled/rejected.', 'info');
+                  }
+                  setPendingCommitConfirm(null);
+                } catch (err: any) {
+                  showToast(
+                    err?.message ||
+                      (action === 'approved'
+                        ? 'Failed to activate committed shares.'
+                        : 'Failed to reject request.'),
+                    'error'
+                  );
+                } finally {
+                  setApprovingPendingCommitId(null);
+                }
+              }}
+            >
+              {pendingCommitConfirm.action === 'approved'
+                ? 'Confirm & Activate'
+                : 'Confirm Cancellation'}
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
+      {pendingCommitConfirm && (() => {
+        const { req, action } = pendingCommitConfirm;
+        const committedCap = Math.round(req.sharesCount * req.perShareValue * 100) / 100;
+        const advAmount = req.advanceInterestAmount || req.amount;
+        const rate = req.advanceInterestRate ?? settings?.defaultMonthlyInterestRate ?? 10;
+
+        return (
+          <div className="space-y-4" data-testid="pending-committed-confirm-modal">
+            <div
+              className={cn(
+                'flex items-start gap-2.5 p-3 rounded-xl border text-xs',
+                action === 'approved'
+                  ? 'bg-amber-50/80 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200'
+                  : 'bg-rose-50/80 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800/80 dark:text-rose-200'
+              )}
+            >
+              {action === 'approved' ? (
+                <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+              )}
+              <span>
+                {action === 'approved'
+                  ? `Only confirm if ${currentMember.fullName} has already paid the ${formatCurrency(advAmount)} (${rate}%) advance interest. This will activate their committed shares and record the advance interest in the treasury ledger.`
+                  : `This pending committed share request for ${currentMember.fullName} will be cancelled and will not be activated.`}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Member</span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {currentMember.fullName}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Committed Shares</span>
+                <span className="font-mono font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                  {req.sharesCount} {req.sharesCount === 1 ? 'share' : 'shares'} ({formatCurrency(committedCap)})
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-700/70">
+                <span className="text-zinc-600 dark:text-zinc-300 font-medium">
+                  Advance Interest ({rate}%)
+                </span>
+                <span className="font-mono text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(advAmount)}
+                </span>
+              </div>
+              {req.referenceNo && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-zinc-500 dark:text-zinc-400">Payment Ref</span>
+                  <span className="font-mono text-zinc-800 dark:text-zinc-200">
+                    {req.referenceNo}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+    </Modal>
     </>
   );
 };

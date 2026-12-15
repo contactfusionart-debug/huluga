@@ -381,6 +381,10 @@ describe('Loan Application & Member Self-Service Feature', () => {
       const approveBtn = screen.getByTestId('approve-application-button');
       fireEvent.click(approveBtn);
 
+      // Final confirmation dialog appears before approving
+      expect(await screen.findByTestId('loan-approval-confirm-modal')).toBeDefined();
+      fireEvent.click(screen.getByTestId('confirm-loan-approval-btn'));
+
       // Modal closes
       await waitFor(() => {
         expect(screen.queryByText('Review Loan Application')).toBeNull();
@@ -410,6 +414,9 @@ describe('Loan Application & Member Self-Service Feature', () => {
 
       const rejectBtn = screen.getByTestId('reject-application-button');
       fireEvent.click(rejectBtn);
+
+      expect(await screen.findByTestId('loan-approval-confirm-modal')).toBeDefined();
+      fireEvent.click(screen.getByTestId('confirm-loan-approval-btn'));
 
       await waitFor(() => {
         expect(screen.queryByText('Review Loan Application')).toBeNull();
@@ -499,8 +506,10 @@ describe('Loan Application & Member Self-Service Feature', () => {
       const approveBtn = (await screen.findByTestId('approve-application-button')) as HTMLButtonElement;
       expect(approveBtn.disabled).toBe(false);
 
-      // Approve the application
+      // Approve the application (requires final confirmation)
       fireEvent.click(approveBtn);
+      expect(await screen.findByTestId('loan-approval-confirm-modal')).toBeDefined();
+      fireEvent.click(screen.getByTestId('confirm-loan-approval-btn'));
 
       await waitFor(() => {
         expect(screen.queryByText('Review Loan Application')).toBeNull();
@@ -510,6 +519,28 @@ describe('Loan Application & Member Self-Service Feature', () => {
         const badge = screen.getByTestId('status-badge-app-co-accepted-test');
         expect(badge.textContent).toContain('Approved');
       });
+    });
+
+    it('canceling the final confirmation modal prevents accidental loan approval', async () => {
+      renderApplicationsPage(mockTreasurer);
+
+      const reviewBtn = await screen.findByTestId('review-button-app-3');
+      fireEvent.click(reviewBtn);
+
+      fireEvent.click(await screen.findByTestId('approve-application-button'));
+      expect(await screen.findByTestId('loan-approval-confirm-modal')).toBeDefined();
+
+      // Dismiss confirmation via Go Back
+      fireEvent.click(screen.getByTestId('cancel-loan-approval-confirm-btn'));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('loan-approval-confirm-modal')).toBeNull();
+      });
+
+      // Review modal stays open and application remains pending
+      expect(screen.getByText('Review Loan Application')).toBeDefined();
+      const apps = await adapter.getLoanApplications();
+      expect(apps.find((a) => a.id === 'app-3')?.status).toBe('pending');
     });
   });
 
@@ -524,8 +555,10 @@ describe('Loan Application & Member Self-Service Feature', () => {
       const disburseBtn = await screen.findByTestId('disburse-loan-button');
       expect(disburseBtn).toBeDefined();
 
-      // Click Disburse
+      // Click Disburse and confirm in final confirmation dialog
       fireEvent.click(disburseBtn);
+      expect(await screen.findByTestId('loan-approval-confirm-modal')).toBeDefined();
+      fireEvent.click(screen.getByTestId('confirm-loan-approval-btn'));
 
       // Modal should close
       await waitFor(() => {

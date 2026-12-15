@@ -59,6 +59,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
   const [disbursementRefNo, setDisbursementRefNo] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [activeAction, setActiveAction] = useState<'approve' | 'reject' | 'disburse' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'approve' | 'reject' | 'disburse' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -68,6 +69,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
       setDisbursementRefNo('');
       setIsSubmitting(false);
       setActiveAction(null);
+      setConfirmAction(null);
       setActionError(null);
     }
   }, [application, isOpen]);
@@ -139,6 +141,40 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
     application.status === 'rejected' ||
     application.status === 'cancelled';
 
+  // Open final confirmation dialogs (validate Disburse inputs first)
+  const requestApprove = () => {
+    if (!isTreasurer) return;
+    setActionError(null);
+    setConfirmAction('approve');
+  };
+
+  const requestReject = () => {
+    if (!isTreasurer) return;
+    setActionError(null);
+    setConfirmAction('reject');
+  };
+
+  const requestDisburse = () => {
+    if (!isTreasurer) return;
+    if (!hasSufficientFunds) {
+      setActionError(
+        `Insufficient available lending funds to disburse this loan. Available after reserve: ${formatCurrency(
+          creditSummary.availableFund
+        )}, Required: ${formatCurrency(application.requestedAmount)}.`
+      );
+      return;
+    }
+
+    const trimmedRef = disbursementRefNo.trim();
+    if (disbursementMethod === 'e-wallet' && !trimmedRef) {
+      setActionError('Please enter the E-Wallet reference number before disbursing.');
+      return;
+    }
+
+    setActionError(null);
+    setConfirmAction('disburse');
+  };
+
   // Approve application
   const handleApprove = async () => {
     if (!isTreasurer) return;
@@ -153,12 +189,14 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
         `Loan application #${application.id} for ${application.borrowerName} has been approved.`,
         'success'
       );
+      setConfirmAction(null);
       onSuccess?.();
       onClose();
     } catch (err: any) {
       const msg = err?.message || 'Failed to approve application.';
       setActionError(msg);
       showToast(msg, 'error');
+      setConfirmAction(null);
     } finally {
       setIsSubmitting(false);
       setActiveAction(null);
@@ -179,12 +217,14 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
         `Loan application #${application.id} for ${application.borrowerName} was rejected.`,
         'info'
       );
+      setConfirmAction(null);
       onSuccess?.();
       onClose();
     } catch (err: any) {
       const msg = err?.message || 'Failed to reject application.';
       setActionError(msg);
       showToast(msg, 'error');
+      setConfirmAction(null);
     } finally {
       setIsSubmitting(false);
       setActiveAction(null);
@@ -200,12 +240,14 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
           creditSummary.availableFund
         )}, Required: ${formatCurrency(application.requestedAmount)}.`
       );
+      setConfirmAction(null);
       return;
     }
 
     const trimmedRef = disbursementRefNo.trim();
     if (disbursementMethod === 'e-wallet' && !trimmedRef) {
       setActionError('Please enter the E-Wallet reference number before disbursing.');
+      setConfirmAction(null);
       return;
     }
 
@@ -228,22 +270,37 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
         )} has been disbursed ${methodNote} to ${application.borrowerName}. Active loan created and recorded in treasury.`,
         'success'
       );
+      setConfirmAction(null);
       onSuccess?.();
       onClose();
     } catch (err: any) {
       const msg = err?.message || 'Failed to disburse loan.';
       setActionError(msg);
       showToast(msg, 'error');
+      setConfirmAction(null);
     } finally {
       setIsSubmitting(false);
       setActiveAction(null);
     }
   };
 
+  const handleConfirmAction = async () => {
+    if (confirmAction === 'approve') {
+      await handleApprove();
+    } else if (confirmAction === 'disburse') {
+      await handleDisburse();
+    } else if (confirmAction === 'reject') {
+      await handleReject();
+    }
+  };
+
   return (
+    <>
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => {
+        if (!confirmAction && !isSubmitting) onClose();
+      }}
       title="Review Loan Application"
       description={`Application ID: ${application.id} • Submitted on ${formatDate(
         application.appliedDate
@@ -267,7 +324,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
               <Button
                 variant="danger"
                 size="md"
-                onClick={handleReject}
+                onClick={requestReject}
                 isLoading={isSubmitting && activeAction === 'reject'}
                 disabled={isSubmitting}
                 icon={<XCircle className="w-4 h-4" />}
@@ -281,7 +338,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
                 <Button
                   variant="secondary"
                   size="md"
-                  onClick={handleApprove}
+                  onClick={requestApprove}
                   isLoading={isSubmitting && activeAction === 'approve'}
                   disabled={
                     isSubmitting ||
@@ -303,7 +360,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
               <Button
                 variant="primary"
                 size="md"
-                onClick={handleDisburse}
+                onClick={requestDisburse}
                 isLoading={isSubmitting && activeAction === 'disburse'}
                 disabled={
                   isSubmitting ||
@@ -663,5 +720,120 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
         </div>
       </div>
     </Modal>
+
+    <Modal
+      isOpen={Boolean(confirmAction)}
+      onClose={() => {
+        if (!isSubmitting) setConfirmAction(null);
+      }}
+      title={
+        confirmAction === 'approve'
+          ? 'Confirm Loan Approval'
+          : confirmAction === 'disburse'
+          ? 'Confirm Loan Disbursement'
+          : 'Confirm Loan Rejection'
+      }
+      description="Final confirmation required to avoid accidental approval or release."
+      size="sm"
+      footer={
+        confirmAction ? (
+          <div className="flex items-center justify-end gap-2 w-full">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => setConfirmAction(null)}
+              data-testid="cancel-loan-approval-confirm-btn"
+            >
+              Go Back
+            </Button>
+            <Button
+              variant={confirmAction === 'reject' ? 'danger' : 'primary'}
+              size="sm"
+              isLoading={isSubmitting}
+              onClick={handleConfirmAction}
+              data-testid="confirm-loan-approval-btn"
+              className={
+                confirmAction === 'disburse'
+                  ? 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white'
+                  : undefined
+              }
+            >
+              {confirmAction === 'approve'
+                ? 'Confirm Approval'
+                : confirmAction === 'disburse'
+                ? 'Confirm Disbursement'
+                : 'Confirm Rejection'}
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
+      {confirmAction && (
+        <div className="space-y-4" data-testid="loan-approval-confirm-modal">
+          <div
+            className={cn(
+              'flex items-start gap-2.5 p-3 rounded-xl border text-xs',
+              confirmAction === 'reject'
+                ? 'bg-rose-50/80 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800/80 dark:text-rose-200'
+                : 'bg-amber-50/80 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200'
+            )}
+          >
+            {confirmAction === 'reject' ? (
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+            ) : (
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            )}
+            <span>
+              {confirmAction === 'approve'
+                ? `Please verify the borrower details and amount before approving. Approval marks this application ready for disbursement.`
+                : confirmAction === 'disburse'
+                ? `Double-check all figures before confirming. This will immediately release ${formatCurrency(application.requestedAmount)} from the treasury pool and create an active loan for ${application.borrowerName}.`
+                : `This application for ${application.borrowerName} will be marked rejected and cannot be disbursed.`}
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Borrower</span>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                {application.borrowerName}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Requested Principal</span>
+              <span className="font-mono text-sm font-bold tabular-nums text-zinc-900 dark:text-zinc-100">
+                {formatCurrency(application.requestedAmount)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">
+                Monthly Interest ({formatPercent(monthlyRate)})
+              </span>
+              <span className="font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                {formatCurrency(monthlyInterest)} / mo
+              </span>
+            </div>
+            {confirmAction === 'disburse' && (
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-700/70">
+                <span className="text-zinc-500 dark:text-zinc-400">Disbursement Method</span>
+                <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                  {disbursementMethod === 'e-wallet'
+                    ? `E-Wallet (${disbursementRefNo.trim()})`
+                    : 'Cash'}
+                </span>
+              </div>
+            )}
+            {reviewNotes.trim() && (
+              <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-700/70">
+                <span className="text-zinc-500 dark:text-zinc-400 block mb-0.5">Review Notes</span>
+                <span className="text-zinc-800 dark:text-zinc-200">{reviewNotes.trim()}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+    </>
   );
 };
