@@ -42,13 +42,16 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
   const {
     members,
     fundEntries,
+    shareRequests = [],
     loans,
     applications,
     settings,
     updateMemberRole,
     updateMemberCreditLimit,
     addFundEntry,
+    reviewShareRequest,
     settleCommittedShares,
+    addCommittedSharesForMember,
   } = useData();
   const { showToast } = useToast();
 
@@ -58,6 +61,12 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
   const [settleSharesInput, setSettleSharesInput] = useState<string>('');
   const [settleRefInput, setSettleRefInput] = useState<string>('');
   const [isSettlingCommitted, setIsSettlingCommitted] = useState(false);
+  const [isAddCommittedOpen, setIsAddCommittedOpen] = useState(false);
+  const [addCommittedSharesInput, setAddCommittedSharesInput] = useState<string>('1');
+  const [addCommittedPaidNow, setAddCommittedPaidNow] = useState<boolean>(false);
+  const [addCommittedRefInput, setAddCommittedRefInput] = useState<string>('');
+  const [isSavingCommitted, setIsSavingCommitted] = useState(false);
+  const [approvingPendingCommitId, setApprovingPendingCommitId] = useState<string | null>(null);
   const [creditLimitInput, setCreditLimitInput] = useState<string>('');
   const [isUpdatingCreditLimit, setIsUpdatingCreditLimit] = useState(false);
   const [isStatementOpen, setIsStatementOpen] = useState(false);
@@ -109,6 +118,20 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
   const totalContributed = useMemo(() => {
     return memberContributions.reduce((sum, e) => sum + (e.amount || 0), 0);
   }, [memberContributions]);
+
+  // Pending committed share requests (awaiting advance interest payment)
+  const pendingCommittedRequests = useMemo(() => {
+    if (!currentMember) return [];
+    return shareRequests.filter(
+      (r) =>
+        r.status === 'pending' &&
+        r.requestType === 'committed' &&
+        (r.memberId === currentMember.id ||
+          (r.memberName &&
+            currentMember.fullName &&
+            r.memberName.trim().toLowerCase() === currentMember.fullName.trim().toLowerCase()))
+    );
+  }, [shareRequests, currentMember]);
 
   // Member loans history
   const memberLoans = useMemo(() => {
@@ -487,6 +510,258 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
                       }}
                     >
                       Confirm Settlement ({formatCurrency(settlePreviewAmount)})
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Pending Committed Shares (Awaiting Advance Interest Payment) */}
+        {pendingCommittedRequests.length > 0 && (
+          <div
+            data-testid="member-pending-committed-panel"
+            className="rounded-xl border border-amber-300 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h4 className="text-sm font-semibold text-amber-950 dark:text-amber-100">
+                  Pending Committed Shares (Payment Required)
+                </h4>
+                <Badge variant="amber" size="sm" dot>
+                  Pending Payment
+                </Badge>
+              </div>
+              <span className="text-[11px] text-amber-800/85 dark:text-amber-300/85">
+                Inactive until advance interest is paid
+              </span>
+            </div>
+
+            <div className="divide-y divide-amber-200/70 dark:divide-amber-900/50 rounded-lg border border-amber-200/80 dark:border-amber-900/50 bg-white/90 dark:bg-zinc-900/80">
+              {pendingCommittedRequests.map((req) => {
+                const committedCap = Math.round(req.sharesCount * req.perShareValue * 100) / 100;
+                const advAmount = req.advanceInterestAmount || req.amount;
+                const isBusy = approvingPendingCommitId === req.id;
+
+                return (
+                  <div
+                    key={req.id}
+                    data-testid={`pending-committed-row-${req.id}`}
+                    className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 font-mono">
+                        {req.sharesCount} {req.sharesCount === 1 ? 'share' : 'shares'} ({formatCurrency(committedCap)}) ·{' '}
+                        <span className="text-amber-700 dark:text-amber-400">
+                          {formatCurrency(advAmount)} advance interest ({req.advanceInterestRate ?? settings?.defaultMonthlyInterestRate ?? 10}%)
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        Logged {formatDate(req.requestedDate)}
+                        {req.referenceNo ? ` · Ref: ${req.referenceNo}` : ''}
+                        {req.notes ? ` · ${req.notes}` : ''}
+                      </div>
+                    </div>
+
+                    {isTreasurer && reviewShareRequest && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isBusy}
+                          data-testid={`reject-pending-committed-${req.id}`}
+                          onClick={async () => {
+                            setApprovingPendingCommitId(req.id);
+                            try {
+                              await reviewShareRequest(req.id, 'rejected', 'Advance interest not paid');
+                              showToast('Pending committed share cancelled/rejected.', 'info');
+                            } catch (err: any) {
+                              showToast(err?.message || 'Failed to reject request.', 'error');
+                            } finally {
+                              setApprovingPendingCommitId(null);
+                            }
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          isLoading={isBusy}
+                          data-testid={`approve-pending-committed-${req.id}`}
+                          onClick={async () => {
+                            setApprovingPendingCommitId(req.id);
+                            try {
+                              await reviewShareRequest(
+                                req.id,
+                                'approved',
+                                'Advance interest paid & verified'
+                              );
+                              showToast(
+                                `Marked advance interest (${formatCurrency(advAmount)}) paid & activated ${req.sharesCount} committed share(s).`,
+                                'success'
+                              );
+                            } catch (err: any) {
+                              showToast(err?.message || 'Failed to activate committed shares.', 'error');
+                            } finally {
+                              setApprovingPendingCommitId(null);
+                            }
+                          }}
+                        >
+                          Mark Interest Paid &amp; Activate
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Treasurer Action: Add Committed Shares (Paid Now or Pay Interest Later) */}
+        {isTreasurer && addCommittedSharesForMember && (() => {
+          const shareVal = settings?.shareValue || 2000;
+          const rate = settings?.defaultMonthlyInterestRate ?? 10.0;
+          const parsedShares = Math.max(0, parseFloat(addCommittedSharesInput) || 0);
+          const committedCap = Math.round(parsedShares * shareVal * 100) / 100;
+          const advInt = Math.round(committedCap * (rate / 100) * 100) / 100;
+
+          return (
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    Add Committed Shares for Member
+                  </h4>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Log committed shares as <strong>Pending Payment</strong> if the member will pay the {formatPercent(rate)} advance interest later.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="open-add-committed-shares-btn"
+                  onClick={() => {
+                    setAddCommittedSharesInput('1');
+                    setAddCommittedPaidNow(false);
+                    setAddCommittedRefInput('');
+                    setIsAddCommittedOpen((prev) => !prev);
+                  }}
+                >
+                  {isAddCommittedOpen ? 'Close' : '+ Add Committed Shares'}
+                </Button>
+              </div>
+
+              {isAddCommittedOpen && (
+                <div
+                  data-testid="add-committed-shares-form"
+                  className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-3 text-xs"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label
+                        htmlFor="add-committed-shares-count"
+                        className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                      >
+                        Number of shares to commit
+                      </label>
+                      <input
+                        id="add-committed-shares-count"
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max="500"
+                        value={addCommittedSharesInput}
+                        onChange={(e) => setAddCommittedSharesInput(e.target.value)}
+                        data-testid="add-committed-shares-input"
+                        className="w-full px-3 py-1.5 text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="add-committed-ref"
+                        className="block text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                      >
+                        Payment Ref # (if paid now)
+                      </label>
+                      <input
+                        id="add-committed-ref"
+                        type="text"
+                        value={addCommittedRefInput}
+                        onChange={(e) => setAddCommittedRefInput(e.target.value)}
+                        placeholder="Leave blank if paying later"
+                        data-testid="add-committed-ref-input"
+                        className="w-full px-3 py-1.5 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-zinc-200/70 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setAddCommittedPaidNow(false)}
+                      data-testid="add-committed-mode-pending"
+                      className={cn(
+                        'py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
+                        !addCommittedPaidNow
+                          ? 'bg-white dark:bg-zinc-800 text-amber-800 dark:text-amber-300 shadow-2xs'
+                          : 'text-zinc-600 dark:text-zinc-400'
+                      )}
+                    >
+                      Pay Interest Later (Pending)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddCommittedPaidNow(true)}
+                      data-testid="add-committed-mode-paid"
+                      className={cn(
+                        'py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
+                        addCommittedPaidNow
+                          ? 'bg-white dark:bg-zinc-800 text-emerald-700 dark:text-emerald-400 shadow-2xs'
+                          : 'text-zinc-600 dark:text-zinc-400'
+                      )}
+                    >
+                      Interest Paid Now
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-zinc-600 dark:text-zinc-400">
+                      Committed: <strong className="text-zinc-900 dark:text-zinc-100">{formatCurrency(committedCap)}</strong> · Adv. Interest ({formatPercent(rate)}):{' '}
+                      <strong className="text-amber-700 dark:text-amber-400">{formatCurrency(advInt)}</strong>
+                    </span>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={parsedShares <= 0}
+                      isLoading={isSavingCommitted}
+                      data-testid="submit-add-committed-shares-btn"
+                      onClick={async () => {
+                        setIsSavingCommitted(true);
+                        try {
+                          await addCommittedSharesForMember({
+                            memberId: currentMember.id,
+                            sharesCount: parsedShares,
+                            paidNow: addCommittedPaidNow,
+                            referenceNo: addCommittedRefInput.trim() || undefined,
+                          });
+                          showToast(
+                            addCommittedPaidNow
+                              ? `Added ${parsedShares} committed share(s) & recorded ${formatCurrency(advInt)} advance interest.`
+                              : `Added ${parsedShares} committed share(s) in Pending Payment status (${formatCurrency(advInt)} advance interest due).`,
+                            'success'
+                          );
+                          setIsAddCommittedOpen(false);
+                        } catch (err: any) {
+                          showToast(err?.message || 'Failed to add committed shares.', 'error');
+                        } finally {
+                          setIsSavingCommitted(false);
+                        }
+                      }}
+                    >
+                      {addCommittedPaidNow ? 'Save & Record Paid Interest' : 'Save as Pending Payment'}
                     </Button>
                   </div>
                 </div>

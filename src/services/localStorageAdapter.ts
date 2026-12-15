@@ -358,6 +358,46 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     });
   }
 
+  async treasurerAddCommittedShares(input: {
+    memberId: string;
+    memberName: string;
+    sharesCount: number;
+    paidNow: boolean;
+    recordedBy: string;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<ShareRequest> {
+    const settings = await this.getSettings();
+    const perShareValue = settings.shareValue || 2000;
+    const interestRate = settings.defaultMonthlyInterestRate ?? 10.0;
+
+    const createdReq = await this.createShareRequest({
+      memberId: input.memberId,
+      memberName: input.memberName,
+      sharesCount: input.sharesCount,
+      perShareValue,
+      requestType: 'committed',
+      interestRate,
+      referenceNo: input.referenceNo,
+      notes:
+        input.notes?.trim() ||
+        (input.paidNow
+          ? undefined
+          : 'Pending advance interest payment (to be paid later)'),
+    });
+
+    if (input.paidNow) {
+      return this.reviewShareRequest(
+        createdReq.id,
+        'approved',
+        input.recordedBy || 'Treasurer',
+        'Advance interest paid upfront'
+      );
+    }
+
+    return createdReq;
+  }
+
   // --- Loan Applications ---
 
   async getLoanApplications(): Promise<LoanApplication[]> {

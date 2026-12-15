@@ -40,6 +40,8 @@ export interface EnrollMemberInput {
   phoneNumber?: string;
   sharesCount: number;
   enrollmentMode: 'paid' | 'committed';
+  /** For committed shares: true = advance interest paid upfront now; false = pending advance interest payment (to be paid later). Defaults to true. */
+  advanceInterestPaidNow?: boolean;
   creditLimit?: number;
   joinedDate?: string;
   notes?: string;
@@ -82,6 +84,13 @@ export interface DataContextValue {
     referenceNo?: string,
     notes?: string
   ) => Promise<FundEntry>;
+  addCommittedSharesForMember?: (input: {
+    memberId: string;
+    sharesCount: number;
+    paidNow: boolean;
+    referenceNo?: string;
+    notes?: string;
+  }) => Promise<ShareRequest>;
   createLoanApplication: (
     app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
   ) => Promise<LoanApplication>;
@@ -425,6 +434,49 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       }
     },
     [currentUser, refreshData]
+  );
+
+  const addCommittedSharesForMember = useCallback(
+    async (input: {
+      memberId: string;
+      sharesCount: number;
+      paidNow: boolean;
+      referenceNo?: string;
+      notes?: string;
+    }): Promise<ShareRequest> => {
+      setError(null);
+      try {
+        const target = members.find((m) => m.id === input.memberId);
+        if (!target) {
+          throw new Error('Member not found.');
+        }
+        const normalizedShares = Math.round(Number(input.sharesCount) * 100) / 100;
+        if (!Number.isFinite(normalizedShares) || normalizedShares <= 0 || normalizedShares > 500) {
+          throw new Error('Enter a valid number of shares (between 0.5 and 500).');
+        }
+        if (!adapterRef.current.treasurerAddCommittedShares) {
+          throw new Error('Adding committed shares is not supported by this adapter.');
+        }
+        const recordedBy =
+          currentUser?.fullName || currentUser?.username || 'Treasurer';
+        const result = await adapterRef.current.treasurerAddCommittedShares({
+          memberId: target.id,
+          memberName: target.fullName,
+          sharesCount: normalizedShares,
+          paidNow: input.paidNow,
+          recordedBy,
+          referenceNo: input.referenceNo,
+          notes: input.notes,
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to add committed shares.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [members, currentUser, refreshData]
   );
 
   const createLoanApplication = useCallback(
@@ -790,6 +842,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
             ? crypto.randomUUID()
             : `00000000-0000-4000-8000-${Date.now().toString().padStart(12, '0').slice(-12)}`;
 
+        const isCommittedPaidNow =
+          input.enrollmentMode === 'committed' && input.advanceInterestPaidNow !== false;
+
         const newProfile: UserProfile = {
           id,
           username,
@@ -802,8 +857,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           phoneNumber: input.phoneNumber?.trim() || undefined,
           joinedDate,
           status: 'active',
-          committedShares: input.enrollmentMode === 'committed' ? sharesCount : 0,
-          committedCapital: input.enrollmentMode === 'committed' ? capitalAmount : 0,
+          // Only activate committed shares immediately when advance interest is paid upfront;
+          // if paying later, keep committedShares at 0 until advance interest payment is verified.
+          committedShares: isCommittedPaidNow ? sharesCount : 0,
+          committedCapital: isCommittedPaidNow ? capitalAmount : 0,
           creditLimit:
             input.creditLimit !== undefined && input.creditLimit > 0
               ? Math.round(input.creditLimit * 100) / 100
@@ -827,21 +884,34 @@ export const DataProvider: React.FC<DataProviderProps> = ({
             date: joinedDate,
           });
         } else if (input.enrollmentMode === 'committed' && capitalAmount > 0) {
-          const interestRate = settings.defaultMonthlyInterestRate ?? 10.0;
-          const advanceInterest =
-            Math.round(capitalAmount * (interestRate / 100) * 100) / 100;
-          if (advanceInterest > 0) {
-            await adapterRef.current.addFundEntry({
-              type: 'deposit',
-              amount: advanceInterest,
-              direction: 'inflow',
+          if (isCommittedPaidNow) {
+            const interestRate = settings.defaultMonthlyInterestRate ?? 10.0;
+            const advanceInterest =
+              Math.round(capitalAmount * (interestRate / 100) * 100) / 100;
+            if (advanceInterest > 0) {
+              await adapterRef.current.addFundEntry({
+                type: 'deposit',
+                amount: advanceInterest,
+                direction: 'inflow',
+                memberId: created.id,
+                memberName: created.fullName,
+                recordedBy: currentUser?.id || currentUser?.fullName || 'Treasurer',
+                description:
+                  input.notes?.trim() ||
+                  `Advance interest for committed shares (${sharesCount} ${sharesCount === 1 ? 'share' : 'shares'} @ ${interestRate}%)`,
+                date: joinedDate,
+              });
+            }
+          } else if (adapterRef.current.treasurerAddCommittedShares) {
+            await adapterRef.current.treasurerAddCommittedShares({
               memberId: created.id,
               memberName: created.fullName,
-              recordedBy: currentUser?.id || currentUser?.fullName || 'Treasurer',
-              description:
+              sharesCount,
+              paidNow: false,
+              recordedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+              notes:
                 input.notes?.trim() ||
-                `Advance interest for committed shares (${sharesCount} ${sharesCount === 1 ? 'share' : 'shares'} @ ${interestRate}%)`,
-              date: joinedDate,
+                'Pending advance interest payment (to be paid later)',
             });
           }
         }
@@ -917,6 +987,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       cancelShareRequest,
       reviewShareRequest,
       settleCommittedShares,
+      addCommittedSharesForMember,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,
@@ -949,6 +1020,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       cancelShareRequest,
       reviewShareRequest,
       settleCommittedShares,
+      addCommittedSharesForMember,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,

@@ -34,6 +34,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
   const [sharesCount, setSharesCount] = useState<string>('1');
   const [creditLimit, setCreditLimit] = useState<string>('');
   const [enrollmentMode, setEnrollmentMode] = useState<'paid' | 'committed'>('paid');
+  const [advanceInterestPaidNow, setAdvanceInterestPaidNow] = useState<boolean>(true);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
     setSharesCount('1');
     setCreditLimit('');
     setEnrollmentMode('paid');
+    setAdvanceInterestPaidNow(true);
     setNotes('');
     setError(null);
   };
@@ -95,6 +97,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
         phoneNumber: phoneNumber.trim() || undefined,
         sharesCount: numericShares,
         enrollmentMode,
+        advanceInterestPaidNow: enrollmentMode === 'committed' ? advanceInterestPaidNow : undefined,
         creditLimit:
           parsedCreditLimit !== undefined && !isNaN(parsedCreditLimit) && parsedCreditLimit > 0
             ? parsedCreditLimit
@@ -105,7 +108,9 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
       showToast(
         enrollmentMode === 'paid'
           ? `${enrolled.fullName} enrolled with ${numericShares} paid share(s) (${formatCurrency(capitalTotal, currency)}).`
-          : `${enrolled.fullName} enrolled with ${numericShares} committed share(s) & ${formatCurrency(monthlyInterest, currency)} advance interest (${formatPercent(monthlyRate)}) recorded.`,
+          : advanceInterestPaidNow
+            ? `${enrolled.fullName} enrolled with ${numericShares} committed share(s) & ${formatCurrency(monthlyInterest, currency)} advance interest (${formatPercent(monthlyRate)}) recorded.`
+            : `${enrolled.fullName} enrolled with ${numericShares} committed share(s) in Pending Payment status until ${formatCurrency(monthlyInterest, currency)} advance interest is paid.`,
         'success'
       );
       resetForm();
@@ -380,24 +385,60 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
           {enrollmentMode === 'committed' && capitalTotal > 0 && (
             <div
               data-testid="enroll-committed-advance-interest-summary"
-              className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs space-y-1.5"
+              className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs space-y-2.5"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-amber-900/80 dark:text-amber-300/80">Committed share capital (unpaid)</span>
-                <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
-                  {formatCurrency(capitalTotal, currency)}
-                </span>
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-amber-100/70 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-900/60">
+                <button
+                  type="button"
+                  onClick={() => setAdvanceInterestPaidNow(true)}
+                  data-testid="enroll-committed-paid-now"
+                  className={cn(
+                    'py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
+                    advanceInterestPaidNow
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-2xs'
+                      : 'text-amber-900/80 dark:text-amber-300/80 hover:text-amber-950'
+                  )}
+                >
+                  Interest Paid Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdvanceInterestPaidNow(false)}
+                  data-testid="enroll-committed-pay-later"
+                  className={cn(
+                    'py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
+                    !advanceInterestPaidNow
+                      ? 'bg-white dark:bg-zinc-900 text-amber-800 dark:text-amber-300 shadow-2xs'
+                      : 'text-amber-900/80 dark:text-amber-300/80 hover:text-amber-950'
+                  )}
+                >
+                  Pay Interest Later (Pending)
+                </button>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-amber-900 dark:text-amber-200">
-                  Advance interest due now ({formatPercent(monthlyRate)})
-                </span>
-                <span className="font-mono font-bold text-amber-700 dark:text-amber-400">
-                  {formatCurrency(monthlyInterest, currency)}
-                </span>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-amber-900/80 dark:text-amber-300/80">Committed share capital (unpaid)</span>
+                  <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                    {formatCurrency(capitalTotal, currency)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-amber-900 dark:text-amber-200">
+                    {advanceInterestPaidNow
+                      ? `Advance interest due now (${formatPercent(monthlyRate)})`
+                      : `Pending advance interest (${formatPercent(monthlyRate)})`}
+                  </span>
+                  <span className="font-mono font-bold text-amber-700 dark:text-amber-400">
+                    {formatCurrency(monthlyInterest, currency)}
+                  </span>
+                </div>
               </div>
+
               <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 pt-1 border-t border-amber-200/70 dark:border-amber-900/50">
-                The {formatCurrency(monthlyInterest, currency)} advance interest will be automatically recorded as an inflow deposit in the fund ledger upon enrollment.
+                {advanceInterestPaidNow
+                  ? `The ${formatCurrency(monthlyInterest, currency)} advance interest will be automatically recorded as an inflow deposit in the fund ledger upon enrollment.`
+                  : `Committed shares will be saved in Pending Payment status and will NOT activate until the member pays the ${formatCurrency(monthlyInterest, currency)} advance interest and you approve it.`}
               </p>
             </div>
           )}

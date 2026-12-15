@@ -787,7 +787,9 @@ export const MemberDashboard: React.FC = () => {
                       dot
                     >
                       {req.status === 'pending'
-                        ? 'Pending Verification'
+                        ? req.requestType === 'committed'
+                          ? 'Pending Payment'
+                          : 'Pending Verification'
                         : req.status.charAt(0).toUpperCase() + req.status.slice(1)}
                     </Badge>
                     {req.status === 'pending' && (
@@ -1368,7 +1370,7 @@ export const MemberDashboard: React.FC = () => {
                 className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
               >
                 {shareRequestMode === 'committed'
-                  ? 'Advance Interest Payment Reference / Note'
+                  ? 'Advance Interest Payment Reference (leave blank if paying later)'
                   : 'Payment Reference / Note (optional)'}
               </label>
               <input
@@ -1376,7 +1378,11 @@ export const MemberDashboard: React.FC = () => {
                 type="text"
                 value={shareReference}
                 onChange={(e) => setShareReference(e.target.value)}
-                placeholder="e.g. GCash #1234 or Cash to Treasurer"
+                placeholder={
+                  shareRequestMode === 'committed'
+                    ? 'GCash ref # if paid now, or leave blank to pay later'
+                    : 'e.g. GCash #1234 or Cash to Treasurer'
+                }
                 data-testid="member-shares-note-input"
                 className="w-full min-h-[44px] px-3.5 py-2 text-base sm:text-sm rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-850 text-zinc-950 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:bg-white dark:focus-visible:bg-zinc-900 focus-visible:ring-2 focus-visible:ring-emerald-600/25 focus-visible:border-emerald-600"
               />

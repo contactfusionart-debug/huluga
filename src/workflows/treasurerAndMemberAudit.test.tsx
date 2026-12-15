@@ -427,4 +427,56 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
       expect(screen.getByTestId('stat-committed-capital').textContent).toContain('₱0.00');
     });
   });
+
+  it('Pending Payment Committed Shares: member commits 4 shares with "Pay Interest Later", stays Pending Payment until advance interest is paid and activated', async () => {
+    const adapter = new LocalStorageAdapter();
+    await adapter.resetToMockData();
+    await adapter.updateSettings({ shareValue: 5000, defaultMonthlyInterestRate: 10.0 });
+    window.localStorage.setItem('huluga_profiles', JSON.stringify([treasurer, memberJuan]));
+    window.localStorage.setItem('huluga_funds', JSON.stringify([]));
+    window.localStorage.setItem('huluga_loans', JSON.stringify([]));
+    window.localStorage.setItem('huluga_applications', JSON.stringify([]));
+    window.localStorage.setItem('huluga_payments', JSON.stringify([]));
+    window.localStorage.setItem('huluga_share_requests', JSON.stringify([]));
+
+    // 1. Treasurer adds 4 committed shares for Juan in "Pay Interest Later (Pending)" mode
+    render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/members']} />);
+    fireEvent.click(await screen.findByTestId(`inspect-member-btn-${memberJuan.id}`));
+    fireEvent.click(await screen.findByTestId('open-add-committed-shares-btn'));
+    fireEvent.change(screen.getByTestId('add-committed-shares-input'), {
+      target: { value: '4' },
+    });
+    fireEvent.click(screen.getByTestId('add-committed-mode-pending'));
+    fireEvent.click(screen.getByTestId('submit-add-committed-shares-btn'));
+
+    // Stays in Pending Payment status; NOT active committedShares and NOT cash on hand yet
+    const pendingPanel = await screen.findByTestId('member-pending-committed-panel');
+    expect(pendingPanel.textContent).toContain('Pending Payment');
+    expect(pendingPanel.textContent).toContain('4 shares');
+    expect(pendingPanel.textContent).toContain('₱20,000.00');
+    expect(pendingPanel.textContent).toContain('₱2,000.00');
+
+    const midProfiles = await adapter.getProfiles();
+    expect(midProfiles.find((p) => p.id === memberJuan.id)?.committedShares || 0).toBe(0);
+    expect((await adapter.getFundEntries()).length).toBe(0);
+
+    // 2. Member pays the ₱2,000 advance interest later -> Treasurer clicks Mark Interest Paid & Activate
+    const activateBtn = screen.getByRole('button', { name: /mark interest paid & activate/i });
+    fireEvent.click(activateBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('member-pending-committed-panel')).toBeNull();
+    });
+
+    // Now active committed shares = 4 (₱20,000 unpaid capital) and ₱2,000 advance interest recorded in fund ledger
+    const finalProfiles = await adapter.getProfiles();
+    const updatedJuan = finalProfiles.find((p) => p.id === memberJuan.id);
+    expect(updatedJuan?.committedShares).toBe(4);
+    expect(updatedJuan?.committedCapital).toBe(20000);
+
+    const entries = await adapter.getFundEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].type).toBe('deposit');
+    expect(entries[0].amount).toBe(2000);
+  });
 });

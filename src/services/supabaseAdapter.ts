@@ -666,6 +666,29 @@ export class SupabaseAdapter implements DatabaseAdapter {
     return mapFundEntryFromDb(row as DbFundEntry);
   }
 
+  async treasurerAddCommittedShares(input: {
+    memberId: string;
+    memberName: string;
+    sharesCount: number;
+    paidNow: boolean;
+    recordedBy: string;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<ShareRequest> {
+    const client = this.getClient();
+    const { data, error } = await client.rpc('treasurer_create_committed_share_request', {
+      p_member_id: input.memberId,
+      p_shares: input.sharesCount,
+      p_paid_now: Boolean(input.paidNow),
+      p_reference_no: input.referenceNo?.trim() || null,
+      p_notes: input.notes?.trim() || null,
+    });
+    if (error) throw new Error(error.message || 'Failed to add committed shares for member.');
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('Failed to record committed share commitment.');
+    return mapShareRequestFromDb(row as DbShareRequest);
+  }
+
   // --- Loan Applications ---
 
   async getLoanApplications(): Promise<LoanApplication[]> {

@@ -49,6 +49,15 @@ export interface DatabaseAdapter {
     referenceNo?: string;
     notes?: string;
   }): Promise<FundEntry>;
+  treasurerAddCommittedShares?(input: {
+    memberId: string;
+    memberName: string;
+    sharesCount: number;
+    paidNow: boolean;
+    recordedBy: string;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<ShareRequest>;
 
   // Loan applications
   getLoanApplications(): Promise<LoanApplication[]>;

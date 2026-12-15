@@ -54,9 +54,23 @@ export const MemberCard: React.FC<MemberCardProps> = ({
   onInspect,
   className,
 }) => {
-  const { fundEntries, loans, settings } = useData();
+  const { fundEntries, shareRequests = [], loans, settings } = useData();
   const shareValue = settings?.shareValue || DEFAULT_SHARE_VALUE;
   const currency = settings?.currencySymbol || '₱';
+
+  const pendingCommittedShares = useMemo(() => {
+    return shareRequests
+      .filter(
+        (r) =>
+          r.status === 'pending' &&
+          r.requestType === 'committed' &&
+          (r.memberId === member.id ||
+            (r.memberName &&
+              member.fullName &&
+              r.memberName.trim().toLowerCase() === member.fullName.trim().toLowerCase()))
+      )
+      .reduce((sum, r) => sum + r.sharesCount, 0);
+  }, [shareRequests, member]);
 
   const { computedContributed, computedShares } = useMemo(() => {
     const matching = fundEntries.filter(
@@ -218,6 +232,14 @@ export const MemberCard: React.FC<MemberCardProps> = ({
             {(member.committedShares ?? 0) > 0 && (
               <span className="text-[11px] font-mono text-amber-700 dark:text-amber-400 block mt-0.5">
                 +{formatShares(member.committedShares || 0)} committed (unpaid)
+              </span>
+            )}
+            {pendingCommittedShares > 0 && (
+              <span
+                data-testid={`member-pending-committed-${member.id}`}
+                className="text-[11px] font-mono text-amber-600 dark:text-amber-300 block mt-0.5"
+              >
+                +{formatShares(pendingCommittedShares)} committed (pending payment)
               </span>
             )}
           </div>
