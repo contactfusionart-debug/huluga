@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  FileText,
   Copy,
   Check,
   Printer,
@@ -10,6 +9,7 @@ import {
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
+import { BrandMark } from '../common/BrandMark';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { calculateLoanSummary } from '../../services/interestEngine';
@@ -247,9 +247,7 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
         {/* Official Member Header + Standing Badge */}
         <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-850/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <span className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" aria-hidden="true" />
-            </span>
+            <BrandMark size="md" />
             <div>
               <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
                 {member.fullName}

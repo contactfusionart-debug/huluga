@@ -129,7 +129,10 @@ export const LoginPage: React.FC = () => {
 
       <main className="flex-1 flex items-center justify-center px-4 py-8">
         <div className="w-full max-w-[400px] space-y-5">
-          <div className="text-center space-y-1.5">
+          <div className="text-center space-y-2">
+            <div className="flex justify-center">
+              <BrandMark size="xl" className="shadow-card rounded-2xl" />
+            </div>
             <h1 className="text-2xl font-bold tracking-[-0.025em] text-zinc-950 dark:text-zinc-50">
               {mode === 'login' ? 'Sign in to Huluga' : 'Join Huluga'}
             </h1>

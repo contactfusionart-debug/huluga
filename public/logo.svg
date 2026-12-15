@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="huluga-logo-bg" x1="6" y1="2" x2="58" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B3B2E"/>
+      <stop offset="55%" stop-color="#07261E"/>
+      <stop offset="100%" stop-color="#041712"/>
+    </linearGradient>
+    <linearGradient id="huluga-logo-em" x1="30" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#huluga-logo-bg)"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" stroke="#34D399" stroke-opacity="0.24" stroke-width="1.5"/>
+  <path d="M15 17.5 C15 15.567 16.567 14 18.5 14 H20.5 C22.433 14 24 15.567 24 17.5 V27.5 H33.2 L28.4 36.5 H24 V46.5 C24 48.433 22.433 50 20.5 50 H18.5 C16.567 50 15 48.433 15 46.5 V17.5 Z" fill="#FFFFFF"/>
+  <path d="M49 46.5 C49 48.433 47.433 50 45.5 50 H43.5 C41.567 50 40 48.433 40 46.5 V36.5 H30.8 L35.6 27.5 H40 V17.5 C40 15.567 41.567 14 43.5 14 H45.5 C47.433 14 49 15.567 49 17.5 V46.5 Z" fill="url(#huluga-logo-em)"/>
+</svg>
