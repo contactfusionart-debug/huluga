@@ -105,7 +105,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
       showToast(
         enrollmentMode === 'paid'
           ? `${enrolled.fullName} enrolled with ${numericShares} paid share(s) (${formatCurrency(capitalTotal, currency)}).`
-          : `${enrolled.fullName} enrolled with ${numericShares} committed share(s) (${formatCurrency(monthlyInterest, currency)}/mo interest).`,
+          : `${enrolled.fullName} enrolled with ${numericShares} committed share(s) & ${formatCurrency(monthlyInterest, currency)} advance interest (${formatPercent(monthlyRate)}) recorded.`,
         'success'
       );
       resetForm();
@@ -367,15 +367,40 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
             >
               <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                 <CalendarClock className="w-4 h-4 text-amber-600" />
-                <span>Commit Shares (No Capital Yet)</span>
+                <span>Commit Shares (Advance Interest)</span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                Join with <strong className="font-mono text-zinc-800 dark:text-zinc-200">₱0</strong> upfront; pay{' '}
-                <strong className="font-mono text-amber-700 dark:text-amber-400">{formatCurrency(monthlyInterest, currency)}/mo</strong>{' '}
-                interest ({formatPercent(monthlyRate)}/mo) until cycle end.
+                Commit <strong className="font-mono text-zinc-800 dark:text-zinc-200">{formatCurrency(capitalTotal, currency)}</strong>; collect{' '}
+                <strong className="font-mono text-amber-700 dark:text-amber-400">{formatCurrency(monthlyInterest, currency)}</strong>{' '}
+                advance interest ({formatPercent(monthlyRate)}) upfront now.
               </p>
             </button>
           </div>
+
+          {enrollmentMode === 'committed' && capitalTotal > 0 && (
+            <div
+              data-testid="enroll-committed-advance-interest-summary"
+              className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs space-y-1.5"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-amber-900/80 dark:text-amber-300/80">Committed share capital (unpaid)</span>
+                <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                  {formatCurrency(capitalTotal, currency)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-amber-900 dark:text-amber-200">
+                  Advance interest due now ({formatPercent(monthlyRate)})
+                </span>
+                <span className="font-mono font-bold text-amber-700 dark:text-amber-400">
+                  {formatCurrency(monthlyInterest, currency)}
+                </span>
+              </div>
+              <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 pt-1 border-t border-amber-200/70 dark:border-amber-900/50">
+                The {formatCurrency(monthlyInterest, currency)} advance interest will be automatically recorded as an inflow deposit in the fund ledger upon enrollment.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Notes */}

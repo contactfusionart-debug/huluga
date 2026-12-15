@@ -41,6 +41,7 @@ export interface FundEntry {
 }
 
 export type ShareRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type ShareRequestType = 'paid' | 'committed';
 
 export type AnnouncementCategory = 'info' | 'important' | 'payment';
 
@@ -61,6 +62,9 @@ export interface ShareRequest {
   sharesCount: number;
   perShareValue: number;
   amount: number;
+  requestType?: ShareRequestType;
+  advanceInterestRate?: number;
+  advanceInterestAmount?: number;
   status: ShareRequestStatus;
   referenceNo?: string;
   notes?: string;

@@ -112,6 +112,7 @@ export const MemberDashboard: React.FC = () => {
 
   // Dec 15–31 share request sheet state (verified by treasurer before approval)
   const [sharesToAdd, setSharesToAdd] = useState<string>('1');
+  const [shareRequestMode, setShareRequestMode] = useState<'paid' | 'committed'>('paid');
   const [shareReference, setShareReference] = useState<string>('');
   const [shareError, setShareError] = useState<string | null>(null);
   const [isSubmittingShares, setIsSubmittingShares] = useState(false);
@@ -245,8 +246,22 @@ export const MemberDashboard: React.FC = () => {
     [parsedSharesToAdd, shareValue]
   );
 
-  const projectedShareCapital = metrics.paidShareCapital + addedCapitalPreview;
-  const projectedTotalShares = metrics.paidShares + parsedSharesToAdd;
+  const advanceInterestPreview = useMemo(
+    () => Math.round(addedCapitalPreview * (monthlyRate / 100) * 100) / 100,
+    [addedCapitalPreview, monthlyRate]
+  );
+
+  const amountDueNowPreview =
+    shareRequestMode === 'committed' ? advanceInterestPreview : addedCapitalPreview;
+
+  const projectedShareCapital =
+    shareRequestMode === 'committed'
+      ? metrics.paidShareCapital
+      : metrics.paidShareCapital + addedCapitalPreview;
+  const projectedTotalShares =
+    shareRequestMode === 'committed'
+      ? (memberProfile?.committedShares || 0) + parsedSharesToAdd
+      : metrics.paidShares + parsedSharesToAdd;
 
   const adjustShares = (delta: number) => {
     const current = Number(sharesToAdd);
@@ -278,13 +293,17 @@ export const MemberDashboard: React.FC = () => {
       await requestMemberShares(
         parsedSharesToAdd,
         undefined,
-        shareReference.trim() || undefined
+        shareReference.trim() || undefined,
+        shareRequestMode
       );
       showToast(
-        `Submitted request for ${formatShares(parsedSharesToAdd)} (${formatCurrency(addedCapitalPreview, currency)}). Waiting for treasurer payment verification.`,
+        shareRequestMode === 'committed'
+          ? `Submitted commit request for ${formatShares(parsedSharesToAdd)} with ${formatCurrency(advanceInterestPreview, currency)} advance interest (${monthlyRate}%). Waiting for treasurer verification.`
+          : `Submitted request for ${formatShares(parsedSharesToAdd)} (${formatCurrency(addedCapitalPreview, currency)}). Waiting for treasurer payment verification.`,
         'info'
       );
       setSharesToAdd('1');
+      setShareRequestMode('paid');
       setShareReference('');
       setIsAddSharesModalOpen(false);
     } catch (err: any) {
@@ -712,12 +731,23 @@ export const MemberDashboard: React.FC = () => {
                   className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <span className="font-mono font-semibold text-zinc-950 dark:text-zinc-100">
-                      +{formatShares(req.sharesCount)}
-                    </span>{' '}
-                    <span className="text-zinc-500 dark:text-zinc-400">
-                      ({formatCurrency(req.amount, currency)} @ {formatCurrency(req.perShareValue, currency)}/share)
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono font-semibold text-zinc-950 dark:text-zinc-100">
+                        {req.requestType === 'committed'
+                          ? `Commit +${formatShares(req.sharesCount)}`
+                          : `+${formatShares(req.sharesCount)}`}
+                      </span>
+                      {req.requestType === 'committed' && (
+                        <Badge variant="amber" size="sm">
+                          {req.advanceInterestRate ?? monthlyRate}% Adv. Interest
+                        </Badge>
+                      )}
+                      <span className="text-zinc-500 dark:text-zinc-400">
+                        {req.requestType === 'committed'
+                          ? `(${formatCurrency(req.amount, currency)} advance interest on ${formatCurrency(req.sharesCount * req.perShareValue, currency)})`
+                          : `(${formatCurrency(req.amount, currency)} @ ${formatCurrency(req.perShareValue, currency)}/share)`}
+                      </span>
+                    </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                       Requested {formatDate(req.requestedDate)}
                       {req.referenceNo ? ` · Ref: ${req.referenceNo}` : ''}
@@ -1146,6 +1176,42 @@ export const MemberDashboard: React.FC = () => {
             className="space-y-5"
             data-testid="member-add-shares-form"
           >
+            {/* Share Type Selector: Pay Capital Now vs Commit Shares (Advance Interest) */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-850 border border-zinc-200/80 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setShareRequestMode('paid');
+                  setShareError(null);
+                }}
+                data-testid="member-share-mode-paid"
+                className={cn(
+                  'min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer',
+                  shareRequestMode === 'paid'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-2xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                )}
+              >
+                Pay Capital Now
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShareRequestMode('committed');
+                  setShareError(null);
+                }}
+                data-testid="member-share-mode-committed"
+                className={cn(
+                  'min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer',
+                  shareRequestMode === 'committed'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 shadow-2xs ring-1 ring-amber-300 dark:ring-amber-800'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                )}
+              >
+                Commit Shares ({monthlyRate}%)
+              </button>
+            </div>
+
             {/* Giant Touch-Friendly Share Stepper */}
             <div className="space-y-2.5">
               <label
@@ -1220,26 +1286,62 @@ export const MemberDashboard: React.FC = () => {
                   {formatCurrency(shareValue, currency)}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500 dark:text-zinc-400">Amount to pay</span>
-                <span
-                  className="font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400"
-                  data-testid="member-shares-calculated-amount"
-                >
-                  +{formatCurrency(addedCapitalPreview, currency)}
-                </span>
-              </div>
-              <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between">
-                <span className="text-zinc-700 dark:text-zinc-300 font-medium">
-                  Projected Total ({formatShares(projectedTotalShares)})
-                </span>
-                <span
-                  className="font-mono tabular-nums font-bold text-zinc-950 dark:text-zinc-50"
-                  data-testid="member-shares-projected-total"
-                >
-                  {formatCurrency(projectedShareCapital, currency)}
-                </span>
-              </div>
+
+              {shareRequestMode === 'committed' ? (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-zinc-500 dark:text-zinc-400">Committed share value</span>
+                    <span className="font-mono tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
+                      {formatCurrency(addedCapitalPreview, currency)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-amber-800 dark:text-amber-300 font-medium">
+                      Advance interest due now ({monthlyRate}%)
+                    </span>
+                    <span
+                      className="font-mono tabular-nums font-bold text-amber-700 dark:text-amber-400"
+                      data-testid="member-shares-advance-interest"
+                    >
+                      {formatCurrency(advanceInterestPreview, currency)}
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between">
+                    <span className="text-zinc-700 dark:text-zinc-300 font-medium">
+                      Projected Committed Shares
+                    </span>
+                    <span
+                      className="font-mono tabular-nums font-bold text-zinc-950 dark:text-zinc-50"
+                      data-testid="member-shares-projected-total"
+                    >
+                      {formatShares(projectedTotalShares)}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-zinc-500 dark:text-zinc-400">Amount to pay</span>
+                    <span
+                      className="font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400"
+                      data-testid="member-shares-calculated-amount"
+                    >
+                      +{formatCurrency(addedCapitalPreview, currency)}
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between">
+                    <span className="text-zinc-700 dark:text-zinc-300 font-medium">
+                      Projected Total ({formatShares(projectedTotalShares)})
+                    </span>
+                    <span
+                      className="font-mono tabular-nums font-bold text-zinc-950 dark:text-zinc-50"
+                      data-testid="member-shares-projected-total"
+                    >
+                      {formatCurrency(projectedShareCapital, currency)}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Optional Payment Reference */}
@@ -1248,7 +1350,9 @@ export const MemberDashboard: React.FC = () => {
                 htmlFor="member-shares-ref"
                 className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
               >
-                Payment Reference / Note (optional)
+                {shareRequestMode === 'committed'
+                  ? 'Advance Interest Payment Reference / Note'
+                  : 'Payment Reference / Note (optional)'}
               </label>
               <input
                 id="member-shares-ref"
@@ -1262,7 +1366,9 @@ export const MemberDashboard: React.FC = () => {
             </div>
 
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Your treasurer will be notified right away. Share capital is credited after payment is verified.
+              {shareRequestMode === 'committed'
+                ? `Committing shares requires paying ${monthlyRate}% advance interest (${formatCurrency(advanceInterestPreview, currency)}) upfront. Your treasurer will verify this payment before approving your committed shares.`
+                : 'Your treasurer will be notified right away. Share capital is credited after payment is verified.'}
             </p>
 
             {shareError && (
@@ -1284,7 +1390,9 @@ export const MemberDashboard: React.FC = () => {
               disabled={parsedSharesToAdd <= 0}
               data-testid="member-add-shares-submit"
             >
-              Submit Request · {formatCurrency(addedCapitalPreview, currency)}
+              {shareRequestMode === 'committed'
+                ? `Submit Commit · ${formatCurrency(amountDueNowPreview, currency)} Adv. Interest`
+                : `Submit Request · ${formatCurrency(amountDueNowPreview, currency)}`}
             </Button>
           </form>
         ) : (

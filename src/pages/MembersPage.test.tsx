@@ -390,7 +390,7 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       expect(screen.queryByTestId('member-detail-modal')).toBeNull();
     });
 
-    it('enrolls a new member with committed shares without paying capital upfront', async () => {
+    it('enrolls a new member with committed shares and records required advance interest deposit', async () => {
       renderMembersPage(mockTreasurer);
 
       const enrollBtn = await screen.findByTestId('enroll-member-button');
@@ -406,6 +406,7 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
         target: { value: '2' },
       });
       fireEvent.click(screen.getByTestId('enroll-mode-committed'));
+      expect(screen.getByTestId('enroll-committed-advance-interest-summary').textContent).toContain('₱200.00');
       fireEvent.click(screen.getByTestId('submit-enroll-member'));
 
       await waitFor(async () => {
@@ -417,7 +418,13 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       });
 
       const entries = await adapter.getFundEntries();
-      expect(entries.find((e) => e.memberName === 'Mateo Cruz')).toBeUndefined();
+      const mateoEntries = entries.filter((e) => e.memberName === 'Mateo Cruz');
+      // Paid share capital contribution must remain 0; advance interest is recorded as a deposit inflow
+      expect(mateoEntries.find((e) => e.type === 'contribution')).toBeUndefined();
+      const advEntry = mateoEntries.find((e) => e.type === 'deposit');
+      expect(advEntry).toBeDefined();
+      expect(advEntry?.amount).toBe(200); // 5% mock rate of ₱4,000 committed capital
+      expect(advEntry?.description).toMatch(/advance interest for committed shares/i);
       expect(await screen.findByText(/\+2 shares committed \(unpaid\)/i)).toBeDefined();
     });
   });

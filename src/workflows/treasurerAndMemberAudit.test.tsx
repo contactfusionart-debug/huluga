@@ -315,4 +315,61 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(reminder).toContain('Huluga Community Fund');
     expect(reminder).toContain('₱');
   });
+
+  it('Member Committed Share Request: requires 10% advance interest upfront and credits committed shares + deposit inflow on treasurer approval', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-12-20T10:00:00+08:00'));
+
+    // Configure treasurer's live settings: ₱5,000/share and 10% monthly rate
+    const adapter = new LocalStorageAdapter();
+    await adapter.resetToMockData();
+    await adapter.updateSettings({ shareValue: 5000, defaultMonthlyInterestRate: 10.0 });
+
+    // 1. Member chooses "Commit Shares (10%)" for 2 shares (₱10,000 committed -> ₱1,000 advance interest)
+    const mView = render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
+    expect(await screen.findByTestId('member-dashboard')).toBeDefined();
+
+    fireEvent.click(screen.getByTestId('member-open-add-shares-btn'));
+    fireEvent.click(await screen.findByTestId('member-share-mode-committed'));
+    fireEvent.click(screen.getByTestId('member-shares-increment')); // 1 -> 2 shares
+    fireEvent.change(screen.getByTestId('member-shares-note-input'), {
+      target: { value: 'GCASH-ADV-1000' },
+    });
+
+    expect(screen.getByTestId('member-shares-advance-interest').textContent).toContain('₱1,000.00');
+    fireEvent.submit(screen.getByTestId('member-add-shares-form'));
+
+    expect(await screen.findByTestId('member-share-requests-list')).toBeDefined();
+    expect(screen.getByTestId('member-share-requests-list').textContent).toContain('Commit +2 shares');
+    expect(screen.getByTestId('member-share-requests-list').textContent).toContain('₱1,000.00');
+    mView.unmount();
+
+    // 2. Treasurer verifies advance interest payment and approves
+    const tView = render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />);
+    const panel = await screen.findByTestId('pending-share-requests-panel');
+    expect(panel.textContent).toContain('Commit +2 shares');
+    expect(panel.textContent).toContain('10% Adv. Interest');
+    expect(panel.textContent).toContain('₱1,000.00');
+    expect(panel.textContent).toContain('GCASH-ADV-1000');
+
+    fireEvent.click(screen.getByRole('button', { name: /verify & approve/i }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('pending-share-requests-panel')).toBeNull();
+    });
+    tView.unmount();
+
+    // 3. Verify committed shares updated on profile and advance interest recorded as deposit inflow
+    const profiles = await adapter.getProfiles();
+    const updatedJuan = profiles.find((p) => p.id === memberJuan.id);
+    expect(updatedJuan?.committedShares).toBe(2);
+    expect(updatedJuan?.committedCapital).toBe(10000);
+
+    const entries = await adapter.getFundEntries();
+    const advDeposit = entries.find(
+      (e) => e.memberId === memberJuan.id && e.type === 'deposit' && e.referenceNo === 'GCASH-ADV-1000'
+    );
+    expect(advDeposit).toBeDefined();
+    expect(advDeposit?.amount).toBe(1000);
+    expect(advDeposit?.direction).toBe('inflow');
+  });
 });

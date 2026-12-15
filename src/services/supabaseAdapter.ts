@@ -132,6 +132,9 @@ interface DbShareRequest {
   shares_count: number;
   per_share_value: number;
   amount: number;
+  request_type?: import('../types').ShareRequestType | null;
+  advance_interest_rate?: number | null;
+  advance_interest_amount?: number | null;
   status: ShareRequestStatus;
   reference_no?: string | null;
   notes?: string | null;
@@ -320,6 +323,11 @@ function mapShareRequestFromDb(row: DbShareRequest): ShareRequest {
     sharesCount: Number(row.shares_count),
     perShareValue: Number(row.per_share_value),
     amount: Number(row.amount),
+    requestType: row.request_type === 'committed' ? 'committed' : 'paid',
+    advanceInterestRate:
+      row.advance_interest_rate != null ? Number(row.advance_interest_rate) : 0,
+    advanceInterestAmount:
+      row.advance_interest_amount != null ? Number(row.advance_interest_amount) : 0,
     status: row.status,
     referenceNo: row.reference_no || undefined,
     notes: row.notes || undefined,
@@ -588,6 +596,8 @@ export class SupabaseAdapter implements DatabaseAdapter {
     memberName: string;
     sharesCount: number;
     perShareValue: number;
+    requestType?: import('../types').ShareRequestType;
+    interestRate?: number;
     referenceNo?: string;
     notes?: string;
   }): Promise<ShareRequest> {
@@ -599,6 +609,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       p_shares: input.sharesCount,
       p_notes: input.notes?.trim() || null,
       p_reference_no: input.referenceNo?.trim() || null,
+      p_request_type: input.requestType === 'committed' ? 'committed' : 'paid',
     });
     if (error) throw new Error(error.message || 'Failed to submit share contribution request.');
     const row = Array.isArray(data) ? data[0] : data;

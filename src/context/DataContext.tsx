@@ -67,7 +67,8 @@ export interface DataContextValue {
   requestMemberShares?: (
     sharesCount: number,
     notes?: string,
-    referenceNo?: string
+    referenceNo?: string,
+    requestType?: import('../types').ShareRequestType
   ) => Promise<ShareRequest>;
   cancelShareRequest?: (id: string) => Promise<ShareRequest>;
   reviewShareRequest?: (
@@ -292,7 +293,12 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   );
 
   const requestMemberShares = useCallback(
-    async (sharesCount: number, notes?: string, referenceNo?: string): Promise<ShareRequest> => {
+    async (
+      sharesCount: number,
+      notes?: string,
+      referenceNo?: string,
+      requestType: import('../types').ShareRequestType = 'paid'
+    ): Promise<ShareRequest> => {
       setError(null);
       try {
         if (!currentUser) {
@@ -312,11 +318,14 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         }
 
         const shareValue = settings.shareValue || 2000;
+        const interestRate = settings.defaultMonthlyInterestRate ?? 10.0;
         const result = await adapterRef.current.createShareRequest({
           memberId: currentUser.id,
           memberName: currentUser.fullName,
           sharesCount: normalizedShares,
           perShareValue: shareValue,
+          requestType,
+          interestRate,
           referenceNo,
           notes,
         });
@@ -328,7 +337,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [currentUser, settings.shareValue, refreshData]
+    [currentUser, settings.shareValue, settings.defaultMonthlyInterestRate, refreshData]
   );
 
   const cancelShareRequest = useCallback(
@@ -779,6 +788,24 @@ export const DataProvider: React.FC<DataProviderProps> = ({
               `Initial share capital (${sharesCount} ${sharesCount === 1 ? 'share' : 'shares'})`,
             date: joinedDate,
           });
+        } else if (input.enrollmentMode === 'committed' && capitalAmount > 0) {
+          const interestRate = settings.defaultMonthlyInterestRate ?? 10.0;
+          const advanceInterest =
+            Math.round(capitalAmount * (interestRate / 100) * 100) / 100;
+          if (advanceInterest > 0) {
+            await adapterRef.current.addFundEntry({
+              type: 'deposit',
+              amount: advanceInterest,
+              direction: 'inflow',
+              memberId: created.id,
+              memberName: created.fullName,
+              recordedBy: currentUser?.id || currentUser?.fullName || 'Treasurer',
+              description:
+                input.notes?.trim() ||
+                `Advance interest for committed shares (${sharesCount} ${sharesCount === 1 ? 'share' : 'shares'} @ ${interestRate}%)`,
+              date: joinedDate,
+            });
+          }
         }
 
         await refreshData();
@@ -789,7 +816,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [settings.shareValue, members, currentUser, refreshData]
+    [settings.shareValue, settings.defaultMonthlyInterestRate, members, currentUser, refreshData]
   );
 
   const resetToMockData = useCallback(async (): Promise<void> => {

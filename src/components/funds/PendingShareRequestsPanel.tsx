@@ -39,7 +39,9 @@ export const PendingShareRequestsPanel: React.FC<PendingShareRequestsPanelProps>
       );
       if (action === 'approved') {
         showToast(
-          `Approved ${formatShares(req.sharesCount)} (${formatCurrency(req.amount, currency)}) for ${req.memberName}.`,
+          req.requestType === 'committed'
+            ? `Approved ${formatShares(req.sharesCount)} committed & verified ${formatCurrency(req.amount, currency)} advance interest for ${req.memberName}.`
+            : `Approved ${formatShares(req.sharesCount)} (${formatCurrency(req.amount, currency)}) for ${req.memberName}.`,
           'success'
         );
       } else {
@@ -93,24 +95,45 @@ export const PendingShareRequestsPanel: React.FC<PendingShareRequestsPanelProps>
                   <span className="font-semibold text-zinc-950 dark:text-zinc-100">
                     {req.memberName}
                   </span>
-                  <Badge variant="emerald" size="sm" className="font-mono tabular-nums">
-                    +{formatShares(req.sharesCount)}
-                  </Badge>
+                  {req.requestType === 'committed' ? (
+                    <>
+                      <Badge variant="amber" size="sm" className="font-mono tabular-nums">
+                        Commit +{formatShares(req.sharesCount)}
+                      </Badge>
+                      <Badge variant="zinc" size="sm">
+                        {req.advanceInterestRate ?? settings.defaultMonthlyInterestRate ?? 10}% Adv. Interest
+                      </Badge>
+                    </>
+                  ) : (
+                    <Badge variant="emerald" size="sm" className="font-mono tabular-nums">
+                      +{formatShares(req.sharesCount)}
+                    </Badge>
+                  )}
                   <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
                     @ {formatCurrency(req.perShareValue, currency)}/share
                   </span>
                 </div>
                 <div className="text-xs text-zinc-500 dark:text-zinc-400">
                   Requested {formatDate(req.requestedDate)}
+                  {req.requestType === 'committed'
+                    ? ` · Committed value: ${formatCurrency(req.sharesCount * req.perShareValue, currency)}`
+                    : ''}
                   {req.referenceNo ? ` · Ref: ${req.referenceNo}` : ''}
                   {req.notes ? ` · ${req.notes}` : ''}
                 </div>
               </div>
 
               <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                <span className="font-mono font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
-                  {formatCurrency(req.amount, currency)}
-                </span>
+                <div className="text-left sm:text-right">
+                  <span className="font-mono font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 block">
+                    {formatCurrency(req.amount, currency)}
+                  </span>
+                  {req.requestType === 'committed' && (
+                    <span className="text-[11px] text-amber-700 dark:text-amber-400 block">
+                      Advance Interest
+                    </span>
+                  )}
+                </div>
 
                 <div className="flex items-center gap-1.5">
                   <Button

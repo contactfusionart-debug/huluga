@@ -30,6 +30,8 @@ export interface DatabaseAdapter {
     memberName: string;
     sharesCount: number;
     perShareValue: number;
+    requestType?: import('../types').ShareRequestType;
+    interestRate?: number;
     referenceNo?: string;
     notes?: string;
   }): Promise<ShareRequest>;

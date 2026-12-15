@@ -167,6 +167,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     memberName: string;
     sharesCount: number;
     perShareValue: number;
+    requestType?: import('../types').ShareRequestType;
+    interestRate?: number;
     referenceNo?: string;
     notes?: string;
   }): Promise<ShareRequest> {
@@ -175,7 +177,19 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       throw new Error('Shares count must be greater than 0 and at most 500.');
     }
     const perShareValue = Number(input.perShareValue) > 0 ? Number(input.perShareValue) : 2000;
-    const amount = Math.round(sharesCount * perShareValue * 100) / 100;
+    const capitalValue = Math.round(sharesCount * perShareValue * 100) / 100;
+    const requestType = input.requestType === 'committed' ? 'committed' : 'paid';
+    const settings = await this.getSettings();
+    const rate =
+      Number(input.interestRate) > 0
+        ? Math.round(Number(input.interestRate) * 100) / 100
+        : settings.defaultMonthlyInterestRate ?? 10.0;
+    const advanceInterestRate = requestType === 'committed' ? rate : 0;
+    const advanceInterestAmount =
+      requestType === 'committed'
+        ? Math.round(capitalValue * (advanceInterestRate / 100) * 100) / 100
+        : 0;
+    const amount = requestType === 'committed' ? advanceInterestAmount : capitalValue;
 
     const requests = await this.getShareRequests();
     const newReq: ShareRequest = {
@@ -185,6 +199,9 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       sharesCount,
       perShareValue,
       amount,
+      requestType,
+      advanceInterestRate,
+      advanceInterestAmount,
       status: 'pending',
       referenceNo: input.referenceNo?.trim() || undefined,
       notes: input.notes?.trim() || undefined,
@@ -224,21 +241,55 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     }
 
     if (action === 'approved') {
-      const entry = await this.addFundEntry({
-        type: 'contribution',
-        amount: req.amount,
-        sharesCount: req.sharesCount,
-        direction: 'inflow',
-        memberId: req.memberId,
-        memberName: req.memberName,
-        recordedBy: reviewerName,
-        description:
-          req.notes?.trim() ||
-          `Verified share contribution (${req.sharesCount} ${req.sharesCount === 1 ? 'share' : 'shares'} @ ₱${req.perShareValue}/share)`,
-        date: toISODateString(new Date()),
-        referenceNo: req.referenceNo,
-      });
-      req.fundEntryId = entry.id;
+      if (req.requestType === 'committed') {
+        const committedCapitalAdd = Math.round(req.sharesCount * req.perShareValue * 100) / 100;
+        const profiles = await this.getProfiles();
+        const profile = profiles.find((p) => p.id === req.memberId);
+        if (profile) {
+          profile.committedShares =
+            Math.round(((profile.committedShares || 0) + req.sharesCount) * 100) / 100;
+          profile.committedCapital =
+            Math.round(((profile.committedCapital || 0) + committedCapitalAdd) * 100) / 100;
+          this.storage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
+        }
+
+        const advInterest =
+          req.advanceInterestAmount && req.advanceInterestAmount > 0
+            ? req.advanceInterestAmount
+            : req.amount;
+        const rateLabel = req.advanceInterestRate ?? 10;
+
+        const entry = await this.addFundEntry({
+          type: 'deposit',
+          amount: advInterest,
+          direction: 'inflow',
+          memberId: req.memberId,
+          memberName: req.memberName,
+          recordedBy: reviewerName,
+          description:
+            req.notes?.trim() ||
+            `Advance interest for committed shares (${req.sharesCount} ${req.sharesCount === 1 ? 'share' : 'shares'} @ ${rateLabel}%)`,
+          date: toISODateString(new Date()),
+          referenceNo: req.referenceNo,
+        });
+        req.fundEntryId = entry.id;
+      } else {
+        const entry = await this.addFundEntry({
+          type: 'contribution',
+          amount: req.amount,
+          sharesCount: req.sharesCount,
+          direction: 'inflow',
+          memberId: req.memberId,
+          memberName: req.memberName,
+          recordedBy: reviewerName,
+          description:
+            req.notes?.trim() ||
+            `Verified share contribution (${req.sharesCount} ${req.sharesCount === 1 ? 'share' : 'shares'} @ ₱${req.perShareValue}/share)`,
+          date: toISODateString(new Date()),
+          referenceNo: req.referenceNo,
+        });
+        req.fundEntryId = entry.id;
+      }
     }
 
     req.status = action;
