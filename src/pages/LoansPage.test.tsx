@@ -91,8 +91,8 @@ describe('Loan Management & Repayment Ledger Feature', () => {
     it('toggles between Active Loans and Completed / Paid Loans tabs', async () => {
       renderLoansPage(mockTreasurer);
 
-      // Active tab has 2 loans initially
-      expect(await screen.findByTestId('tab-active-loans')).toBeDefined();
+      // Wait for seeded active loans to hydrate before checking tab counters
+      expect(await screen.findByTestId('loan-card-loan-1')).toBeDefined();
       expect(screen.getByTestId('tab-active-loans').textContent).toContain('2');
       expect(screen.getByTestId('tab-paid-loans').textContent).toContain('0');
 
