@@ -116,6 +116,13 @@ describe('SupabaseAdapter', () => {
         currency_symbol: '₱',
         default_monthly_interest_rate: '5.00',
         member_loan_limit: '50000.00',
+        loan_share_multiplier: '2.50',
+        treasury_reserve_percent: '15.00',
+        max_pool_concentration_percent: '25.00',
+        cycle_year: 2026,
+        treasurer_fee_percent: '10.00',
+        custom_dividend_fees: [{ id: 'fee-1', name: 'Audit Fee', type: 'fixed', value: 500 }],
+        co_maker_loan_threshold: '25000.00',
       };
 
       const mockClient: any = {
@@ -150,6 +157,15 @@ describe('SupabaseAdapter', () => {
       expect(settings.organizationName).toBe('Huluga Community Fund');
       expect(settings.defaultMonthlyInterestRate).toBe(5.0);
       expect(settings.memberLoanLimit).toBe(50000);
+      expect(settings.loanShareMultiplier).toBe(2.5);
+      expect(settings.treasuryReservePercent).toBe(15);
+      expect(settings.maxPoolConcentrationPercent).toBe(25);
+      expect(settings.cycleYear).toBe(2026);
+      expect(settings.treasurerFeePercent).toBe(10);
+      expect(settings.customDividendFees).toEqual([
+        { id: 'fee-1', name: 'Audit Fee', type: 'fixed', value: 500 },
+      ]);
+      expect(settings.coMakerLoanThreshold).toBe(25000);
     });
   });
 });

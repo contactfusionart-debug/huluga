@@ -149,21 +149,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
                 matchedProfile = rpcData[0];
               } else if (!rpcError && rpcData && !Array.isArray(rpcData)) {
                 matchedProfile = rpcData;
-              } else {
-                const { data: tableMatch } = await client
-                  .from('profiles')
-                  .select('*')
-                  .ilike('username', cleanUsername)
-                  .eq('generated_password', password)
-                  .maybeSingle();
-                matchedProfile = tableMatch;
               }
 
               if (matchedProfile) {
                 if (matchedProfile.status === 'suspended') {
                   return { success: false, error: 'Account is suspended.' };
                 }
-                const profile: UserProfile = {
+                const profile: UserProfile = sanitizeUserForSession({
                   id: matchedProfile.id,
                   username: matchedProfile.username,
                   fullName: matchedProfile.full_name,
@@ -187,14 +179,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
                     matchedProfile.credit_limit != null
                       ? Number(matchedProfile.credit_limit)
                       : undefined,
-                  generatedPassword: matchedProfile.generated_password || undefined,
-                };
+                });
                 setCurrentUser(profile);
-                try {
-                  if (typeof window !== 'undefined' && window.localStorage) {
-                    window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(profile));
-                  }
-                } catch {}
+                persistActiveUser(profile);
                 return { success: true };
               }
 
@@ -210,7 +197,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
                 .single();
 
               if (profileData) {
-                const profile: UserProfile = {
+                if (profileData.status === 'suspended') {
+                  void client.auth.signOut();
+                  return { success: false, error: 'Account is suspended.' };
+                }
+                const profile: UserProfile = sanitizeUserForSession({
                   id: profileData.id,
                   username: profileData.username,
                   fullName: profileData.full_name,
@@ -234,14 +225,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
                     profileData.credit_limit != null
                       ? Number(profileData.credit_limit)
                       : undefined,
-                  generatedPassword: profileData.generated_password || undefined,
-                };
+                });
                 setCurrentUser(profile);
-                try {
-                  if (typeof window !== 'undefined' && window.localStorage) {
-                    window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(profile));
-                  }
-                } catch {}
+                persistActiveUser(profile);
                 return { success: true };
               }
             }
@@ -292,12 +278,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
         return { success: false, error: 'Account is suspended.' };
       }
 
-      setCurrentUser(user);
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(user));
-        }
-      } catch {}
+      const safeUser = sanitizeUserForSession(user);
+      setCurrentUser(safeUser);
+      persistActiveUser(safeUser);
 
       return { success: true };
     },
@@ -377,12 +360,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
               status: 'active',
             };
 
-        setCurrentUser(newProfile);
-        try {
-          if (typeof window !== 'undefined' && window.localStorage) {
-            window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(newProfile));
-          }
-        } catch {}
+        const safeProfile = sanitizeUserForSession(newProfile);
+        setCurrentUser(safeProfile);
+        persistActiveUser(safeProfile);
         return { success: true };
       }
 
@@ -411,12 +391,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
       }
 
       setAvailableUsers((prev) => [...prev, newProfile]);
-      setCurrentUser(newProfile);
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(newProfile));
-        }
-      } catch {}
+      const safeLocalProfile = sanitizeUserForSession(newProfile);
+      setCurrentUser(safeLocalProfile);
+      persistActiveUser(safeLocalProfile);
 
       return { success: true };
     },
@@ -428,10 +405,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
       try {
         const client = getSharedSupabaseClient();
         if (client) {
+          const redirectTo =
+            typeof window !== 'undefined'
+              ? `${window.location.origin}${window.location.pathname}`
+              : undefined;
           await client.auth.signInWithOAuth({
             provider: 'google',
             options: {
-              redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+              redirectTo,
             },
           });
           return { success: true };
@@ -459,12 +440,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
       setAvailableUsers((prev) => [...prev, googleUser!]);
     }
 
-    setCurrentUser(googleUser);
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(googleUser));
-      }
-    } catch {}
+    const safeGoogleUser = sanitizeUserForSession(googleUser);
+    setCurrentUser(safeGoogleUser);
+    persistActiveUser(safeGoogleUser);
 
     return { success: true };
   }, [availableUsers]);
@@ -498,12 +476,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
         );
 
       if (user) {
-        setCurrentUser(user);
-        try {
-          if (typeof window !== 'undefined' && window.localStorage) {
-            window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(user));
-          }
-        } catch {}
+        const safeUser = sanitizeUserForSession(user);
+        setCurrentUser(safeUser);
+        persistActiveUser(safeUser);
       } else {
         console.warn(`[switchDemoUser] User not found for ID or username: ${userId}`);
       }
@@ -560,18 +535,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
         ...currentUser,
         generatedPassword: trimmed,
       };
-      setCurrentUser(updatedUser);
+      const safeUpdatedUser = sanitizeUserForSession(updatedUser);
+      setCurrentUser(safeUpdatedUser);
       setAvailableUsers((prev) =>
         prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
       );
       try {
         await localStorageAdapter.createProfile(updatedUser);
       } catch {}
-      try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(updatedUser));
-        }
-      } catch {}
+      persistActiveUser(safeUpdatedUser);
 
       return { success: true };
     },

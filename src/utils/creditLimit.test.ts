@@ -59,7 +59,9 @@ describe('getMemberCreditSummary', () => {
       },
     ];
 
-    const summary = getMemberCreditSummary(member, loans, apps, 50000);
+    const summary = getMemberCreditSummary(member, loans, apps, 50000, {
+      asOfDate: new Date('2026-11-15'),
+    });
     expect(summary.isCustomLimit).toBe(true);
     expect(summary.creditLimit).toBe(20000);
     expect(summary.activeLoanPrincipal).toBe(6000);

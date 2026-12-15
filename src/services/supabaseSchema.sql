@@ -115,12 +115,36 @@ create table if not exists public.app_settings (
   default_monthly_interest_rate numeric(5,2) not null default 5.00,
   share_value numeric(14,2) not null default 2000.00,
   member_loan_limit numeric(14,2) default 50000.00,
+  loan_share_multiplier numeric(6,2) not null default 2.00,
+  treasury_reserve_percent numeric(5,2) not null default 15.00,
+  max_pool_concentration_percent numeric(5,2) not null default 0.00,
+  cycle_year integer,
+  treasurer_fee_percent numeric(5,2) not null default 10.00,
+  custom_dividend_fees jsonb not null default '[]'::jsonb,
+  co_maker_loan_threshold numeric(14,2) not null default 20000.00,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+-- Idempotent migrations for existing app_settings tables
+alter table public.app_settings add column if not exists loan_share_multiplier numeric(6,2) not null default 2.00;
+alter table public.app_settings add column if not exists treasury_reserve_percent numeric(5,2) not null default 15.00;
+alter table public.app_settings add column if not exists max_pool_concentration_percent numeric(5,2) not null default 0.00;
+alter table public.app_settings add column if not exists cycle_year integer;
+alter table public.app_settings add column if not exists treasurer_fee_percent numeric(5,2) not null default 10.00;
+alter table public.app_settings add column if not exists custom_dividend_fees jsonb not null default '[]'::jsonb;
+alter table public.app_settings add column if not exists co_maker_loan_threshold numeric(14,2) not null default 20000.00;
+
 -- Seed default application settings
-insert into public.app_settings (id, organization_name, currency_symbol, default_monthly_interest_rate, share_value, member_loan_limit)
-values (1, 'Huluga Community Fund', '₱', 5.00, 2000.00, 50000.00)
+insert into public.app_settings (
+  id,
+  organization_name,
+  currency_symbol,
+  default_monthly_interest_rate,
+  share_value,
+  member_loan_limit,
+  co_maker_loan_threshold
+)
+values (1, 'Huluga Community Fund', '₱', 5.00, 2000.00, 50000.00, 20000.00)
 on conflict (id) do nothing;
 
 -- ==============================================================================
@@ -153,126 +177,182 @@ begin
     where id = auth.uid() and role = 'treasurer'
   );
 end;
-$$ language plpgsql security definer;
+$$ language plpgsql security definer set search_path = public;
 
 -- PROFILES POLICIES
+drop policy if exists "Authenticated users can view profiles" on public.profiles;
 create policy "Authenticated users can view profiles"
   on public.profiles for select
   to authenticated
   using (true);
 
+drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
   on public.profiles for update
   to authenticated
-  using (id = auth.uid());
+  using (id = auth.uid())
+  with check (
+    id = auth.uid()
+    and role = (select p.role from public.profiles p where p.id = auth.uid())
+    and status = (select p.status from public.profiles p where p.id = auth.uid())
+    and credit_limit is not distinct from (select p.credit_limit from public.profiles p where p.id = auth.uid())
+  );
 
+drop policy if exists "Treasurers can manage all profiles" on public.profiles;
 create policy "Treasurers can manage all profiles"
   on public.profiles for all
   to authenticated
   using (public.is_treasurer());
 
 -- FUND ENTRIES POLICIES
+drop policy if exists "All authenticated members can view fund ledger" on public.fund_entries;
 create policy "All authenticated members can view fund ledger"
   on public.fund_entries for select
   to authenticated
   using (true);
 
+drop policy if exists "Treasurers can insert and manage fund ledger" on public.fund_entries;
 create policy "Treasurers can insert and manage fund ledger"
   on public.fund_entries for all
   to authenticated
   using (public.is_treasurer());
 
 -- LOAN APPLICATIONS POLICIES
+drop policy if exists "Borrowers and co-makers view their applications, treasurers view all" on public.loan_applications;
 create policy "Borrowers and co-makers view their applications, treasurers view all"
   on public.loan_applications for select
   to authenticated
   using (borrower_id = auth.uid() or co_maker_id = auth.uid() or public.is_treasurer());
 
+drop policy if exists "Members can submit loan applications" on public.loan_applications;
 create policy "Members can submit loan applications"
   on public.loan_applications for insert
   to authenticated
   with check (borrower_id = auth.uid() or public.is_treasurer());
 
+drop policy if exists "Members can cancel own pending applications" on public.loan_applications;
 create policy "Members can cancel own pending applications"
   on public.loan_applications for update
   to authenticated
   using (borrower_id = auth.uid() and status = 'pending')
-  with check (status = 'cancelled');
+  with check (borrower_id = auth.uid() and status = 'cancelled');
 
+drop policy if exists "Co-makers can respond to their endorsement requests" on public.loan_applications;
 create policy "Co-makers can respond to their endorsement requests"
   on public.loan_applications for update
   to authenticated
-  using (co_maker_id = auth.uid() and status = 'pending');
+  using (co_maker_id = auth.uid() and status = 'pending')
+  with check (
+    co_maker_id = auth.uid()
+    and status = 'pending'
+    and co_maker_status in ('accepted', 'declined')
+  );
 
+drop policy if exists "Treasurers can review and update applications" on public.loan_applications;
 create policy "Treasurers can review and update applications"
   on public.loan_applications for update
   to authenticated
   using (public.is_treasurer());
 
 -- LOANS POLICIES
+drop policy if exists "Borrowers and co-makers view their loans, treasurers view all" on public.loans;
 create policy "Borrowers and co-makers view their loans, treasurers view all"
   on public.loans for select
   to authenticated
   using (borrower_id = auth.uid() or co_maker_id = auth.uid() or public.is_treasurer());
 
+drop policy if exists "Treasurers can manage loans" on public.loans;
 create policy "Treasurers can manage loans"
   on public.loans for all
   to authenticated
   using (public.is_treasurer());
 
 -- LOAN PAYMENTS POLICIES
+drop policy if exists "Borrowers view their own payments, treasurers view all" on public.loan_payments;
 create policy "Borrowers view their own payments, treasurers view all"
   on public.loan_payments for select
   to authenticated
   using (borrower_id = auth.uid() or public.is_treasurer());
 
+drop policy if exists "Treasurers can record loan payments" on public.loan_payments;
 create policy "Treasurers can record loan payments"
   on public.loan_payments for all
   to authenticated
   using (public.is_treasurer());
 
 -- APP SETTINGS POLICIES
+drop policy if exists "All authenticated users view settings" on public.app_settings;
 create policy "All authenticated users view settings"
   on public.app_settings for select
   to authenticated
   using (true);
 
+drop policy if exists "Treasurers can update app settings" on public.app_settings;
 create policy "Treasurers can update app settings"
   on public.app_settings for update
   to authenticated
   using (public.is_treasurer());
 
--- ENROLLED MEMBER AUTHENTICATION RPCS
+-- ENROLLED MEMBER AUTHENTICATION & SECURED RPCS
 create or replace function public.member_login(p_username text, p_password text)
 returns setof public.profiles
 language sql
 security definer
+set search_path = public
 as $$
-  select *
+  select
+    id,
+    username,
+    full_name,
+    first_name,
+    last_name,
+    address,
+    role,
+    avatar_url,
+    phone_number,
+    joined_date,
+    status,
+    committed_shares,
+    committed_capital,
+    credit_limit,
+    null::text as generated_password,
+    created_at
   from public.profiles
   where lower(username) = lower(trim(p_username))
+    and generated_password is not null
     and generated_password = p_password
+    and status = 'active'
   limit 1;
 $$;
 
+revoke all on function public.member_login(text, text) from public;
 grant execute on function public.member_login(text, text) to anon, authenticated;
 
 create or replace function public.member_change_password(p_profile_id uuid, p_new_password text)
 returns void
-language sql
+language plpgsql
 security definer
+set search_path = public
 as $$
+begin
+  if auth.uid() is null or (auth.uid() <> p_profile_id and not public.is_treasurer()) then
+    raise exception 'Unauthorized password update';
+  end if;
+
   update public.profiles
   set generated_password = p_new_password
   where id = p_profile_id;
+end;
 $$;
 
-grant execute on function public.member_change_password(uuid, text) to anon, authenticated;
+revoke all on function public.member_change_password(uuid, text) from public, anon;
+grant execute on function public.member_change_password(uuid, text) to authenticated;
 
 create or replace function public.cancel_loan_application(p_application_id uuid, p_notes text default 'Cancelled by applicant')
 returns setof public.loan_applications
 language sql
 security definer
+set search_path = public
 as $$
   update public.loan_applications
   set status = 'cancelled',
@@ -280,10 +360,12 @@ as $$
       reviewed_at = timezone('utc'::text, now())
   where id = p_application_id
     and status = 'pending'
+    and (borrower_id = auth.uid() or public.is_treasurer())
   returning *;
 $$;
 
-grant execute on function public.cancel_loan_application(uuid, text) to anon, authenticated;
+revoke all on function public.cancel_loan_application(uuid, text) from public, anon;
+grant execute on function public.cancel_loan_application(uuid, text) to authenticated;
 
 create or replace function public.respond_co_maker_request(
   p_application_id uuid,
@@ -293,6 +375,7 @@ create or replace function public.respond_co_maker_request(
 returns setof public.loan_applications
 language sql
 security definer
+set search_path = public
 as $$
   update public.loan_applications
   set co_maker_status = p_co_maker_status,
@@ -301,16 +384,18 @@ as $$
   where id = p_application_id
     and status = 'pending'
     and p_co_maker_status in ('accepted', 'declined')
+    and (co_maker_id = auth.uid() or public.is_treasurer())
   returning *;
 $$;
 
-grant execute on function public.respond_co_maker_request(uuid, text, text) to anon, authenticated;
+revoke all on function public.respond_co_maker_request(uuid, text, text) from public, anon;
+grant execute on function public.respond_co_maker_request(uuid, text, text) to authenticated;
 
 -- ==============================================================================
 -- AUTH TRIGGER: AUTO-CREATE PROFILE ON SIGNUP
 -- ==============================================================================
 -- The first user to register in the system is automatically made a 'treasurer',
--- while subsequent users are registered as standard 'member's unless specified.
+-- while subsequent users are ALWAYS registered as standard 'member's.
 create or replace function public.handle_new_user()
 returns trigger as $$
 declare
@@ -324,7 +409,7 @@ begin
   if is_first then
     assigned_role := 'treasurer';
   else
-    assigned_role := coalesce(new.raw_user_meta_data->>'role', 'member');
+    assigned_role := 'member';
   end if;
 
   username_val := coalesce(
@@ -362,7 +447,7 @@ begin
 
   return new;
 end;
-$$ language plpgsql security definer;
+$$ language plpgsql security definer set search_path = public;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created

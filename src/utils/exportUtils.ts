@@ -1,4 +1,15 @@
 /**
+ * Neutralizes spreadsheet formula injection (CSV injection) on string cell values
+ * while keeping valid negative numbers untouched.
+ */
+function sanitizeCsvCell(value: string): string {
+  if (/^[=+@\t\r]/.test(value) || (/^-/.test(value) && !/^-\d+(\.\d+)?$/.test(value))) {
+    return `'${value}`;
+  }
+  return value;
+}
+
+/**
  * Converts an array of objects to CSV formatted text.
  */
 export function convertToCSV(data: Record<string, unknown>[]): string {
@@ -8,7 +19,7 @@ export function convertToCSV(data: Record<string, unknown>[]): string {
   const csvRows: string[] = [];
 
   // Header row
-  csvRows.push(headers.map((h) => `"${h.replace(/"/g, '""')}"`).join(','));
+  csvRows.push(headers.map((h) => `"${sanitizeCsvCell(h).replace(/"/g, '""')}"`).join(','));
 
   // Data rows
   for (const row of data) {
@@ -18,9 +29,9 @@ export function convertToCSV(data: Record<string, unknown>[]): string {
         return '""';
       }
       if (typeof val === 'object') {
-        return `"${JSON.stringify(val).replace(/"/g, '""')}"`;
+        return `"${sanitizeCsvCell(JSON.stringify(val)).replace(/"/g, '""')}"`;
       }
-      const stringVal = String(val);
+      const stringVal = sanitizeCsvCell(String(val));
       return `"${stringVal.replace(/"/g, '""')}"`;
     });
     csvRows.push(values.join(','));

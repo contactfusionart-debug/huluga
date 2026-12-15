@@ -26,12 +26,14 @@
           routePath = path;
         }
 
-        // Clean up target hash route
+        // Clean up target hash route (HashRouter reads query params after the hash)
         var cleanRoute = routePath.replace(/^\/+/, '');
-        var targetHash = cleanRoute ? '#/' + cleanRoute : '#/';
+        var targetHash = hash
+          ? hash
+          : (cleanRoute ? '#/' + cleanRoute : '#/') + search;
 
-        // Redirect to single-page app root with preserved query & hash
-        var redirectUrl = window.location.origin + repoPrefix + '/' + search + targetHash;
+        // Redirect to single-page app root with preserved hash route & query params
+        var redirectUrl = window.location.origin + repoPrefix + '/' + targetHash;
         window.location.replace(redirectUrl);
       })();
     </script>

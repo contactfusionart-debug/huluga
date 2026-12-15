@@ -468,8 +468,8 @@ describe('Loan Application & Member Self-Service Feature', () => {
       const apps = await adapter.getLoanApplications();
       apps.push({
         id: 'app-co-accepted-test',
-        borrowerId: 'user-2',
-        borrowerName: 'Juan Dela Cruz',
+        borrowerId: 'user-3',
+        borrowerName: 'Ana Reyes',
         requestedAmount: 30000,
         purpose: 'Irrigation line pipes',
         monthlyInterestRate: 5.0,

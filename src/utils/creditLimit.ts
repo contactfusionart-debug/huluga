@@ -14,6 +14,8 @@ export interface CreditLimitOptions {
   >;
   /** Optional precomputed net liquid pool (overrides summing fundEntries if provided). */
   netLiquidPool?: number;
+  /** Optional reference date for deterministic interest accrual calculation. */
+  asOfDate?: Date;
 }
 
 export interface MemberCreditSummary {
@@ -186,7 +188,7 @@ export function getMemberCreditSummary(
   if (member) {
     for (const loan of loans) {
       if (!matchesMember(member, loan.borrowerId, loan.borrowerName)) continue;
-      const summary = calculateLoanSummary(loan);
+      const summary = calculateLoanSummary(loan, options?.asOfDate);
       if (loan.status !== 'paid' && !summary.isFullyPaid) {
         activeLoanPrincipal += summary.remainingPrincipal;
         accruedUnpaidInterest += summary.unpaidInterest;

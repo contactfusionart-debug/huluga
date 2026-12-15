@@ -171,6 +171,13 @@ interface DbAppSettings {
   default_monthly_interest_rate: number;
   share_value?: number | null;
   member_loan_limit?: number | null;
+  loan_share_multiplier?: number | null;
+  treasury_reserve_percent?: number | null;
+  max_pool_concentration_percent?: number | null;
+  cycle_year?: number | null;
+  treasurer_fee_percent?: number | null;
+  custom_dividend_fees?: import('../types').DividendFee[] | null;
+  co_maker_loan_threshold?: number | null;
 }
 
 // Mappers between snake_case database schema and camelCase domain types
@@ -330,6 +337,22 @@ function mapAppSettingsFromDb(row: DbAppSettings): AppSettings {
     defaultMonthlyInterestRate: Number(row.default_monthly_interest_rate),
     shareValue: row.share_value != null ? Number(row.share_value) : 2000,
     memberLoanLimit: row.member_loan_limit != null ? Number(row.member_loan_limit) : undefined,
+    loanShareMultiplier:
+      row.loan_share_multiplier != null ? Number(row.loan_share_multiplier) : undefined,
+    treasuryReservePercent:
+      row.treasury_reserve_percent != null ? Number(row.treasury_reserve_percent) : undefined,
+    maxPoolConcentrationPercent:
+      row.max_pool_concentration_percent != null
+        ? Number(row.max_pool_concentration_percent)
+        : undefined,
+    cycleYear: row.cycle_year != null ? Number(row.cycle_year) : undefined,
+    treasurerFeePercent:
+      row.treasurer_fee_percent != null ? Number(row.treasurer_fee_percent) : undefined,
+    customDividendFees: Array.isArray(row.custom_dividend_fees)
+      ? row.custom_dividend_fees
+      : undefined,
+    coMakerLoanThreshold:
+      row.co_maker_loan_threshold != null ? Number(row.co_maker_loan_threshold) : 20000,
   };
 }
 
@@ -676,21 +699,37 @@ export class SupabaseAdapter implements DatabaseAdapter {
       .select()
       .single();
 
-    if (loanError) throw new Error(`Supabase disburseLoan insert failed: ${loanError.message}`);
+    if (loanError) {
+      // Compensating rollback: restore prior application status if loan insert failed
+      await client
+        .from('loan_applications')
+        .update({ status: app.status })
+        .eq('id', applicationId);
+      throw new Error(`Supabase disburseLoan insert failed: ${loanError.message}`);
+    }
     const newLoan = mapLoanFromDb(loanData as DbLoan);
 
-    // 4. Record fund disbursement outflow
-    await this.addFundEntry({
-      type: 'loan_disbursement',
-      amount: app.requestedAmount,
-      direction: 'outflow',
-      memberId: app.borrowerId,
-      memberName: app.borrowerName,
-      recordedBy,
-      description: `Loan disbursement (${methodLabel}): ${app.borrowerName} (${app.purpose})`,
-      date: todayStr,
-      referenceNo: refNo || `DISB-${newLoan.id.slice(-4).toUpperCase()}`,
-    });
+    // 4. Record fund disbursement outflow (with compensating rollback if ledger insert fails)
+    try {
+      await this.addFundEntry({
+        type: 'loan_disbursement',
+        amount: app.requestedAmount,
+        direction: 'outflow',
+        memberId: app.borrowerId,
+        memberName: app.borrowerName,
+        recordedBy,
+        description: `Loan disbursement (${methodLabel}): ${app.borrowerName} (${app.purpose})`,
+        date: todayStr,
+        referenceNo: refNo || `DISB-${newLoan.id.slice(-4).toUpperCase()}`,
+      });
+    } catch (fundErr) {
+      await client.from('loans').delete().eq('id', newLoan.id);
+      await client
+        .from('loan_applications')
+        .update({ status: app.status })
+        .eq('id', applicationId);
+      throw fundErr;
+    }
 
     return newLoan;
   }
@@ -767,7 +806,14 @@ export class SupabaseAdapter implements DatabaseAdapter {
     if (paymentError) throw new Error(`Supabase recordPayment failed: ${paymentError.message}`);
     const newPayment = mapLoanPaymentFromDb(paymentResult as DbLoanPayment);
 
-    // 3. Update loan balances
+    // 3. Snapshot pre-mutation loan balances for rollback, then update loan balances
+    const prevLoanState = {
+      principal_paid: loan.principalPaid || 0,
+      interest_paid: loan.interestPaid || 0,
+      last_payment_date: loan.lastPaymentDate || null,
+      status: loan.status,
+    };
+
     loan.principalPaid = Math.round(((loan.principalPaid || 0) + (payment.principalPortion || 0)) * 100) / 100;
     loan.interestPaid = Math.round(((loan.interestPaid || 0) + (payment.interestPortion || 0)) * 100) / 100;
     loan.lastPaymentDate = payment.paymentDate;
@@ -798,21 +844,29 @@ export class SupabaseAdapter implements DatabaseAdapter {
       .eq('id', loan.id);
 
     if (loanUpdateError) {
+      // Compensating rollback: remove orphaned payment row
+      await client.from('loan_payments').delete().eq('id', newPayment.id);
       throw new Error(`Supabase recordPayment loan update failed: ${loanUpdateError.message}`);
     }
 
-    // 4. Record fund repayment inflow
-    await this.addFundEntry({
-      type: 'loan_repayment',
-      amount: payment.amount,
-      direction: 'inflow',
-      memberId: loan.borrowerId,
-      memberName: loan.borrowerName,
-      recordedBy: payment.recordedBy,
-      description: `Loan repayment: ${loan.borrowerName} (Principal: ₱${payment.principalPortion}, Interest: ₱${payment.interestPortion})`,
-      date: payment.paymentDate,
-      referenceNo: payment.referenceNo || `PAY-${newPayment.id.slice(-4).toUpperCase()}`,
-    });
+    // 4. Record fund repayment inflow (rollback loan + payment if ledger write fails)
+    try {
+      await this.addFundEntry({
+        type: 'loan_repayment',
+        amount: payment.amount,
+        direction: 'inflow',
+        memberId: loan.borrowerId,
+        memberName: loan.borrowerName,
+        recordedBy: payment.recordedBy,
+        description: `Loan repayment: ${loan.borrowerName} (Principal: ₱${payment.principalPortion}, Interest: ₱${payment.interestPortion})`,
+        date: payment.paymentDate,
+        referenceNo: payment.referenceNo || `PAY-${newPayment.id.slice(-4).toUpperCase()}`,
+      });
+    } catch (fundErr) {
+      await client.from('loans').update(prevLoanState).eq('id', loan.id);
+      await client.from('loan_payments').delete().eq('id', newPayment.id);
+      throw fundErr;
+    }
 
     return newPayment;
   }
@@ -838,6 +892,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       defaultMonthlyInterestRate: 5.0,
       shareValue: 2000,
       memberLoanLimit: 50000,
+      coMakerLoanThreshold: 20000,
     };
   }
 
@@ -849,7 +904,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       ...settings,
     };
 
-    const row = {
+    const baseRow = {
       id: 1,
       organization_name: updated.organizationName,
       currency_symbol: updated.currencySymbol,
@@ -859,12 +914,35 @@ export class SupabaseAdapter implements DatabaseAdapter {
       updated_at: new Date().toISOString(),
     };
 
-    const { data, error } = await client
+    const fullRow = {
+      ...baseRow,
+      loan_share_multiplier: updated.loanShareMultiplier ?? 2.0,
+      treasury_reserve_percent: updated.treasuryReservePercent ?? 15,
+      max_pool_concentration_percent: updated.maxPoolConcentrationPercent ?? 0,
+      cycle_year: updated.cycleYear ?? null,
+      treasurer_fee_percent: updated.treasurerFeePercent ?? 10,
+      custom_dividend_fees: updated.customDividendFees ?? [],
+      co_maker_loan_threshold: updated.coMakerLoanThreshold ?? 20000,
+    };
+
+    let { data, error } = await client
       .from('app_settings')
-      .update(row)
+      .update(fullRow)
       .eq('id', 1)
       .select()
       .maybeSingle();
+
+    // Backward-compatible fallback if remote DB hasn't applied extended app_settings columns yet
+    if (error && /column .* does not exist|schema cache/i.test(error.message)) {
+      const fallback = await client
+        .from('app_settings')
+        .update(baseRow)
+        .eq('id', 1)
+        .select()
+        .maybeSingle();
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) throw new Error(`Supabase updateSettings failed: ${error.message}`);
     if (!data) {
