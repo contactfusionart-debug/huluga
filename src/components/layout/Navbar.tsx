@@ -71,7 +71,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-label="Quick Enroll Member"
               title="Quick Enroll Member"
               data-testid="navbar-quick-enroll-member-btn"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-zinc-800 dark:text-zinc-100 bg-zinc-100 hover:bg-zinc-200/80 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-zinc-800 dark:text-zinc-100 bg-zinc-100 hover:bg-zinc-200/80 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-300" aria-hidden="true" />
               <span className="hidden md:inline">Enroll Member</span>
@@ -84,10 +84,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-label="Quick Record Payment"
               title="Quick Record Payment"
               data-testid="navbar-quick-record-payment-btn"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer"
             >
               <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Record Payment</span>
+              <span>Record Payment</span>
             </button>
           )}
           {currentUser ? (

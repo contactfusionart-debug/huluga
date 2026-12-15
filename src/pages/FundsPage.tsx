@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Receipt } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { PageHeader } from '../components/common/PageHeader';
 import { FundSummaryStats } from '../components/funds/FundSummaryStats';
 import { FundLedgerTable } from '../components/funds/FundLedgerTable';
 import { AddFundModal } from '../components/funds/AddFundModal';
+import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
 import { PendingShareRequestsPanel } from '../components/funds/PendingShareRequestsPanel';
 import { cn } from '../utils/cn';
 
@@ -14,6 +15,7 @@ export interface FundsPageProps {
 
 export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isQuickCapitalOpen, setIsQuickCapitalOpen] = useState(false);
 
   return (
     <div className={cn('space-y-6', className)} data-testid="funds-page">
@@ -22,15 +24,26 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
         title="Fund Management & Treasury"
         description="Manage member capital contributions, cash inflows/outflows, and monitor liquid reserves."
         actions={
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => setIsAddModalOpen(true)}
-            icon={<Plus className="w-4 h-4" />}
-            data-testid="record-fund-entry-button"
-          >
-            Record Fund Entry
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => setIsQuickCapitalOpen(true)}
+              icon={<Plus className="w-4 h-4" />}
+              data-testid="add-capital-button"
+            >
+              Add Share Capital
+            </Button>
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => setIsAddModalOpen(true)}
+              icon={<Receipt className="w-4 h-4" />}
+              data-testid="record-fund-entry-button"
+            >
+              Record Loan Payment
+            </Button>
+          </div>
         }
       />
 
@@ -67,10 +80,16 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
         />
       </section>
 
-      {/* Record Fund Modal */}
+      {/* Record Fund Modal (Loan Payments) */}
       <AddFundModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
+      />
+
+      {/* Quick Share Capital Modal (On-the-Spot Cash & Committed Shares) */}
+      <QuickCapitalModal
+        isOpen={isQuickCapitalOpen}
+        onClose={() => setIsQuickCapitalOpen(false)}
       />
     </div>
   );

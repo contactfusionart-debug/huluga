@@ -479,4 +479,69 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(entries[0].type).toBe('deposit');
     expect(entries[0].amount).toBe(2000);
   });
+
+  it('Treasurer Mobile Dashboard & Quick Capital: records on-the-spot cash capital, pending committed shares, and copies treasury report', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const adapter = new LocalStorageAdapter();
+    await adapter.resetToMockData();
+    await adapter.updateSettings({ shareValue: 5000, defaultMonthlyInterestRate: 10.0 });
+    window.localStorage.setItem('huluga_profiles', JSON.stringify([treasurer, memberJuan]));
+    window.localStorage.setItem('huluga_funds', JSON.stringify([]));
+    window.localStorage.setItem('huluga_loans', JSON.stringify([]));
+    window.localStorage.setItem('huluga_applications', JSON.stringify([]));
+    window.localStorage.setItem('huluga_payments', JSON.stringify([]));
+    window.localStorage.setItem('huluga_share_requests', JSON.stringify([]));
+
+    render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />);
+
+    // Mobile section tabs and Quick Actions dock are visible
+    expect(await screen.findByTestId('treasurer-quick-actions')).toBeDefined();
+    expect(screen.getByTestId('treasurer-mobile-tabs')).toBeDefined();
+
+    // 1. On-the-spot Cash Capital: 2 shares (₱10,000) for Juan
+    fireEvent.click(screen.getByTestId('treasurer-quick-add-capital-btn'));
+    fireEvent.change(await screen.findByTestId('quick-capital-member-select'), {
+      target: { value: memberJuan.id },
+    });
+    fireEvent.click(screen.getByTestId('quick-capital-increment')); // 1 -> 2 shares
+    expect(screen.getByTestId('quick-capital-cash-total').textContent).toContain('+₱10,000.00');
+    fireEvent.submit(screen.getByTestId('quick-capital-form'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('stat-fund-pool').textContent).toContain('₱10,000.00');
+    });
+
+    // 2. Committed Shares (Pay Interest Later / Pending): 4 shares (₱20,000 committed, ₱2,000 pending interest)
+    fireEvent.click(screen.getByTestId('treasurer-quick-add-capital-btn'));
+    fireEvent.click(await screen.findByTestId('quick-capital-mode-committed'));
+    fireEvent.change(screen.getByTestId('quick-capital-member-select'), {
+      target: { value: memberJuan.id },
+    });
+    fireEvent.change(screen.getByTestId('quick-capital-shares-input'), {
+      target: { value: '4' },
+    });
+    expect(screen.getByTestId('quick-capital-advance-interest').textContent).toContain('₱2,000.00');
+    fireEvent.submit(screen.getByTestId('quick-capital-form'));
+
+    // Cash on hand stays ₱10,000.00; committed KPI shows +4 shares pending
+    await waitFor(() => {
+      expect(screen.getByTestId('stat-committed-capital').textContent).toContain('+4 shares pending');
+    });
+    expect(screen.getByTestId('stat-fund-pool').textContent).toContain('₱10,000.00');
+
+    // 3. One-tap Copy Treasury Report
+    fireEvent.click(screen.getByTestId('treasurer-copy-report-btn'));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    const report = writeText.mock.calls[0][0] as string;
+    expect(report).toContain('TREASURY SUMMARY REPORT');
+    expect(report).toContain('Cash On Hand (Net Liquid Pool): ₱10,000.00');
+    expect(report).toContain('Pending Committed Shares (Unpaid Interest): ₱20,000.00 (4 shares)');
+  });
 });
