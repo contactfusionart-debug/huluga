@@ -67,7 +67,14 @@ export function getSharedSupabaseClient(config?: SupabaseConfig): SupabaseClient
   if (!creds.url || !creds.anonKey) return null;
   const key = `${creds.url}::${creds.anonKey}`;
   if (!cachedSharedClient || cachedClientKey !== key) {
-    cachedSharedClient = createClient(creds.url, creds.anonKey);
+    cachedSharedClient = createClient(creds.url, creds.anonKey, {
+      auth: {
+        flowType: 'pkce',
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    });
     cachedClientKey = key;
   }
   return cachedSharedClient;

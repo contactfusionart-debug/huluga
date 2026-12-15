@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import type { UserProfile } from '../types';
 import { INITIAL_PROFILES } from '../services/mockData';
 import { STORAGE_KEYS, localStorageAdapter } from '../services/localStorageAdapter';
@@ -115,6 +115,112 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
   });
 
   const [availableUsers, setAvailableUsers] = useState<UserProfile[]>(() => getInitialProfiles());
+
+  // Sync Supabase Auth sessions (including Google OAuth PKCE callbacks) into currentUser
+  useEffect(() => {
+    if (initialUser !== undefined || import.meta.env.MODE === 'test' || !isSupabaseConfigured()) {
+      return;
+    }
+
+    const client = getSharedSupabaseClient();
+    if (!client) return;
+
+    let active = true;
+
+    const hydrateSupabaseSession = async (userId: string, fallbackEmail?: string, meta?: Record<string, any>) => {
+      try {
+        const { data: profileData } = await client
+          .from('profiles')
+          .select('*')
+          .eq('id', userId)
+          .maybeSingle();
+
+        if (!active) return;
+
+        if (profileData) {
+          if (profileData.status === 'suspended') {
+            void client.auth.signOut();
+            setCurrentUser(null);
+            persistActiveUser(null);
+            return;
+          }
+          const profile: UserProfile = sanitizeUserForSession({
+            id: profileData.id,
+            username: profileData.username,
+            fullName: profileData.full_name,
+            firstName: profileData.first_name || undefined,
+            lastName: profileData.last_name || undefined,
+            address: profileData.address || undefined,
+            role: profileData.role,
+            joinedDate: profileData.joined_date,
+            status: profileData.status,
+            avatarUrl: profileData.avatar_url || undefined,
+            phoneNumber: profileData.phone_number || undefined,
+            committedShares:
+              profileData.committed_shares != null ? Number(profileData.committed_shares) : undefined,
+            committedCapital:
+              profileData.committed_capital != null ? Number(profileData.committed_capital) : undefined,
+            creditLimit:
+              profileData.credit_limit != null ? Number(profileData.credit_limit) : undefined,
+          });
+          setCurrentUser(profile);
+          persistActiveUser(profile);
+        } else {
+          const fallbackUsername =
+            meta?.username ||
+            (fallbackEmail ? fallbackEmail.split('@')[0] : `user_${userId.slice(0, 8)}`);
+          const fallbackProfile: UserProfile = sanitizeUserForSession({
+            id: userId,
+            username: fallbackUsername,
+            fullName: meta?.full_name || meta?.name || fallbackUsername,
+            role: 'member',
+            avatarUrl: meta?.avatar_url || undefined,
+            joinedDate: toISODateString(new Date()),
+            status: 'active',
+          });
+          setCurrentUser(fallbackProfile);
+          persistActiveUser(fallbackProfile);
+        }
+
+        // Remove OAuth ?code= query parameter from the address bar after exchange
+        if (typeof window !== 'undefined' && window.location.search.includes('code=')) {
+          const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || '#/'}`;
+          window.history.replaceState({}, document.title, cleanUrl);
+        }
+      } catch {
+        // Ignore transient profile hydration errors
+      }
+    };
+
+    void client.auth.getSession().then(({ data }) => {
+      if (active && data?.session?.user) {
+        void hydrateSupabaseSession(
+          data.session.user.id,
+          data.session.user.email,
+          data.session.user.user_metadata
+        );
+      }
+    });
+
+    const { data: authListener } = client.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') && session?.user) {
+        void hydrateSupabaseSession(
+          session.user.id,
+          session.user.email,
+          session.user.user_metadata
+        );
+      } else if (event === 'SIGNED_OUT') {
+        setCurrentUser(null);
+        persistActiveUser(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      authListener?.subscription?.unsubscribe();
+    };
+  }, [initialUser]);
 
   const loginWithUsername = useCallback(
     async (username: string, password?: string): Promise<{ success: boolean; error?: string }> => {
@@ -431,16 +537,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
             typeof window !== 'undefined'
               ? `${window.location.origin}${window.location.pathname}`
               : undefined;
-          await client.auth.signInWithOAuth({
+          const { error } = await client.auth.signInWithOAuth({
             provider: 'google',
             options: {
               redirectTo,
             },
           });
+          if (error) {
+            return { success: false, error: error.message };
+          }
           return { success: true };
         }
-      } catch {
-        // Fall back to stub
+      } catch (err) {
+        if (import.meta.env.MODE !== 'test') {
+          return {
+            success: false,
+            error: err instanceof Error ? err.message : 'Google sign-in failed.',
+          };
+        }
       }
     }
 

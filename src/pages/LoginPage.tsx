@@ -92,8 +92,12 @@ export const LoginPage: React.FC = () => {
     try {
       const result = await loginWithGoogle();
       if (result.success) {
-        showToast('Signed in with Google!', 'success');
-        navigate('/');
+        if (import.meta.env.MODE !== 'test' && isSupabaseConfigured()) {
+          showToast('Redirecting to Google sign-in...', 'info');
+        } else {
+          showToast('Signed in with Google!', 'success');
+          navigate('/');
+        }
       } else {
         setError(result.error || 'Google login failed.');
       }
