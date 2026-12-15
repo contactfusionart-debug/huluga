@@ -135,12 +135,20 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
       expect(capitalCard.textContent).toContain('₱40,000.00');
     });
 
-    // Mobile bottom navigation and share stepper work seamlessly
+    // Mobile bottom navigation and GoTyme-style balance privacy toggle work seamlessly
     expect(screen.getByTestId('mobile-bottom-nav')).toBeDefined();
     expect(screen.getByTestId('member-mobile-section-tabs')).toBeDefined();
 
+    fireEvent.click(screen.getByTestId('toggle-balance-privacy'));
+    expect(screen.getByTestId('member-stat-share-capital').textContent).toContain('₱ ••••••');
+    fireEvent.click(screen.getByTestId('toggle-balance-privacy'));
+    expect(screen.getByTestId('member-stat-share-capital').textContent).toContain('₱40,000.00');
+
+    // Tap 'Add Shares' quick action to open the focused Add Shares sheet
+    fireEvent.click(screen.getByTestId('member-open-add-shares-btn'));
+
     // Tap '+' twice from default 1 -> 3 shares -> +₱6,000.00, projected total ₱46,000.00
-    fireEvent.click(screen.getByTestId('member-shares-increment'));
+    fireEvent.click(await screen.findByTestId('member-shares-increment'));
     fireEvent.click(screen.getByTestId('member-shares-increment'));
     fireEvent.change(screen.getByTestId('member-shares-note-input'), {
       target: { value: 'GCASH-8899' },

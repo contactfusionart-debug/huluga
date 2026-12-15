@@ -57,7 +57,7 @@ export const PendingShareRequestsPanel: React.FC<PendingShareRequestsPanelProps>
       aria-label="Pending share payment verifications"
       data-testid="pending-share-requests-panel"
       className={cn(
-        'rounded-lg border border-amber-200 dark:border-amber-900/70 bg-white dark:bg-zinc-900 overflow-hidden',
+        'rounded-2xl border border-amber-200 dark:border-amber-900/70 bg-white dark:bg-zinc-900 shadow-subtle overflow-hidden',
         className
       )}
     >

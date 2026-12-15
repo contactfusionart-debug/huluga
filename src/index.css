@@ -4,8 +4,8 @@
 
 @layer base {
   body {
-    @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased min-h-screen selection:bg-emerald-600/20 selection:text-emerald-900 dark:selection:text-emerald-100;
-    caret-color: #0E6A54;
+    @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased min-h-screen selection:bg-emerald-500/20 selection:text-emerald-900 dark:selection:text-emerald-100;
+    caret-color: #059669;
   }
 
   a {

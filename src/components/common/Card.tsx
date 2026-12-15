@@ -7,7 +7,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(({ className, ...props
   <div
     ref={ref}
     className={cn(
-      'rounded-lg border border-zinc-200 bg-white text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 transition-colors',
+      'rounded-2xl border border-zinc-200/80 bg-white text-zinc-950 shadow-subtle dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 transition-colors',
       className
     )}
     {...props}
@@ -21,7 +21,7 @@ export const CardHeader = forwardRef<HTMLDivElement, CardHeaderProps>(
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('flex flex-col space-y-1 p-5', className)}
+      className={cn('flex flex-col space-y-1 p-5 sm:p-6', className)}
       {...props}
     />
   )
@@ -35,7 +35,7 @@ export const CardTitle = forwardRef<HTMLHeadingElement, CardTitleProps>(
     <h3
       ref={ref}
       className={cn(
-        'text-sm sm:text-base font-semibold leading-snug tracking-[-0.01em] text-zinc-900 dark:text-zinc-50',
+        'text-base font-semibold leading-snug tracking-[-0.015em] text-zinc-950 dark:text-zinc-50',
         className
       )}
       {...props}
@@ -52,7 +52,7 @@ export const CardDescription = forwardRef<HTMLParagraphElement, CardDescriptionP
   ({ className, ...props }, ref) => (
     <p
       ref={ref}
-      className={cn('text-xs text-zinc-500 dark:text-zinc-400', className)}
+      className={cn('text-xs sm:text-sm text-zinc-500 dark:text-zinc-400', className)}
       {...props}
     />
   )
@@ -63,7 +63,7 @@ export interface CardContentProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export const CardContent = forwardRef<HTMLDivElement, CardContentProps>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('p-5 pt-0', className)} {...props} />
+    <div ref={ref} className={cn('p-5 sm:p-6 pt-0', className)} {...props} />
   )
 );
 CardContent.displayName = 'CardContent';
@@ -75,7 +75,7 @@ export const CardFooter = forwardRef<HTMLDivElement, CardFooterProps>(
     <div
       ref={ref}
       className={cn(
-        'flex items-center p-5 pt-4 border-t border-zinc-200 dark:border-zinc-800 mt-auto',
+        'flex items-center p-5 sm:p-6 pt-4 border-t border-zinc-200/80 dark:border-zinc-800 mt-auto',
         className
       )}
       {...props}

@@ -60,8 +60,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
       </div>
 
       <div className="flex-1 flex w-full">
-        {/* Desktop Committed Navigation Rail */}
-        <div className="hidden lg:block w-60 shrink-0 bg-rail dark:bg-rail-deep min-h-[calc(100vh-3.5rem)] print:hidden">
+        {/* Desktop Sidebar */}
+        <div className="hidden lg:block w-60 shrink-0 bg-white dark:bg-zinc-900 min-h-[calc(100vh-3.5rem)] print:hidden">
           <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto">
             <Sidebar />
           </div>
@@ -82,7 +82,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
               aria-hidden="true"
             />
 
-            <div className="relative flex flex-col w-64 max-w-xs h-full bg-rail dark:bg-rail-deep shadow-card z-10">
+            <div className="relative flex flex-col w-64 max-w-xs h-full bg-white dark:bg-zinc-900 shadow-card z-10">
               <Sidebar onClose={() => setIsMobileMenuOpen(false)} className="w-full" />
             </div>
           </div>
