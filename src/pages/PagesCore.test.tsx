@@ -209,7 +209,7 @@ describe('Core Application Pages: Login, Dashboard & Settings', () => {
       expect(screen.getByText(/recent treasury ledger/i)).toBeDefined();
 
       // Seeded pending application for Ana Reyes should be visible
-      expect(screen.getByText('Ana Reyes')).toBeDefined();
+      expect(await screen.findByText('Ana Reyes')).toBeDefined();
     });
 
     it('renders Member Dashboard with share capital, loans, credit limit, transaction history, apply loan, and change password', async () => {

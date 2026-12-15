@@ -99,7 +99,7 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       await screen.findByText('Member Directory');
 
       // Each member contributed ₱40,000 in initial seeded data
-      expect(screen.getByTestId('member-equity-user-1').textContent).toContain('₱40,000.00');
+      expect((await screen.findByTestId('member-equity-user-1')).textContent).toContain('₱40,000.00');
       expect(screen.getByTestId('member-equity-user-2').textContent).toContain('₱40,000.00');
       expect(screen.getByTestId('member-equity-user-3').textContent).toContain('₱40,000.00');
       expect(screen.getByTestId('member-equity-user-4').textContent).toContain('₱40,000.00');
@@ -199,7 +199,7 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       await screen.findByText('Member Directory');
 
       // Open Ana Reyes profile modal
-      fireEvent.click(screen.getByTestId('inspect-member-btn-user-3'));
+      fireEvent.click(await screen.findByTestId('inspect-member-btn-user-3'));
 
       // Modal content verified
       const modalContent = await screen.findByTestId('member-detail-modal-content');
@@ -251,7 +251,7 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       await screen.findByText('Member Directory');
 
       // Open Maria Santos (current logged-in treasurer) modal
-      fireEvent.click(screen.getByTestId('inspect-member-btn-user-1'));
+      fireEvent.click(await screen.findByTestId('inspect-member-btn-user-1'));
 
       const modalContent = await screen.findByTestId('member-detail-modal-content');
       expect(within(modalContent).getByText('Maria Santos (Treasurer)')).toBeDefined();
@@ -279,7 +279,7 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       await screen.findByText('Member Directory');
 
       // Regular member Juan views Ana Reyes' profile
-      fireEvent.click(screen.getByTestId('inspect-member-btn-user-3'));
+      fireEvent.click(await screen.findByTestId('inspect-member-btn-user-3'));
 
       const modalContent = await screen.findByTestId('member-detail-modal-content');
       expect(within(modalContent).getByText('Ana Reyes')).toBeDefined();
@@ -300,6 +300,7 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       renderMembersPage(mockTreasurer);
 
       await screen.findByText('Member Directory');
+      await screen.findByTestId('inspect-member-btn-user-3');
 
       // Treasurers stat card should show 2
       expect(screen.getByTestId('stat-treasurers-count').textContent).toContain('2');
