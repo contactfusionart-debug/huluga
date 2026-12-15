@@ -82,7 +82,8 @@ describe('Loan Application & Member Self-Service Feature', () => {
       // app-1: Juan Dela Cruz, 20000, disbursed
       // app-2: Carlos Mendoza, 10000, disbursed
       // app-3: Ana Reyes, 15000, pending
-      expect(await screen.findByTestId('stat-pending')).toBeDefined();
+      // Wait for seeded applications to hydrate before asserting counters
+      expect(await screen.findByText('Ana Reyes')).toBeDefined();
       expect(screen.getByTestId('stat-pending').textContent).toContain('1'); // Ana Reyes
       expect(screen.getByTestId('stat-approved').textContent).toContain('0');
       expect(screen.getByTestId('stat-disbursed').textContent).toContain('2'); // Juan + Carlos

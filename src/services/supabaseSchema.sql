@@ -42,9 +42,9 @@ create table if not exists public.fund_entries (
   amount numeric(14,2) not null check (amount > 0),
   shares_count numeric(10,2),
   direction text not null check (direction in ('inflow', 'outflow')),
-  member_id uuid references public.profiles(id) on delete set null,
+  member_id uuid references public.profiles(id) on update cascade on delete set null,
   member_name text,
-  recorded_by uuid not null references public.profiles(id),
+  recorded_by uuid not null references public.profiles(id) on update cascade,
   description text not null,
   date date not null default current_date,
   reference_no text,
@@ -54,18 +54,18 @@ create table if not exists public.fund_entries (
 -- 3. LOAN APPLICATIONS TABLE
 create table if not exists public.loan_applications (
   id uuid primary key default gen_random_uuid(),
-  borrower_id uuid not null references public.profiles(id) on delete cascade,
+  borrower_id uuid not null references public.profiles(id) on update cascade on delete cascade,
   borrower_name text not null,
   requested_amount numeric(14,2) not null check (requested_amount > 0),
   purpose text not null,
   monthly_interest_rate numeric(5,2) not null default 5.00,
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'disbursed', 'cancelled')),
   applied_date date not null default current_date,
-  reviewed_by uuid references public.profiles(id) on delete set null,
+  reviewed_by uuid references public.profiles(id) on update cascade on delete set null,
   reviewed_at timestamp with time zone,
   review_notes text,
   co_maker_required boolean not null default false,
-  co_maker_id uuid references public.profiles(id) on delete set null,
+  co_maker_id uuid references public.profiles(id) on update cascade on delete set null,
   co_maker_name text,
   co_maker_status text not null default 'none' check (co_maker_status in ('none', 'pending', 'accepted', 'declined')),
   co_maker_responded_at timestamp with time zone,
@@ -77,7 +77,7 @@ create table if not exists public.loan_applications (
 create table if not exists public.loans (
   id uuid primary key default gen_random_uuid(),
   application_id uuid references public.loan_applications(id) on delete set null,
-  borrower_id uuid not null references public.profiles(id) on delete cascade,
+  borrower_id uuid not null references public.profiles(id) on update cascade on delete cascade,
   borrower_name text not null,
   principal_amount numeric(14,2) not null check (principal_amount > 0),
   monthly_interest_rate numeric(5,2) not null default 5.00,
@@ -87,7 +87,7 @@ create table if not exists public.loans (
   interest_paid numeric(14,2) not null default 0.00,
   last_payment_date date,
   notes text,
-  co_maker_id uuid references public.profiles(id) on delete set null,
+  co_maker_id uuid references public.profiles(id) on update cascade on delete set null,
   co_maker_name text,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
@@ -96,8 +96,8 @@ create table if not exists public.loans (
 create table if not exists public.loan_payments (
   id uuid primary key default gen_random_uuid(),
   loan_id uuid not null references public.loans(id) on delete cascade,
-  borrower_id uuid not null references public.profiles(id) on delete cascade,
-  recorded_by uuid not null references public.profiles(id),
+  borrower_id uuid not null references public.profiles(id) on update cascade on delete cascade,
+  recorded_by uuid not null references public.profiles(id) on update cascade,
   amount numeric(14,2) not null check (amount > 0),
   interest_portion numeric(14,2) not null default 0.00,
   principal_portion numeric(14,2) not null default 0.00,
@@ -296,33 +296,26 @@ create policy "Treasurers can update app settings"
 -- ENROLLED MEMBER AUTHENTICATION & SECURED RPCS
 create or replace function public.member_login(p_username text, p_password text)
 returns setof public.profiles
-language sql
+language plpgsql
 security definer
 set search_path = public
 as $$
-  select
-    id,
-    username,
-    full_name,
-    first_name,
-    last_name,
-    address,
-    role,
-    avatar_url,
-    phone_number,
-    joined_date,
-    status,
-    committed_shares,
-    committed_capital,
-    credit_limit,
-    null::text as generated_password,
-    created_at
+declare
+  rec public.profiles%rowtype;
+begin
+  select * into rec
   from public.profiles
   where lower(username) = lower(trim(p_username))
     and generated_password is not null
     and generated_password = p_password
     and status = 'active'
   limit 1;
+
+  if found then
+    rec.generated_password := null;
+    return next rec;
+  end if;
+end;
 $$;
 
 revoke all on function public.member_login(text, text) from public;
@@ -404,6 +397,23 @@ declare
   username_val text;
   full_name_val text;
 begin
+  username_val := coalesce(
+    new.raw_user_meta_data->>'username',
+    split_part(new.email, '@', 1),
+    'user_' || substr(new.id::text, 1, 8)
+  );
+
+  -- Link & migrate pre-enrolled profile when member activates real Supabase Auth
+  update public.profiles
+  set id = new.id,
+      generated_password = null
+  where lower(username) = lower(trim(username_val))
+    and not exists (select 1 from auth.users u where u.id = public.profiles.id);
+
+  if found then
+    return new;
+  end if;
+
   select count(*) = 0 into is_first from public.profiles;
 
   if is_first then
@@ -411,12 +421,6 @@ begin
   else
     assigned_role := 'member';
   end if;
-
-  username_val := coalesce(
-    new.raw_user_meta_data->>'username',
-    split_part(new.email, '@', 1),
-    'user_' || substr(new.id::text, 1, 8)
-  );
 
   full_name_val := coalesce(
     new.raw_user_meta_data->>'full_name',

@@ -56,7 +56,7 @@ describe('DividendsPage - 1-Year Cycle Dividend & Fee Distribution', () => {
 
     // Seeded data: 2000 interestPaid on loan-1, 10% treasurer fee = 200, net = 1800, 80 shares total = 22.50/share
     expect(await screen.findByText('Year-End Dividend Distribution')).toBeDefined();
-    expect(screen.getByText('₱2,000.00')).toBeDefined(); // Gross Interest Revenue
+    expect(await screen.findByText('₱2,000.00')).toBeDefined(); // Gross Interest Revenue
     expect(screen.getByText('₱1,800.00')).toBeDefined(); // Net Distributable Revenue
     expect(screen.getByText('₱22.50')).toBeDefined(); // Dividend Per Share (1800 / 80)
 

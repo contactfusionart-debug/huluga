@@ -155,8 +155,30 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
                 if (matchedProfile.status === 'suspended') {
                   return { success: false, error: 'Account is suspended.' };
                 }
+
+                // Auto-upgrade pre-enrolled member to a real Supabase Auth session (JWT)
+                // so RLS policies and auth.uid()-guarded RPCs work seamlessly.
+                let resolvedId = matchedProfile.id;
+                try {
+                  const { data: upgradedAuth } = await client.auth.signUp({
+                    email,
+                    password,
+                    options: {
+                      data: {
+                        username: matchedProfile.username,
+                        full_name: matchedProfile.full_name,
+                      },
+                    },
+                  });
+                  if (upgradedAuth?.user?.id) {
+                    resolvedId = upgradedAuth.user.id;
+                  }
+                } catch {
+                  // Continue with matched profile if auto-upgrade is unavailable
+                }
+
                 const profile: UserProfile = sanitizeUserForSession({
-                  id: matchedProfile.id,
+                  id: resolvedId,
                   username: matchedProfile.username,
                   fullName: matchedProfile.full_name,
                   firstName: matchedProfile.first_name || undefined,

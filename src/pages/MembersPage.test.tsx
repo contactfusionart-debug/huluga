@@ -67,8 +67,11 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
         screen.getByText(/View registered members, track contributed capital equity/i)
       ).toBeDefined();
 
+      // Wait for seeded members to hydrate before checking counts and cards
+      expect(await screen.findByTestId('member-card-user-1')).toBeDefined();
+
       // Check Summary Stat Cards
-      const totalMembersStat = await screen.findByTestId('stat-total-members');
+      const totalMembersStat = screen.getByTestId('stat-total-members');
       expect(totalMembersStat.textContent).toContain('4');
 
       const activeBorrowersStat = screen.getByTestId('stat-active-borrowers');
