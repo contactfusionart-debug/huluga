@@ -40,6 +40,25 @@ export interface FundEntry {
   referenceNo?: string;
 }
 
+export type ShareRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface ShareRequest {
+  id: string;
+  memberId: string;
+  memberName: string;
+  sharesCount: number;
+  perShareValue: number;
+  amount: number;
+  status: ShareRequestStatus;
+  referenceNo?: string;
+  notes?: string;
+  requestedDate: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewNotes?: string;
+  fundEntryId?: string;
+}
+
 export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'disbursed' | 'cancelled';
 export type CoMakerStatus = 'none' | 'pending' | 'accepted' | 'declined';
 

@@ -60,11 +60,13 @@ export const MemberDashboard: React.FC = () => {
   const { currentUser, changePassword } = useAuth();
   const {
     fundEntries,
+    shareRequests = [],
     loans,
     applications,
     members,
     settings,
-    addMemberShares,
+    requestMemberShares,
+    cancelShareRequest,
     updateCoMakerStatus,
     updateApplicationStatus,
   } = useData();
@@ -81,11 +83,12 @@ export const MemberDashboard: React.FC = () => {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isSavingPassword, setIsSavingPassword] = useState(false);
 
-  // Dec 15–31 inline member share addition state
+  // Dec 15–31 inline member share request state (verified by treasurer before approval)
   const [sharesToAdd, setSharesToAdd] = useState<string>('1');
-  const [shareNote, setShareNote] = useState<string>('');
+  const [shareReference, setShareReference] = useState<string>('');
   const [shareError, setShareError] = useState<string | null>(null);
   const [isSubmittingShares, setIsSubmittingShares] = useState(false);
+  const [cancellingShareReqId, setCancellingShareReqId] = useState<string | null>(null);
 
   const currency = settings.currencySymbol || '₱';
   const shareValue = settings.shareValue || DEFAULT_SHARE_VALUE;
@@ -160,6 +163,12 @@ export const MemberDashboard: React.FC = () => {
 
     const memberAlerts = getPaymentAlerts(memberLoans.map((m) => m.loan));
 
+    const memberShareRequests = shareRequests.filter((r) =>
+      matchesUser(memberProfile?.id, memberProfile?.fullName, r.memberId, r.memberName)
+    );
+    const pendingShareRequests = memberShareRequests.filter((r) => r.status === 'pending');
+    const pendingSharesTotal = pendingShareRequests.reduce((sum, r) => sum + r.sharesCount, 0);
+
     return {
       memberTransactions,
       paidShareCapital,
@@ -172,8 +181,11 @@ export const MemberDashboard: React.FC = () => {
       pendingAppsCount,
       creditSummary,
       memberAlerts,
+      memberShareRequests,
+      pendingShareRequests,
+      pendingSharesTotal,
     };
-  }, [fundEntries, loans, applications, memberProfile, shareValue, settings]);
+  }, [fundEntries, shareRequests, loans, applications, memberProfile, shareValue, settings]);
 
   const parsedSharesToAdd = useMemo(() => {
     const num = Number(sharesToAdd);
@@ -193,31 +205,48 @@ export const MemberDashboard: React.FC = () => {
     setShareError(null);
 
     if (!shareWindow.isOpen) {
-      setShareError('Share additions are only open from December 15 to December 31.');
+      setShareError('Share requests are only open from December 15 to December 31.');
       return;
     }
     if (parsedSharesToAdd <= 0 || parsedSharesToAdd > 500) {
       setShareError('Enter a valid number of shares (between 0.5 and 500).');
       return;
     }
-    if (!addMemberShares) {
-      setShareError('Share contribution is temporarily unavailable.');
+    if (!requestMemberShares) {
+      setShareError('Share contribution requests are temporarily unavailable.');
       return;
     }
 
     setIsSubmittingShares(true);
     try {
-      await addMemberShares(parsedSharesToAdd, shareNote.trim() || undefined);
+      await requestMemberShares(
+        parsedSharesToAdd,
+        undefined,
+        shareReference.trim() || undefined
+      );
       showToast(
-        `Added ${formatShares(parsedSharesToAdd)} (${formatCurrency(addedCapitalPreview, currency)}) to your share capital.`,
-        'success'
+        `Submitted request for ${formatShares(parsedSharesToAdd)} (${formatCurrency(addedCapitalPreview, currency)}). Waiting for treasurer payment verification.`,
+        'info'
       );
       setSharesToAdd('1');
-      setShareNote('');
+      setShareReference('');
     } catch (err: any) {
-      setShareError(err?.message || 'Could not record share contribution.');
+      setShareError(err?.message || 'Could not submit share request.');
     } finally {
       setIsSubmittingShares(false);
+    }
+  };
+
+  const handleCancelShareRequest = async (requestId: string) => {
+    if (!cancelShareRequest) return;
+    setCancellingShareReqId(requestId);
+    try {
+      await cancelShareRequest(requestId);
+      showToast('Share request cancelled.', 'info');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not cancel share request.', 'error');
+    } finally {
+      setCancellingShareReqId(null);
     }
   };
 
@@ -376,6 +405,14 @@ export const MemberDashboard: React.FC = () => {
                 ? `${formatShares(metrics.paidShares)} paid · ${formatShares(memberProfile!.committedShares!)} committed`
                 : `${formatShares(metrics.paidShares)} owned`}
             </div>
+            {metrics.pendingSharesTotal > 0 && (
+              <div
+                className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400"
+                data-testid="member-pending-shares-summary"
+              >
+                +{formatShares(metrics.pendingSharesTotal)} pending verification
+              </div>
+            )}
           </div>
 
           <div className="p-4 sm:p-5" data-testid="member-stat-active-loans">
@@ -501,20 +538,20 @@ export const MemberDashboard: React.FC = () => {
                 />
               </div>
 
-              {/* Optional Note */}
+              {/* Optional Payment Reference */}
               <div className="lg:col-span-3 space-y-1.5">
                 <label
-                  htmlFor="member-shares-note"
+                  htmlFor="member-shares-ref"
                   className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
                 >
-                  Note (optional)
+                  Payment Ref / Note (optional)
                 </label>
                 <input
-                  id="member-shares-note"
+                  id="member-shares-ref"
                   type="text"
-                  value={shareNote}
-                  onChange={(e) => setShareNote(e.target.value)}
-                  placeholder="e.g. Dec 2026 top-up"
+                  value={shareReference}
+                  onChange={(e) => setShareReference(e.target.value)}
+                  placeholder="e.g. GCash #1234 or Cash"
                   data-testid="member-shares-note-input"
                   className="w-full px-3 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:border-emerald-600"
                 />
@@ -523,7 +560,7 @@ export const MemberDashboard: React.FC = () => {
               {/* Live Calculated Share Capital Preview */}
               <div className="lg:col-span-3 flex items-center justify-between lg:justify-start gap-5 px-3 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
                 <div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Adding</div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Requesting</div>
                   <div
                     className="text-sm font-semibold font-mono tabular-nums text-emerald-700 dark:text-emerald-400"
                     data-testid="member-shares-calculated-amount"
@@ -534,7 +571,7 @@ export const MemberDashboard: React.FC = () => {
                 <div className="h-7 w-px bg-zinc-200 dark:bg-zinc-800" aria-hidden="true" />
                 <div>
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    New Total ({formatShares(projectedTotalShares)})
+                    If Approved ({formatShares(projectedTotalShares)})
                   </div>
                   <div
                     className="text-sm font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-50"
@@ -557,9 +594,13 @@ export const MemberDashboard: React.FC = () => {
                   data-testid="member-add-shares-submit"
                   icon={<Plus className="w-4 h-4" />}
                 >
-                  Add Shares
+                  Request Shares
                 </Button>
               </div>
+
+              <p className="lg:col-span-12 text-xs text-zinc-500 dark:text-zinc-400">
+                Your treasurer will be notified. Share capital is credited once your payment is verified and approved.
+              </p>
 
               {shareError && (
                 <p
@@ -577,11 +618,78 @@ export const MemberDashboard: React.FC = () => {
               data-testid="member-shares-window-closed"
             >
               <span>
-                Self-service share additions are open every <strong>December 15 – December 31</strong> using the treasurer&apos;s per-share value.
+                Self-service share requests open every <strong>December 15 – December 31</strong> using the treasurer&apos;s per-share value.
               </span>
               <span className="font-mono tabular-nums font-medium text-zinc-900 dark:text-zinc-100 shrink-0">
                 Current: {formatShares(metrics.paidShares)} ({formatCurrency(metrics.paidShareCapital, currency)})
               </span>
+            </div>
+          )}
+
+          {/* Member's Submitted Share Requests Status List */}
+          {metrics.memberShareRequests.length > 0 && (
+            <div
+              className="mt-4 pt-3.5 border-t border-zinc-200 dark:border-zinc-800 space-y-2"
+              data-testid="member-share-requests-list"
+            >
+              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Your Share Requests
+              </div>
+              <div className="divide-y divide-zinc-200/75 dark:divide-zinc-800 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+                {metrics.memberShareRequests.slice(0, 5).map((req) => (
+                  <div
+                    key={req.id}
+                    data-testid={`member-share-request-${req.id}`}
+                    className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-semibold text-zinc-950 dark:text-zinc-100">
+                        +{formatShares(req.sharesCount)}
+                      </span>{' '}
+                      <span className="text-zinc-500 dark:text-zinc-400">
+                        ({formatCurrency(req.amount, currency)} @ {formatCurrency(req.perShareValue, currency)}/share)
+                      </span>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Requested {formatDate(req.requestedDate)}
+                        {req.referenceNo ? ` · Ref: ${req.referenceNo}` : ''}
+                        {req.reviewNotes && req.status !== 'pending' ? ` · ${req.reviewNotes}` : ''}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge
+                        variant={
+                          req.status === 'approved'
+                            ? 'emerald'
+                            : req.status === 'rejected'
+                              ? 'rose'
+                              : req.status === 'cancelled'
+                                ? 'zinc'
+                                : 'amber'
+                        }
+                        size="sm"
+                        dot
+                      >
+                        {req.status === 'pending'
+                          ? 'Pending Verification'
+                          : req.status.charAt(0).toUpperCase() + req.status.slice(1)}
+                      </Badge>
+                      {req.status === 'pending' && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-auto px-2 py-0.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400"
+                          onClick={() => handleCancelShareRequest(req.id)}
+                          isLoading={cancellingShareReqId === req.id}
+                          data-testid={`cancel-share-request-${req.id}`}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

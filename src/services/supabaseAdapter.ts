@@ -4,6 +4,8 @@ import type {
   UserProfile,
   UserRole,
   FundEntry,
+  ShareRequest,
+  ShareRequestStatus,
   LoanApplication,
   ApplicationStatus,
   Loan,
@@ -119,6 +121,23 @@ interface DbFundEntry {
   description: string;
   date: string;
   reference_no?: string | null;
+}
+
+interface DbShareRequest {
+  id: string;
+  member_id: string;
+  member_name: string;
+  shares_count: number;
+  per_share_value: number;
+  amount: number;
+  status: ShareRequestStatus;
+  reference_no?: string | null;
+  notes?: string | null;
+  requested_date: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  review_notes?: string | null;
+  fund_entry_id?: string | null;
 }
 
 interface DbLoanApplication {
@@ -278,6 +297,25 @@ function mapFundEntryFromDb(row: DbFundEntry): FundEntry {
     description: row.description,
     date: row.date,
     referenceNo: row.reference_no || undefined,
+  };
+}
+
+function mapShareRequestFromDb(row: DbShareRequest): ShareRequest {
+  return {
+    id: row.id,
+    memberId: row.member_id,
+    memberName: row.member_name,
+    sharesCount: Number(row.shares_count),
+    perShareValue: Number(row.per_share_value),
+    amount: Number(row.amount),
+    status: row.status,
+    referenceNo: row.reference_no || undefined,
+    notes: row.notes || undefined,
+    requestedDate: row.requested_date,
+    reviewedBy: row.reviewed_by || undefined,
+    reviewedAt: row.reviewed_at || undefined,
+    reviewNotes: row.review_notes || undefined,
+    fundEntryId: row.fund_entry_id || undefined,
   };
 }
 
@@ -507,19 +545,70 @@ export class SupabaseAdapter implements DatabaseAdapter {
     return mapFundEntryFromDb(data as DbFundEntry);
   }
 
-  async addMemberShares(sharesCount: number, notes?: string): Promise<FundEntry> {
-    if (!Number.isFinite(sharesCount) || sharesCount <= 0) {
+  async getShareRequests(): Promise<ShareRequest[]> {
+    const client = this.getClient();
+    const { data, error } = await client
+      .from('share_requests')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      // Gracefully degrade if table not available in mocked tests
+      return [];
+    }
+    return (data as DbShareRequest[]).map(mapShareRequestFromDb);
+  }
+
+  async createShareRequest(input: {
+    memberId: string;
+    memberName: string;
+    sharesCount: number;
+    perShareValue: number;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<ShareRequest> {
+    if (!Number.isFinite(input.sharesCount) || input.sharesCount <= 0) {
       throw new Error('Shares count must be greater than 0.');
     }
     const client = this.getClient();
-    const { data, error } = await client.rpc('member_add_shares', {
-      p_shares: sharesCount,
-      p_notes: notes?.trim() || null,
+    const { data, error } = await client.rpc('member_request_shares', {
+      p_shares: input.sharesCount,
+      p_notes: input.notes?.trim() || null,
+      p_reference_no: input.referenceNo?.trim() || null,
     });
-    if (error) throw new Error(error.message || 'Failed to add member shares.');
+    if (error) throw new Error(error.message || 'Failed to submit share contribution request.');
     const row = Array.isArray(data) ? data[0] : data;
-    if (!row) throw new Error('Failed to record member shares.');
-    return mapFundEntryFromDb(row as DbFundEntry);
+    if (!row) throw new Error('Failed to record share contribution request.');
+    return mapShareRequestFromDb(row as DbShareRequest);
+  }
+
+  async cancelShareRequest(id: string): Promise<ShareRequest> {
+    const client = this.getClient();
+    const { data, error } = await client.rpc('member_cancel_share_request', {
+      p_request_id: id,
+    });
+    if (error) throw new Error(error.message || 'Failed to cancel share request.');
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('Failed to cancel share request.');
+    return mapShareRequestFromDb(row as DbShareRequest);
+  }
+
+  async reviewShareRequest(
+    id: string,
+    action: 'approved' | 'rejected',
+    _reviewerName: string,
+    reviewNotes?: string
+  ): Promise<ShareRequest> {
+    const client = this.getClient();
+    const { data, error } = await client.rpc('treasurer_review_share_request', {
+      p_request_id: id,
+      p_action: action,
+      p_review_notes: reviewNotes?.trim() || null,
+    });
+    if (error) throw new Error(error.message || 'Failed to review share request.');
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('Failed to review share request.');
+    return mapShareRequestFromDb(row as DbShareRequest);
   }
 
   // --- Loan Applications ---

@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import type {
   FundEntry,
+  ShareRequest,
   Loan,
   LoanApplication,
   UserProfile,
@@ -44,6 +45,7 @@ export interface EnrollMemberInput {
 
 export interface DataContextValue {
   fundEntries: FundEntry[];
+  shareRequests?: ShareRequest[];
   loans: Loan[];
   applications: LoanApplication[];
   members: UserProfile[];
@@ -53,7 +55,17 @@ export interface DataContextValue {
   error: string | null;
   refreshData: () => Promise<void>;
   addFundEntry: (entry: Omit<FundEntry, 'id'>) => Promise<FundEntry>;
-  addMemberShares?: (sharesCount: number, notes?: string) => Promise<FundEntry>;
+  requestMemberShares?: (
+    sharesCount: number,
+    notes?: string,
+    referenceNo?: string
+  ) => Promise<ShareRequest>;
+  cancelShareRequest?: (id: string) => Promise<ShareRequest>;
+  reviewShareRequest?: (
+    id: string,
+    action: 'approved' | 'rejected',
+    reviewNotes?: string
+  ) => Promise<ShareRequest>;
   createLoanApplication: (
     app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
   ) => Promise<LoanApplication>;
@@ -121,6 +133,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   });
 
   const [fundEntries, setFundEntries] = useState<FundEntry[]>([]);
+  const [shareRequests, setShareRequests] = useState<ShareRequest[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
   const [applications, setApplications] = useState<LoanApplication[]>([]);
   const [members, setMembers] = useState<UserProfile[]>([]);
@@ -150,6 +163,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     // In Supabase mode, avoid firing unauthenticated queries before login
     if (!initialAdapter && dataSource === 'supabase' && !currentUser) {
       setFundEntries([]);
+      setShareRequests([]);
       setLoans([]);
       setApplications([]);
       setMembers([]);
@@ -162,15 +176,18 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     setError(null);
     try {
       const adapter = adapterRef.current;
-      const [entriesData, loansData, appsData, membersData, settingsData] = await Promise.all([
-        adapter.getFundEntries(),
-        adapter.getLoans(),
-        adapter.getLoanApplications(),
-        adapter.getProfiles(),
-        adapter.getSettings(),
-      ]);
+      const [entriesData, shareRequestsData, loansData, appsData, membersData, settingsData] =
+        await Promise.all([
+          adapter.getFundEntries(),
+          adapter.getShareRequests ? adapter.getShareRequests() : Promise.resolve([]),
+          adapter.getLoans(),
+          adapter.getLoanApplications(),
+          adapter.getProfiles(),
+          adapter.getSettings(),
+        ]);
 
       setFundEntries(entriesData);
+      setShareRequests(shareRequestsData);
       setLoans(loansData);
       setApplications(appsData);
       setMembers(membersData);
@@ -209,56 +226,93 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     [currentUser, refreshData]
   );
 
-  const addMemberShares = useCallback(
-    async (sharesCount: number, notes?: string): Promise<FundEntry> => {
+  const requestMemberShares = useCallback(
+    async (sharesCount: number, notes?: string, referenceNo?: string): Promise<ShareRequest> => {
       setError(null);
       try {
         if (!currentUser) {
-          throw new Error('You must be signed in to add shares.');
+          throw new Error('You must be signed in to request shares.');
         }
         if (!isShareEnrollmentWindowOpen(new Date())) {
           throw new Error(
-            'Members can only add shares during the annual enrollment window (December 15 to December 31).'
+            'Members can only request shares during the annual enrollment window (December 15 to December 31).'
           );
         }
         const normalizedShares = Math.round(Number(sharesCount) * 100) / 100;
         if (!Number.isFinite(normalizedShares) || normalizedShares <= 0 || normalizedShares > 500) {
           throw new Error('Enter a valid number of shares (between 0.5 and 500).');
         }
-
-        if (adapterRef.current.addMemberShares) {
-          const result = await adapterRef.current.addMemberShares(normalizedShares, notes);
-          await refreshData();
-          return result;
+        if (!adapterRef.current.createShareRequest) {
+          throw new Error('Share request workflow is not available on this adapter.');
         }
 
         const shareValue = settings.shareValue || 2000;
-        const amount = Math.round(normalizedShares * shareValue * 100) / 100;
-        const today = new Date().toISOString().split('T')[0];
-        const description =
-          notes?.trim() ||
-          `Member share contribution (${normalizedShares} ${normalizedShares === 1 ? 'share' : 'shares'} @ ${formatCurrency(shareValue, settings.currencySymbol)}/share)`;
-
-        const result = await adapterRef.current.addFundEntry({
-          type: 'contribution',
-          amount,
-          sharesCount: normalizedShares,
-          direction: 'inflow',
+        const result = await adapterRef.current.createShareRequest({
           memberId: currentUser.id,
           memberName: currentUser.fullName,
-          recordedBy: currentUser.fullName || currentUser.username,
-          description,
-          date: today,
+          sharesCount: normalizedShares,
+          perShareValue: shareValue,
+          referenceNo,
+          notes,
         });
         await refreshData();
         return result;
       } catch (err: any) {
-        const msg = err?.message || 'Failed to add member shares.';
+        const msg = err?.message || 'Failed to submit share request.';
         setError(msg);
         throw err;
       }
     },
-    [currentUser, settings.shareValue, settings.currencySymbol, refreshData]
+    [currentUser, settings.shareValue, refreshData]
+  );
+
+  const cancelShareRequest = useCallback(
+    async (id: string): Promise<ShareRequest> => {
+      setError(null);
+      try {
+        if (!adapterRef.current.cancelShareRequest) {
+          throw new Error('Share request cancellation is not available.');
+        }
+        const result = await adapterRef.current.cancelShareRequest(id, currentUser?.id);
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to cancel share request.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [currentUser, refreshData]
+  );
+
+  const reviewShareRequest = useCallback(
+    async (
+      id: string,
+      action: 'approved' | 'rejected',
+      reviewNotes?: string
+    ): Promise<ShareRequest> => {
+      setError(null);
+      try {
+        if (!adapterRef.current.reviewShareRequest) {
+          throw new Error('Share request review is not available.');
+        }
+        const reviewerName =
+          currentUser?.fullName || currentUser?.username || 'Treasurer';
+        const result = await adapterRef.current.reviewShareRequest(
+          id,
+          action,
+          reviewerName,
+          reviewNotes
+        );
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to review share request.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [currentUser, refreshData]
   );
 
   const createLoanApplication = useCallback(
@@ -716,6 +770,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   const value = useMemo<DataContextValue>(
     () => ({
       fundEntries,
+      shareRequests,
       loans,
       applications,
       members,
@@ -725,7 +780,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       error,
       refreshData,
       addFundEntry,
-      addMemberShares,
+      requestMemberShares,
+      cancelShareRequest,
+      reviewShareRequest,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,
@@ -741,6 +798,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     }),
     [
       fundEntries,
+      shareRequests,
       loans,
       applications,
       members,
@@ -750,7 +808,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       error,
       refreshData,
       addFundEntry,
-      addMemberShares,
+      requestMemberShares,
+      cancelShareRequest,
+      reviewShareRequest,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,

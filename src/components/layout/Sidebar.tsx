@@ -29,6 +29,7 @@ interface NavItemConfig {
   to: string;
   icon: React.ComponentType<{ className?: string }>;
   isPendingBadge?: boolean;
+  isShareRequestBadge?: boolean;
   isCoMakerBadge?: boolean;
   treasurerNotice?: boolean;
   treasurerOnly?: boolean;
@@ -36,7 +37,7 @@ interface NavItemConfig {
 
 const NAV_ITEMS: NavItemConfig[] = [
   { name: 'Home', to: '/', icon: LayoutDashboard },
-  { name: 'Shares', to: '/shares', icon: Wallet, treasurerOnly: true },
+  { name: 'Shares', to: '/shares', icon: Wallet, isShareRequestBadge: true, treasurerOnly: true },
   { name: 'Loans', to: '/loans', icon: HandCoins, isPendingBadge: true, treasurerOnly: true },
   { name: 'Co-Maker', to: '/co-maker', icon: ShieldCheck, isCoMakerBadge: true },
   { name: 'Members', to: '/members', icon: Users, treasurerOnly: true },
@@ -56,8 +57,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
     ? NAV_ITEMS.filter((item) => !item.treasurerOnly)
     : NAV_ITEMS;
   const applications = data?.applications ?? [];
+  const shareRequests = data?.shareRequests ?? [];
   const defaultRate = data?.settings?.defaultMonthlyInterestRate ?? 5.0;
   const pendingCount = applications.filter((a) => a.status === 'pending').length;
+  const pendingShareRequestsCount = shareRequests.filter((r) => r.status === 'pending').length;
   const currentUser = auth?.currentUser;
   const pendingCoMakerCount = currentUser
     ? applications.filter(
@@ -129,6 +132,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
                 </div>
 
                 <div className="flex items-center gap-1.5">
+                  {item.isShareRequestBadge && pendingShareRequestsCount > 0 && (
+                    <span
+                      className="inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-300/30 text-[11px] font-mono tabular-nums font-semibold leading-none"
+                      title={`${pendingShareRequestsCount} pending share payment verification${pendingShareRequestsCount > 1 ? 's' : ''}`}
+                      data-testid="sidebar-pending-shares-badge"
+                    >
+                      {pendingShareRequestsCount}
+                    </span>
+                  )}
+
                   {item.isPendingBadge && pendingCount > 0 && (
                     <span
                       className="inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-300/30 text-[11px] font-mono tabular-nums font-semibold leading-none"

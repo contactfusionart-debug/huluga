@@ -5,6 +5,7 @@ import { PageHeader } from '../components/common/PageHeader';
 import { FundSummaryStats } from '../components/funds/FundSummaryStats';
 import { FundLedgerTable } from '../components/funds/FundLedgerTable';
 import { AddFundModal } from '../components/funds/AddFundModal';
+import { PendingShareRequestsPanel } from '../components/funds/PendingShareRequestsPanel';
 import { cn } from '../utils/cn';
 
 export interface FundsPageProps {
@@ -32,6 +33,9 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
           </Button>
         }
       />
+
+      {/* Pending Member Share Verifications */}
+      <PendingShareRequestsPanel />
 
       {/* Summary Metrics Row */}
       <section aria-labelledby="funds-summary-heading">

@@ -2,6 +2,7 @@ import type {
   UserProfile,
   UserRole,
   FundEntry,
+  ShareRequest,
   LoanApplication,
   ApplicationStatus,
   Loan,
@@ -19,7 +20,24 @@ export interface DatabaseAdapter {
   // Fund ledger
   getFundEntries(): Promise<FundEntry[]>;
   addFundEntry(entry: Omit<FundEntry, 'id'>): Promise<FundEntry>;
-  addMemberShares?(sharesCount: number, notes?: string): Promise<FundEntry>;
+
+  // Member share contribution requests (treasurer-verified)
+  getShareRequests?(): Promise<ShareRequest[]>;
+  createShareRequest?(input: {
+    memberId: string;
+    memberName: string;
+    sharesCount: number;
+    perShareValue: number;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<ShareRequest>;
+  cancelShareRequest?(id: string, cancelledBy?: string): Promise<ShareRequest>;
+  reviewShareRequest?(
+    id: string,
+    action: 'approved' | 'rejected',
+    reviewerName: string,
+    reviewNotes?: string
+  ): Promise<ShareRequest>;
 
   // Loan applications
   getLoanApplications(): Promise<LoanApplication[]>;

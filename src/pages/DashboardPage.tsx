@@ -12,6 +12,7 @@ import { useData } from '../context/DataContext';
 import { calculateLoanSummary } from '../services/interestEngine';
 import { getPaymentAlerts } from '../utils/paymentAlerts';
 import { PaymentAlertsBanner } from '../components/loans/PaymentAlertsBanner';
+import { PendingShareRequestsPanel } from '../components/funds/PendingShareRequestsPanel';
 import {
   formatCurrency,
   formatDate,
@@ -261,6 +262,9 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
         </section>
+
+        {/* Pending Member Share Payment Verifications (Treasurer Notification) */}
+        <PendingShareRequestsPanel compact />
 
         {/* Payment Alerts & Due Reminders */}
         <PaymentAlertsBanner

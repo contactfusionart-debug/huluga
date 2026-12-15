@@ -116,35 +116,79 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(fundPoolStat.textContent).not.toContain('â‚±');
   });
 
-  it('Member/Borrower: can add shares during Dec 15–31 based on treasurer per-share value and see updated share capital', async () => {
+  it('Member/Borrower & Treasurer: member submits Dec 15–31 share request, treasurer is notified and approves after payment verification', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2026-12-20T10:00:00+08:00'));
 
-    render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
+    // 1. Member submits a share request for 3 shares
+    const { unmount } = render(
+      <App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />
+    );
 
     expect(await screen.findByTestId('member-dashboard')).toBeDefined();
     const rateEl = await screen.findByTestId('member-per-share-value');
     expect(rateEl.textContent).toContain('₱2,000.00 / share');
 
-    // Initial paid share capital for Juan in mockData is ₱40,000.00 (20 shares)
+    // Initial verified paid share capital for Juan in mockData is ₱40,000.00 (20 shares)
     const capitalCard = await screen.findByTestId('member-stat-share-capital');
     await waitFor(() => {
       expect(capitalCard.textContent).toContain('₱40,000.00');
     });
 
     // Enter 3 shares -> +₱6,000.00, projected total ₱46,000.00
-    const sharesInput = screen.getByTestId('member-shares-input');
-    fireEvent.change(sharesInput, { target: { value: '3' } });
+    fireEvent.change(screen.getByTestId('member-shares-input'), { target: { value: '3' } });
+    fireEvent.change(screen.getByTestId('member-shares-note-input'), {
+      target: { value: 'GCASH-8899' },
+    });
 
     expect(screen.getByTestId('member-shares-calculated-amount').textContent).toContain('+₱6,000.00');
     expect(screen.getByTestId('member-shares-projected-total').textContent).toContain('₱46,000.00');
 
-    // Submit form and verify live share capital updates to ₱46,000.00
     fireEvent.submit(screen.getByTestId('member-add-shares-form'));
+
+    // Verified share capital MUST remain ₱40,000.00 until treasurer verifies & approves!
+    expect(await screen.findByTestId('member-pending-shares-summary')).toBeDefined();
+    expect(screen.getByTestId('member-pending-shares-summary').textContent).toContain(
+      '+3 shares pending verification'
+    );
+    expect(screen.getByTestId('member-stat-share-capital').textContent).toContain('₱40,000.00');
+    expect(screen.getByTestId('member-share-requests-list').textContent).toContain(
+      'Pending Verification'
+    );
+
+    unmount();
+
+    // 2. Treasurer opens dashboard, sees notification badge & verification panel, and approves
+    const treasurerView = render(
+      <App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />
+    );
+
+    expect(await screen.findByTestId('treasurer-dashboard')).toBeDefined();
+    expect(await screen.findByTestId('sidebar-pending-shares-badge')).toBeDefined();
+    expect(screen.getByTestId('sidebar-pending-shares-badge').textContent).toBe('1');
+
+    const verificationPanel = await screen.findByTestId('pending-share-requests-panel');
+    expect(verificationPanel.textContent).toContain('Juan Dela Cruz');
+    expect(verificationPanel.textContent).toContain('₱6,000.00');
+    expect(verificationPanel.textContent).toContain('GCASH-8899');
+
+    const approveBtn = screen.getByRole('button', { name: /verify & approve/i });
+    fireEvent.click(approveBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('pending-share-requests-panel')).toBeNull();
+    });
+
+    treasurerView.unmount();
+
+    // 3. Member checks dashboard again -> share capital is now approved & credited (₱46,000.00)
+    render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('member-stat-share-capital').textContent).toContain('₱46,000.00');
     });
+    expect(screen.queryByTestId('member-pending-shares-summary')).toBeNull();
+    expect(screen.getByTestId('member-share-requests-list').textContent).toContain('Approved');
   });
 
   it('Member/Borrower: locks self-service share addition outside Dec 15–31', async () => {

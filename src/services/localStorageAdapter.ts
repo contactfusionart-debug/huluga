@@ -2,6 +2,7 @@ import type {
   UserProfile,
   UserRole,
   FundEntry,
+  ShareRequest,
   LoanApplication,
   ApplicationStatus,
   Loan,
@@ -20,6 +21,7 @@ export const STORAGE_KEYS = {
   LOANS: 'huluga_loans',
   PAYMENTS: 'huluga_payments',
   SETTINGS: 'huluga_settings',
+  SHARE_REQUESTS: 'huluga_share_requests',
 } as const;
 
 export interface KeyValueStorage {
@@ -91,6 +93,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     this.storage.setItem(STORAGE_KEYS.LOANS, JSON.stringify(mock.loans));
     this.storage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(mock.payments));
     this.storage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(mock.settings));
+    this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify([]));
   }
 
   async resetToMockData(): Promise<void> {
@@ -145,6 +148,101 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     entries.push(newEntry);
     this.storage.setItem(STORAGE_KEYS.FUNDS, JSON.stringify(entries));
     return newEntry;
+  }
+
+  // --- Member Share Contribution Requests (Treasurer-Verified) ---
+
+  async getShareRequests(): Promise<ShareRequest[]> {
+    this.ensureSeeded();
+    const data = this.storage.getItem(STORAGE_KEYS.SHARE_REQUESTS);
+    return data ? (JSON.parse(data) as ShareRequest[]) : [];
+  }
+
+  async createShareRequest(input: {
+    memberId: string;
+    memberName: string;
+    sharesCount: number;
+    perShareValue: number;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<ShareRequest> {
+    const sharesCount = Math.round(Number(input.sharesCount) * 100) / 100;
+    if (!Number.isFinite(sharesCount) || sharesCount <= 0 || sharesCount > 500) {
+      throw new Error('Shares count must be greater than 0 and at most 500.');
+    }
+    const perShareValue = Number(input.perShareValue) > 0 ? Number(input.perShareValue) : 2000;
+    const amount = Math.round(sharesCount * perShareValue * 100) / 100;
+
+    const requests = await this.getShareRequests();
+    const newReq: ShareRequest = {
+      id: `shreq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      memberId: input.memberId,
+      memberName: input.memberName,
+      sharesCount,
+      perShareValue,
+      amount,
+      status: 'pending',
+      referenceNo: input.referenceNo?.trim() || undefined,
+      notes: input.notes?.trim() || undefined,
+      requestedDate: toISODateString(new Date()),
+    };
+    requests.unshift(newReq);
+    this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify(requests));
+    return newReq;
+  }
+
+  async cancelShareRequest(id: string, cancelledBy?: string): Promise<ShareRequest> {
+    const requests = await this.getShareRequests();
+    const req = requests.find((r) => r.id === id);
+    if (!req) throw new Error('Share request not found.');
+    if (req.status !== 'pending') {
+      throw new Error('Only pending share requests can be cancelled.');
+    }
+    req.status = 'cancelled';
+    req.reviewedBy = cancelledBy || req.memberId;
+    req.reviewedAt = new Date().toISOString();
+    req.reviewNotes = 'Cancelled by member';
+    this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify(requests));
+    return req;
+  }
+
+  async reviewShareRequest(
+    id: string,
+    action: 'approved' | 'rejected',
+    reviewerName: string,
+    reviewNotes?: string
+  ): Promise<ShareRequest> {
+    const requests = await this.getShareRequests();
+    const req = requests.find((r) => r.id === id);
+    if (!req) throw new Error('Share request not found.');
+    if (req.status !== 'pending') {
+      throw new Error(`This share request has already been processed (status: ${req.status}).`);
+    }
+
+    if (action === 'approved') {
+      const entry = await this.addFundEntry({
+        type: 'contribution',
+        amount: req.amount,
+        sharesCount: req.sharesCount,
+        direction: 'inflow',
+        memberId: req.memberId,
+        memberName: req.memberName,
+        recordedBy: reviewerName,
+        description:
+          req.notes?.trim() ||
+          `Verified share contribution (${req.sharesCount} ${req.sharesCount === 1 ? 'share' : 'shares'} @ ₱${req.perShareValue}/share)`,
+        date: toISODateString(new Date()),
+        referenceNo: req.referenceNo,
+      });
+      req.fundEntryId = entry.id;
+    }
+
+    req.status = action;
+    req.reviewedBy = reviewerName;
+    req.reviewedAt = new Date().toISOString();
+    req.reviewNotes = reviewNotes?.trim() || undefined;
+    this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify(requests));
+    return req;
   }
 
   // --- Loan Applications ---
