@@ -396,7 +396,30 @@ export class SupabaseAdapter implements DatabaseAdapter {
       .order('joined_date', { ascending: true });
 
     if (error) throw new Error(`Supabase getProfiles failed: ${error.message}`);
-    return (data as DbProfile[]).map(mapProfileFromDb);
+    const ownOrAll = (data as DbProfile[]).map(mapProfileFromDb);
+
+    // For non-treasurer members under strict RLS, profiles returns only their own row.
+    // Merge safe non-PII directory entries (for co-maker nomination) via get_member_directory().
+    if (ownOrAll.length <= 1 && typeof client.rpc === 'function') {
+      try {
+        const { data: dirData, error: dirError } = await client.rpc('get_member_directory');
+        if (!dirError && Array.isArray(dirData) && dirData.length > 0) {
+          const byId = new Map<string, UserProfile>();
+          for (const row of dirData as DbProfile[]) {
+            byId.set(row.id, mapProfileFromDb(row));
+          }
+          // Preserve full self-profile fields (creditLimit, phoneNumber, committedShares, etc.)
+          for (const selfProfile of ownOrAll) {
+            byId.set(selfProfile.id, selfProfile);
+          }
+          return Array.from(byId.values());
+        }
+      } catch {
+        // Ignore if directory RPC is not yet installed
+      }
+    }
+
+    return ownOrAll;
   }
 
   async createProfile(profile: UserProfile): Promise<UserProfile> {

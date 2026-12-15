@@ -19,7 +19,7 @@ import { Badge, type BadgeVariant } from '../common/Badge';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatPercent } from '../../utils/formatters';
 import { getMemberCreditSummary } from '../../utils/creditLimit';
 import { calculateCreditScore } from '../../utils/creditScore';
 import { CreditScoreBadge } from '../common/CreditScoreBadge';
@@ -196,8 +196,8 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
     if (!isTreasurer) return;
     if (!hasSufficientFunds) {
       setActionError(
-        `Insufficient liquid pool funds to disburse this loan. Available: ${formatCurrency(
-          netLiquidPool
+        `Insufficient available lending funds to disburse this loan. Available after reserve: ${formatCurrency(
+          creditSummary.availableFund
         )}, Required: ${formatCurrency(application.requestedAmount)}.`
       );
       return;
@@ -358,8 +358,8 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
             <div>
               <span className="font-semibold">Insufficient Treasury Liquidity: </span>
               Requested {formatCurrency(application.requestedAmount)}, but only{' '}
-              <strong className="font-mono tabular-nums">{formatCurrency(netLiquidPool)}</strong> is
-              currently liquid in the fund pool. More member contributions or repayments are required before disbursement.
+              <strong className="font-mono tabular-nums">{formatCurrency(creditSummary.availableFund)}</strong> is
+              currently lendable after reserves (Net Pool: {formatCurrency(netLiquidPool)}). More member contributions or repayments are required before disbursement.
             </div>
           </div>
         )}
@@ -411,7 +411,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
 
           <div>
             <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block mb-1">
-              Monthly Fixed Interest (5%)
+              Monthly Fixed Interest ({formatPercent(monthlyRate)})
             </span>
             <span className="text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
               {formatCurrency(monthlyInterest)}

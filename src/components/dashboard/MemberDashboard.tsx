@@ -34,7 +34,8 @@ import { EmptyState } from '../common/EmptyState';
 import { Modal } from '../common/Modal';
 import { LoanApplicationModal } from '../loans/LoanApplicationModal';
 import { CoMakerConsentModal } from '../loans/CoMakerConsentModal';
-import type { LoanApplication } from '../../types';
+import { LoanLedgerView } from '../loans/LoanLedgerView';
+import type { Loan, LoanApplication } from '../../types';
 import { cn } from '../../utils/cn';
 
 function matchesUser(
@@ -70,6 +71,7 @@ export const MemberDashboard: React.FC = () => {
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [selectedCoMakerApp, setSelectedCoMakerApp] = useState<LoanApplication | null>(null);
+  const [selectedLoanForLedger, setSelectedLoanForLedger] = useState<Loan | null>(null);
   const [appToCancel, setAppToCancel] = useState<LoanApplication | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [newPassword, setNewPassword] = useState('');
@@ -440,13 +442,22 @@ export const MemberDashboard: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0 font-mono">
+                      <div className="text-right shrink-0 font-mono space-y-1">
                         <div className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
                           {formatCurrency(summary.totalPayoffAmount, currency)}
                         </div>
                         <div className="text-[11px] text-zinc-500">
                           Int: {formatCurrency(summary.unpaidInterest, currency)}
                         </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-auto px-2 py-0.5 text-[11px] font-sans text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+                          onClick={() => setSelectedLoanForLedger(loan)}
+                          data-testid={`member-view-ledger-${loan.id}`}
+                        >
+                          Payments
+                        </Button>
                       </div>
                     </div>
                     );
@@ -679,6 +690,13 @@ export const MemberDashboard: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Member Loan Payment Ledger Modal */}
+      <LoanLedgerView
+        isOpen={Boolean(selectedLoanForLedger)}
+        onClose={() => setSelectedLoanForLedger(null)}
+        loan={selectedLoanForLedger}
+      />
 
       {/* Co-Maker Review & Consent Modal */}
       <CoMakerConsentModal

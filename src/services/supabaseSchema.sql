@@ -181,10 +181,41 @@ $$ language plpgsql security definer set search_path = public;
 
 -- PROFILES POLICIES
 drop policy if exists "Authenticated users can view profiles" on public.profiles;
-create policy "Authenticated users can view profiles"
+drop policy if exists "Users view own profile, treasurers view all" on public.profiles;
+create policy "Users view own profile, treasurers view all"
   on public.profiles for select
   to authenticated
-  using (true);
+  using (id = auth.uid() or public.is_treasurer());
+
+-- Safe non-PII member directory RPC for authenticated members (used for co-maker nomination)
+create or replace function public.get_member_directory()
+returns table (
+  id uuid,
+  username text,
+  full_name text,
+  role text,
+  avatar_url text,
+  joined_date date,
+  status text
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select
+    p.id,
+    p.username,
+    p.full_name,
+    p.role,
+    p.avatar_url,
+    p.joined_date,
+    p.status
+  from public.profiles p
+  order by p.joined_date asc;
+$$;
+
+revoke all on function public.get_member_directory() from public, anon;
+grant execute on function public.get_member_directory() to authenticated;
 
 drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"

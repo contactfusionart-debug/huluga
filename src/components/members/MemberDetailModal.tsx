@@ -319,37 +319,39 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
                   {committedShares} {committedShares === 1 ? 'share' : 'shares'} ({formatCurrency(committedCap)}) &bull; {formatCurrency(monthlyInterest)}/mo interest ({formatPercent(rate)}/mo)
                 </p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                isLoading={isRecordingShareInterest}
-                onClick={async () => {
-                  setIsRecordingShareInterest(true);
-                  try {
-                    await addFundEntry({
-                      type: 'deposit',
-                      amount: monthlyInterest,
-                      direction: 'inflow',
-                      memberId: currentMember.id,
-                      memberName: currentMember.fullName,
-                      recordedBy: currentUser?.fullName || 'Treasurer',
-                      description: `Monthly share interest (${committedShares} committed ${committedShares === 1 ? 'share' : 'shares'})`,
-                      date: new Date().toISOString().split('T')[0],
-                    });
-                    showToast(
-                      `Recorded ${formatCurrency(monthlyInterest)} monthly share interest for ${currentMember.fullName}.`,
-                      'success'
-                    );
-                  } catch (err: any) {
-                    showToast(err?.message || 'Failed to record share interest.', 'error');
-                  } finally {
-                    setIsRecordingShareInterest(false);
-                  }
-                }}
-                data-testid="record-share-interest-btn"
-              >
-                Record Monthly Share Interest
-              </Button>
+              {isTreasurer && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  isLoading={isRecordingShareInterest}
+                  onClick={async () => {
+                    setIsRecordingShareInterest(true);
+                    try {
+                      await addFundEntry({
+                        type: 'deposit',
+                        amount: monthlyInterest,
+                        direction: 'inflow',
+                        memberId: currentMember.id,
+                        memberName: currentMember.fullName,
+                        recordedBy: currentUser?.fullName || 'Treasurer',
+                        description: `Monthly share interest (${committedShares} committed ${committedShares === 1 ? 'share' : 'shares'})`,
+                        date: new Date().toISOString().split('T')[0],
+                      });
+                      showToast(
+                        `Recorded ${formatCurrency(monthlyInterest)} monthly share interest for ${currentMember.fullName}.`,
+                        'success'
+                      );
+                    } catch (err: any) {
+                      showToast(err?.message || 'Failed to record share interest.', 'error');
+                    } finally {
+                      setIsRecordingShareInterest(false);
+                    }
+                  }}
+                  data-testid="record-share-interest-btn"
+                >
+                  Record Monthly Share Interest
+                </Button>
+              )}
             </div>
           );
         })()}

@@ -35,7 +35,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   asOfDate,
   onSuccess,
 }) => {
-  const { recordPayment } = useData();
+  const { recordPayment, getPayments } = useData();
   const { currentUser } = useAuth();
   const { showToast } = useToast();
 
@@ -46,11 +46,13 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'GCash' | 'Bank Transfer' | 'Other'>('Cash');
   const [referenceNo, setReferenceNo] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
+  const [loanPayments, setLoanPayments] = useState<LoanPayment[]>([]);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Reset form when modal opens or loan changes
+  // Reset form and load payment history when modal opens or loan changes
   useEffect(() => {
+    let active = true;
     if (isOpen && loan) {
       setAmount('');
       setPaymentDate(toISODateString(asOfDate || new Date()));
@@ -59,15 +61,26 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
       setNotes('');
       setErrors({});
       setIsSubmitting(false);
+      setLoanPayments([]);
+      void getPayments(loan.id)
+        .then((rows) => {
+          if (active) setLoanPayments(rows);
+        })
+        .catch(() => {
+          if (active) setLoanPayments([]);
+        });
     }
-  }, [isOpen, loan, asOfDate]);
+    return () => {
+      active = false;
+    };
+  }, [isOpen, loan, asOfDate, getPayments]);
 
-  // Compute live loan financial summary based on effective payment date
+  // Compute live loan financial summary based on effective payment date & payment history
   const summary = useMemo(() => {
     if (!loan) return null;
     const dateObj = paymentDate ? new Date(`${paymentDate}T00:00:00`) : (asOfDate || new Date());
-    return calculateLoanSummary(loan, dateObj);
-  }, [loan, paymentDate, asOfDate]);
+    return calculateLoanSummary(loan, dateObj, loanPayments.length > 0 ? loanPayments : undefined);
+  }, [loan, paymentDate, asOfDate, loanPayments]);
 
   // Live payment waterfall allocation
   const parsedAmount = parseFloat(amount) || 0;

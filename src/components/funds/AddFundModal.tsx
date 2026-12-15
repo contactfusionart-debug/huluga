@@ -148,6 +148,14 @@ export const AddFundModal: React.FC<AddFundModalProps> = ({
     const amountNum = parseFloat(amount);
     if (!amount || isNaN(amountNum) || amountNum <= 0) {
       newErrors.amount = 'Amount must be greater than 0';
+    } else if (
+      selectedLoanEntry &&
+      amountNum > selectedLoanEntry.summary.totalPayoffAmount + 0.01
+    ) {
+      newErrors.amount = `Amount cannot exceed total payoff of ${formatCurrency(
+        selectedLoanEntry.summary.totalPayoffAmount,
+        currency
+      )}`;
     }
 
     if (!description.trim()) {
@@ -209,7 +217,7 @@ export const AddFundModal: React.FC<AddFundModalProps> = ({
       description="Record a member's full payment, interest payment, or partial loan payment."
       size="md"
     >
-      <form onSubmit={handleSubmit} className="space-y-4" data-testid="add-fund-form">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4" data-testid="add-fund-form">
         {/* Transaction Type */}
         <div>
           <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">

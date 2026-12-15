@@ -29,14 +29,10 @@ export const DashboardPage: React.FC = () => {
   const { isTreasurer } = useAuth();
   const { fundEntries, loans, applications, settings } = useData();
 
-  if (!isTreasurer) {
-    return <MemberDashboard />;
-  }
-
-  const currency = settings.currencySymbol || 'â‚±';
+  const currency = settings.currencySymbol || '₱';
 
   // ==========================================
-  // Treasurer Metrics
+  // Treasurer Metrics (hooks called unconditionally before role branch)
   // ==========================================
   const treasurerMetrics = useMemo(() => {
     const totalInflows = fundEntries
@@ -77,6 +73,10 @@ export const DashboardPage: React.FC = () => {
       paymentAlerts: getPaymentAlerts(loans),
     };
   }, [fundEntries, loans, applications]);
+
+  if (!isTreasurer) {
+    return <MemberDashboard />;
+  }
 
   return (
     <div className="space-y-8" data-testid="dashboard-page">

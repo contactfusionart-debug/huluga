@@ -145,6 +145,17 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   }, [initialAdapter, dataSource]);
 
   const refreshData = useCallback(async () => {
+    // In Supabase mode, avoid firing unauthenticated queries before login
+    if (!initialAdapter && dataSource === 'supabase' && !currentUser) {
+      setFundEntries([]);
+      setLoans([]);
+      setApplications([]);
+      setMembers([]);
+      setIsLoading(false);
+      setError(null);
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
     try {
@@ -169,12 +180,12 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [initialAdapter, dataSource, currentUser]);
 
-  // Initial load on mount or when data source changes
+  // Initial load on mount, when data source changes, or when authenticated user changes
   useEffect(() => {
     refreshData();
-  }, [refreshData, dataSource]);
+  }, [refreshData, dataSource, currentUser?.id]);
 
   const addFundEntry = useCallback(
     async (entry: Omit<FundEntry, 'id'>): Promise<FundEntry> => {
