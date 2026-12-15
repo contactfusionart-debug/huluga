@@ -64,7 +64,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-6 bg-zinc-950/50 backdrop-blur-xs transition-opacity duration-150"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-6 bg-zinc-950/55 backdrop-blur-[2px] transition-opacity duration-150"
       onClick={onClose}
       data-testid="modal-backdrop"
       role="presentation"
@@ -76,24 +76,24 @@ export const Modal: React.FC<ModalProps> = ({
         aria-describedby={description ? 'modal-description' : undefined}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'relative w-full rounded-t-2xl sm:rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[90vh]',
+          'relative w-full rounded-t-xl sm:rounded-xl bg-paper dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-ledger overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[90vh]',
           sizeClasses[size],
           className
         )}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 p-4 sm:p-6 border-b border-zinc-100 dark:border-zinc-800/80 shrink-0">
+        <div className="flex items-start justify-between gap-4 p-5 sm:p-6 border-b border-zinc-200/80 dark:border-zinc-800 shrink-0">
           <div className="space-y-1">
             <h2
               id="modal-title"
-              className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
+              className="font-display text-xl font-semibold tracking-[-0.015em] text-zinc-900 dark:text-zinc-50"
             >
               {title}
             </h2>
             {description && (
               <p
                 id="modal-description"
-                className="text-sm text-zinc-500 dark:text-zinc-400"
+                className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400"
               >
                 {description}
               </p>
@@ -103,20 +103,20 @@ export const Modal: React.FC<ModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:text-zinc-500 dark:hover:text-zinc-300 dark:hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 transition-colors"
+            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 dark:text-zinc-500 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/60 transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 text-sm text-zinc-700 dark:text-zinc-300">
+        <div className="p-5 sm:p-6 overflow-y-auto flex-1 text-sm text-zinc-700 dark:text-zinc-300">
           {children}
         </div>
 
         {/* Footer */}
         {footer && (
-          <div className="flex items-center justify-end gap-3 p-4 sm:p-6 border-t border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/50 shrink-0">
+          <div className="flex items-center justify-end gap-3 p-4 sm:px-6 border-t border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/60 shrink-0">
             {footer}
           </div>
         )}

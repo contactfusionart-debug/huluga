@@ -138,7 +138,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
       data-testid={`member-card-${member.id}`}
       onClick={() => onInspect?.(member)}
       className={cn(
-        'group flex flex-col justify-between p-5 transition-all hover:border-zinc-300 dark:hover:border-zinc-700 hover:shadow-md cursor-pointer select-none bg-white dark:bg-zinc-900',
+        'group flex flex-col justify-between p-5 transition-all hover:border-zinc-300 dark:hover:border-zinc-700 hover:shadow-card cursor-pointer select-none bg-paper dark:bg-zinc-900',
         className
       )}
     >
@@ -146,9 +146,9 @@ export const MemberCard: React.FC<MemberCardProps> = ({
         {/* Identity & Badges Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            {/* Initials Avatar Badge */}
+            {/* Initials Monogram Badge */}
             <div
-              className="relative w-11 h-11 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-sm font-semibold text-zinc-800 dark:text-zinc-200 shrink-0 shadow-xs"
+              className="relative w-10 h-10 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-xs font-mono font-semibold text-zinc-800 dark:text-zinc-200 shrink-0"
               data-testid={`member-avatar-${member.id}`}
               aria-label={`${member.fullName} avatar`}
             >
@@ -156,7 +156,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
             </div>
 
             <div className="min-w-0">
-              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+              <h3 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-50 tracking-[-0.01em] leading-snug truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                 {member.fullName}
               </h3>
               <div className="flex items-center gap-2 mt-0.5">
@@ -165,7 +165,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
                 </span>
                 {member.phoneNumber && (
                   <>
-                    <span className="text-zinc-300 dark:text-zinc-700">•</span>
+                    <span className="text-zinc-300 dark:text-zinc-700">&middot;</span>
                     <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 truncate flex items-center gap-1">
                       <Phone className="w-3 h-3 shrink-0" />
                       {member.phoneNumber}
@@ -204,9 +204,9 @@ export const MemberCard: React.FC<MemberCardProps> = ({
         </div>
 
         {/* Financial Metrics Strip */}
-        <div className="grid grid-cols-2 gap-3 py-3.5 my-3.5 border-y border-zinc-100 dark:border-zinc-800/80 bg-zinc-50/60 dark:bg-zinc-800/20 -mx-5 px-5">
+        <div className="grid grid-cols-2 gap-3 py-3.5 my-4 border-y border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/30 -mx-5 px-5">
           <div>
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
+            <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400 block">
               Contributed Capital
             </span>
             <span
@@ -229,7 +229,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
           </div>
 
           <div>
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
+            <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400 block">
               Active Loan Balance
             </span>
             <span
@@ -255,7 +255,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
                   computedLoanMetrics.dueStatus.hasUnpaidInterest
                     ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
                     : computedLoanMetrics.dueStatus.daysUntilDue <= 7
-                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                      ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
                       : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
                 )}
                 data-testid={`member-due-badge-${member.id}`}
@@ -277,7 +277,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
       </div>
 
       {/* Card Footer */}
-      <div className="space-y-2 pt-1">
+      <div className="space-y-2 pt-0.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
             <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
@@ -295,10 +295,10 @@ export const MemberCard: React.FC<MemberCardProps> = ({
               aria-label="Toggle login credentials"
               title="View login credentials"
               className={cn(
-                'p-1.5 rounded-lg border transition-colors',
+                'p-1.5 rounded-md border transition-colors',
                 showCredentials
-                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700'
-                  : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800'
+                  ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700'
+                  : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800'
               )}
             >
               <KeyRound className="w-3.5 h-3.5" />
@@ -323,7 +323,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
           <div
             onClick={(e) => e.stopPropagation()}
             data-testid={`member-credentials-${member.id}`}
-            className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 px-3 py-2 flex items-center justify-between gap-2 text-xs font-mono"
+            className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 px-3 py-2 flex items-center justify-between gap-2 text-xs font-mono"
           >
             <div className="min-w-0 space-y-0.5">
               <div className="truncate text-zinc-600 dark:text-zinc-400">
@@ -345,10 +345,10 @@ export const MemberCard: React.FC<MemberCardProps> = ({
               data-testid={`copy-credentials-${member.id}`}
               aria-label="Copy login credentials"
               title="Copy credentials"
-              className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-700 transition-colors shrink-0"
+              className="p-1.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-700 transition-colors shrink-0"
             >
               {copied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}

@@ -28,10 +28,10 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
     <div
       data-testid="payment-alerts-banner"
       className={cn(
-        'rounded-xl border p-4 space-y-3',
+        'rounded-lg border border-l-4 p-4 space-y-3',
         hasOverdue
-          ? 'border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/20'
-          : 'border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/20',
+          ? 'border-rose-200 border-l-rose-600 dark:border-rose-900/60 dark:border-l-rose-500 bg-rose-50/55 dark:bg-rose-950/20'
+          : 'border-amber-200 border-l-amber-500 dark:border-amber-900/60 dark:border-l-amber-400 bg-amber-50/55 dark:bg-amber-950/20',
         className
       )}
     >
@@ -62,7 +62,7 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
         )}
       </div>
 
-      <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80 rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/80">
+      <div className="divide-y divide-zinc-200/75 dark:divide-zinc-800 rounded-md border border-zinc-200/90 dark:border-zinc-800 bg-paper dark:bg-zinc-900/90">
         {alerts.slice(0, 5).map((alert) => {
           const isOverdue = alert.severity === 'overdue';
           const isToday = alert.severity === 'due_today';

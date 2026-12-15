@@ -24,24 +24,24 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center text-center p-8 sm:p-12 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40',
+        'flex flex-col items-center justify-center text-center p-8 sm:p-10 rounded-lg border border-dashed border-zinc-300/80 dark:border-zinc-800 bg-zinc-100/35 dark:bg-zinc-900/40',
         className
       )}
     >
       {icon && (
         <div
-          className="w-12 h-12 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-subtle flex items-center justify-center text-zinc-500 dark:text-zinc-400 mb-3.5 select-none"
+          className="w-11 h-11 rounded-lg bg-paper dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-2xs flex items-center justify-center text-zinc-500 dark:text-zinc-400 mb-3 select-none"
           aria-hidden="true"
         >
           {icon}
         </div>
       )}
 
-      <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+      <h3 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-[-0.01em]">
         {title}
       </h3>
 
-      <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400 max-w-sm leading-relaxed">
+      <p className="mt-1 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-sm leading-relaxed">
         {description}
       </p>
 

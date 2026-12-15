@@ -17,7 +17,7 @@ export interface TabsProps {
 }
 
 /**
- * Segmented tab bar used to group related sections on one page.
+ * Ledger-rule underline tab bar used to group related sections on one page.
  */
 export const Tabs: React.FC<TabsProps> = ({ tabs, activeId, onChange, ariaLabel, className }) => {
   return (
@@ -25,7 +25,7 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, activeId, onChange, ariaLabel,
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex w-full sm:w-auto p-1 gap-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-800',
+        'flex w-full sm:w-auto items-center gap-1 border-b border-zinc-200 dark:border-zinc-800 overflow-x-auto',
         className
       )}
     >
@@ -42,16 +42,24 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, activeId, onChange, ariaLabel,
             data-testid={`tab-${tab.id}`}
             onClick={() => onChange(tab.id)}
             className={cn(
-              'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors select-none',
+              'relative flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium transition-colors select-none whitespace-nowrap -mb-px border-b-2',
               active
-                ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                ? 'border-emerald-700 text-zinc-950 font-semibold dark:border-emerald-400 dark:text-zinc-50'
+                : 'border-transparent text-zinc-500 hover:text-zinc-900 hover:border-zinc-300 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:border-zinc-700'
             )}
           >
-            {Icon && <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />}
+            {Icon && (
+              <Icon
+                className={cn(
+                  'w-4 h-4 shrink-0',
+                  active ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-400'
+                )}
+                aria-hidden="true"
+              />
+            )}
             <span>{tab.label}</span>
             {tab.badge !== undefined && tab.badge > 0 && (
-              <span className="min-w-[1.25rem] px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 text-[11px] font-mono tabular-nums font-semibold leading-none">
+              <span className="min-w-[1.25rem] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-mono tabular-nums font-semibold leading-none">
                 {tab.badge}
               </span>
             )}

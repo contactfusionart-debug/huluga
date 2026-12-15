@@ -25,7 +25,6 @@ import {
   calculateShares,
   DEFAULT_SHARE_VALUE,
 } from '../../utils/formatters';
-import { StatCard } from '../common/StatCard';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../common/Card';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
@@ -214,11 +213,11 @@ export const MemberDashboard: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5 sm:space-y-8" data-testid="member-dashboard">
+    <div className="space-y-6 sm:space-y-7" data-testid="member-dashboard">
       {/* Header */}
       <PageHeader
         title={`Welcome, ${memberProfile?.fullName || 'Member'}`}
-        description="View your share capital, active loans, credit limit, and transaction history."
+        description="Your member passbook: share capital, active loans, credit limit, and full transaction ledger."
         badge={
           <Badge variant="emerald" size="sm" dot className="font-semibold shrink-0">
             Member
@@ -258,14 +257,12 @@ export const MemberDashboard: React.FC = () => {
       {/* Pending Co-Maker Endorsement Requests */}
       {pendingCoMakerRequests.length > 0 && (
         <div
-          className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 shadow-subtle space-y-3"
+          className="rounded-lg border border-zinc-200 dark:border-zinc-800 border-l-4 border-l-amber-500 bg-paper dark:bg-zinc-900 p-4 sm:p-5 shadow-subtle space-y-3"
           data-testid="co-maker-requests-banner"
         >
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
+              <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <div>
                 <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   Co-Maker Endorsement Requests ({pendingCoMakerRequests.length})
@@ -278,7 +275,7 @@ export const MemberDashboard: React.FC = () => {
             <Badge variant="amber" size="sm">Action Required</Badge>
           </div>
 
-          <div className="divide-y divide-amber-200/60 dark:divide-amber-800/60">
+          <div className="divide-y divide-zinc-200/75 dark:divide-zinc-800">
             {pendingCoMakerRequests.map((req) => (
               <div
                 key={req.id}
@@ -288,7 +285,7 @@ export const MemberDashboard: React.FC = () => {
                 <div>
                   <div className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {req.borrowerName} &bull;{' '}
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                       {formatCurrency(req.requestedAmount, currency)}
                     </span>
                   </div>
@@ -301,7 +298,6 @@ export const MemberDashboard: React.FC = () => {
                   <Button
                     variant="primary"
                     size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
                     onClick={() => setSelectedCoMakerApp(req)}
                     data-testid={`review-co-maker-btn-${req.id}`}
                   >
@@ -314,152 +310,188 @@ export const MemberDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Top 4 Stat Cards (2x2 on mobile, 4-col on desktop) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard
-          title="My Share Capital"
-          value={formatCurrency(metrics.paidShareCapital, currency)}
-          subtitle={
-            (memberProfile?.committedShares || 0) > 0
-              ? `${formatShares(metrics.paidShares)} paid · ${formatShares(memberProfile!.committedShares!)} committed`
-              : `${formatShares(metrics.paidShares)} owned`
-          }
-          icon={<Wallet className="w-4 h-4 text-emerald-600" />}
+      {/* Featured Member Passbook Sheet (Hero Share Equity + Ruled 3-Col Standing Strip) */}
+      <section
+        aria-label="Member account passbook"
+        className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-card bg-paper dark:bg-zinc-900"
+      >
+        {/* Primary Share Capital Band */}
+        <div
           data-testid="member-stat-share-capital"
-        />
+          className="relative bg-emerald-900 dark:bg-emerald-950 text-paper px-5 py-6 sm:px-7 sm:py-7 overflow-hidden"
+        >
+          <div className="absolute inset-0 ledger-grid-pattern pointer-events-none" aria-hidden="true" />
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-emerald-200/90">
+                <Wallet className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                <span>My Share Capital</span>
+              </div>
+              <div className="text-3xl sm:text-4xl font-mono font-semibold tabular-nums tracking-[-0.03em] text-paper leading-none pt-1">
+                {formatCurrency(metrics.paidShareCapital, currency)}
+              </div>
+              <p className="text-xs text-emerald-100/80 pt-1">
+                {(memberProfile?.committedShares || 0) > 0
+                  ? `${formatShares(metrics.paidShares)} paid · ${formatShares(memberProfile!.committedShares!)} committed`
+                  : `${formatShares(metrics.paidShares)} owned`}
+              </p>
+            </div>
 
-        <StatCard
-          title="Active Loan Balance"
-          value={formatCurrency(metrics.activePrincipal, currency)}
-          subtitle={
-            metrics.activeLoansCount > 0
-              ? `${metrics.activeLoansCount} active · ${formatCurrency(metrics.unpaidInterest, currency)} unpaid interest`
-              : 'No active loans'
-          }
-          icon={<HandCoins className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />}
-          data-testid="member-stat-active-loans"
-        />
+            <div className="text-left sm:text-right font-mono text-[11px] text-emerald-200/75 border-t sm:border-t-0 border-paper/15 pt-3 sm:pt-0">
+              <div>MEMBER ACCOUNT</div>
+              <div className="text-paper/95 font-semibold mt-0.5">
+                @{memberProfile?.username || 'member'}
+              </div>
+            </div>
+          </div>
+        </div>
 
-        <StatCard
-          title="Max Loanable Amount"
-          value={
-            Number.isFinite(metrics.creditSummary.maxLoanableAmount)
-              ? formatCurrency(metrics.creditSummary.maxLoanableAmount, currency)
-              : 'Unlimited'
-          }
-          subtitle={
-            metrics.creditSummary.blockReason
-              ? metrics.creditSummary.blockReason
-              : metrics.creditSummary.hasLimit
-                ? `Limit: ${formatCurrency(metrics.creditSummary.creditLimit, currency)} · Pool: ${formatCurrency(metrics.creditSummary.availableFund, currency)}`
-                : `Pool Available: ${formatCurrency(metrics.creditSummary.availableFund, currency)}`
-          }
-          icon={<ShieldCheck className="w-4 h-4" />}
-          data-testid="member-stat-available-credit"
-        />
+        {/* Ruled 3-Column Standing Strip */}
+        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-zinc-200/90 dark:divide-zinc-800">
+          <div className="p-4 sm:p-5" data-testid="member-stat-active-loans">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400">
+              <HandCoins className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Active Loan Balance</span>
+            </div>
+            <div className="mt-2 text-2xl font-mono font-semibold tabular-nums tracking-[-0.02em] text-zinc-900 dark:text-zinc-50">
+              {formatCurrency(metrics.activePrincipal, currency)}
+            </div>
+            <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              {metrics.activeLoansCount > 0
+                ? `${metrics.activeLoansCount} active · ${formatCurrency(metrics.unpaidInterest, currency)} unpaid interest`
+                : 'No active loans'}
+            </div>
+          </div>
 
-        <StatCard
-          title="Loan Applications"
-          value={metrics.pendingAppsCount}
-          subtitle={`${metrics.memberApps.length} total submitted`}
-          icon={<ClipboardList className="w-4 h-4 text-amber-600" />}
-          data-testid="member-stat-applications"
-        />
-      </div>
+          <div className="p-4 sm:p-5" data-testid="member-stat-available-credit">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Max Loanable Amount</span>
+            </div>
+            <div className="mt-2 text-2xl font-mono font-semibold tabular-nums tracking-[-0.02em] text-zinc-900 dark:text-zinc-50">
+              {Number.isFinite(metrics.creditSummary.maxLoanableAmount)
+                ? formatCurrency(metrics.creditSummary.maxLoanableAmount, currency)
+                : 'Unlimited'}
+            </div>
+            <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              {metrics.creditSummary.blockReason
+                ? metrics.creditSummary.blockReason
+                : metrics.creditSummary.hasLimit
+                  ? `Limit: ${formatCurrency(metrics.creditSummary.creditLimit, currency)} · Pool: ${formatCurrency(metrics.creditSummary.availableFund, currency)}`
+                  : `Pool Available: ${formatCurrency(metrics.creditSummary.availableFund, currency)}`}
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5" data-testid="member-stat-applications">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400">
+              <ClipboardList className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+              <span>Loan Applications</span>
+            </div>
+            <div className="mt-2 text-2xl font-mono font-semibold tabular-nums tracking-[-0.02em] text-zinc-900 dark:text-zinc-50">
+              {metrics.pendingAppsCount}
+            </div>
+            <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              {metrics.memberApps.length} total submitted
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Payment Alerts & Due Reminders */}
       <PaymentAlertsBanner alerts={metrics.memberAlerts} mode="member" currency={currency} />
 
       {/* Loans & Applications + Transaction History */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
         {/* Column 1: My Loans & Applications */}
-        <div className="space-y-4 sm:space-y-6" data-testid="member-loans-section">
+        <div className="lg:col-span-6 space-y-5 sm:space-y-6" data-testid="member-loans-section">
           <Card>
-            <CardHeader className="pb-3">
+            <CardHeader className="pb-4 border-b border-zinc-200/75 dark:border-zinc-800">
               <CardTitle>My Loans</CardTitle>
               <CardDescription>Your active and past loan balances</CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-2">
               {metrics.memberLoans.length === 0 ? (
-                <EmptyState
-                  icon={<HandCoins className="w-6 h-6 text-zinc-400" />}
-                  title="No Loans Yet"
-                  description="You do not have any disbursed loans."
-                />
+                <div className="py-4">
+                  <EmptyState
+                    icon={<HandCoins className="w-5 h-5 text-zinc-400" />}
+                    title="No Loans Yet"
+                    description="You do not have any disbursed loans."
+                  />
+                </div>
               ) : (
-                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
                   {metrics.memberLoans.map(({ loan, summary }) => {
                     const dueInfo = getLoanDueInfo(loan);
                     return (
-                    <div
-                      key={loan.id}
-                      className="py-3 flex items-center justify-between gap-3 text-sm"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-zinc-900 dark:text-zinc-100 font-mono">
-                            {formatCurrency(loan.principalAmount, currency)}
-                          </span>
-                          <Badge
-                            variant={
-                              loan.status === 'paid' || summary.isFullyPaid ? 'emerald' : 'amber'
-                            }
-                            size="sm"
-                            className="capitalize"
-                          >
-                            {loan.status === 'paid' || summary.isFullyPaid ? 'paid' : loan.status}
-                          </Badge>
-                          {dueInfo && (
-                            <span
-                              className={cn(
-                                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium',
-                                dueInfo.hasUnpaidInterest
-                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                                  : dueInfo.daysUntilDue <= 7
-                                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                                    : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
-                              )}
-                              data-testid={`member-loan-due-${loan.id}`}
-                            >
-                              {dueInfo.hasUnpaidInterest ? (
-                                <AlertTriangle className="w-3 h-3 shrink-0" />
-                              ) : dueInfo.daysUntilDue <= 7 ? (
-                                <BellRing className="w-3 h-3 shrink-0" />
-                              ) : (
-                                <Clock className="w-3 h-3 shrink-0" />
-                              )}
-                              <span>
-                                {dueInfo.hasUnpaidInterest
-                                  ? `Interest Due · ${dueInfo.dueCountdownLabel}`
-                                  : dueInfo.dueCountdownLabel}
-                              </span>
+                      <div
+                        key={loan.id}
+                        className="py-3.5 flex items-center justify-between gap-3 text-sm"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">
+                              {formatCurrency(loan.principalAmount, currency)}
                             </span>
-                          )}
+                            <Badge
+                              variant={
+                                loan.status === 'paid' || summary.isFullyPaid ? 'emerald' : 'amber'
+                              }
+                              size="sm"
+                              className="capitalize"
+                            >
+                              {loan.status === 'paid' || summary.isFullyPaid ? 'paid' : loan.status}
+                            </Badge>
+                            {dueInfo && (
+                              <span
+                                className={cn(
+                                  'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium',
+                                  dueInfo.hasUnpaidInterest
+                                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                    : dueInfo.daysUntilDue <= 7
+                                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                      : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                                )}
+                                data-testid={`member-loan-due-${loan.id}`}
+                              >
+                                {dueInfo.hasUnpaidInterest ? (
+                                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                                ) : dueInfo.daysUntilDue <= 7 ? (
+                                  <BellRing className="w-3 h-3 shrink-0" />
+                                ) : (
+                                  <Clock className="w-3 h-3 shrink-0" />
+                                )}
+                                <span>
+                                  {dueInfo.hasUnpaidInterest
+                                    ? `Interest Due · ${dueInfo.dueCountdownLabel}`
+                                    : dueInfo.dueCountdownLabel}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                            Started {formatDate(loan.startDate)} · {loan.monthlyInterestRate}%/mo
+                            {dueInfo ? ` · Next due ${formatDate(dueInfo.nextDueDate)}` : ''}
+                          </div>
                         </div>
-                        <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                          Started {formatDate(loan.startDate)} · {loan.monthlyInterestRate}%/mo
-                          {dueInfo ? ` · Next due ${formatDate(dueInfo.nextDueDate)}` : ''}
-                        </div>
-                      </div>
 
-                      <div className="text-right shrink-0 font-mono space-y-1">
-                        <div className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                          {formatCurrency(summary.totalPayoffAmount, currency)}
+                        <div className="text-right shrink-0 font-mono space-y-1">
+                          <div className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                            {formatCurrency(summary.totalPayoffAmount, currency)}
+                          </div>
+                          <div className="text-[11px] text-zinc-500">
+                            Int: {formatCurrency(summary.unpaidInterest, currency)}
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-auto px-2 py-0.5 text-[11px] font-sans text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+                            onClick={() => setSelectedLoanForLedger(loan)}
+                            data-testid={`member-view-ledger-${loan.id}`}
+                          >
+                            Payments
+                          </Button>
                         </div>
-                        <div className="text-[11px] text-zinc-500">
-                          Int: {formatCurrency(summary.unpaidInterest, currency)}
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-auto px-2 py-0.5 text-[11px] font-sans text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
-                          onClick={() => setSelectedLoanForLedger(loan)}
-                          data-testid={`member-view-ledger-${loan.id}`}
-                        >
-                          Payments
-                        </Button>
                       </div>
-                    </div>
                     );
                   })}
                 </div>
@@ -468,7 +500,7 @@ export const MemberDashboard: React.FC = () => {
           </Card>
 
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <CardHeader className="flex flex-row items-start justify-between pb-4 border-b border-zinc-200/75 dark:border-zinc-800">
               <div>
                 <CardTitle>My Loan Applications</CardTitle>
                 <CardDescription>Track approval status of your loan requests</CardDescription>
@@ -482,25 +514,27 @@ export const MemberDashboard: React.FC = () => {
                 Apply
               </Button>
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-2">
               {metrics.memberApps.length === 0 ? (
-                <EmptyState
-                  icon={<ClipboardList className="w-6 h-6 text-zinc-400" />}
-                  title="No Applications"
-                  description="Click Apply for Loan to submit a new request."
-                />
+                <div className="py-4">
+                  <EmptyState
+                    icon={<ClipboardList className="w-5 h-5 text-zinc-400" />}
+                    title="No Applications"
+                    description="Click Apply for Loan to submit a new request."
+                  />
+                </div>
               ) : (
-                <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
                   {metrics.memberApps.map((app) => (
                     <div
                       key={app.id}
-                      className="py-3 flex items-center justify-between gap-3 text-sm"
+                      className="py-3.5 flex items-center justify-between gap-3 text-sm"
                     >
                       <div className="min-w-0">
                         <div className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
                           {app.purpose}
                         </div>
-                        <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                        <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                           Applied {formatDate(app.appliedDate)}
                         </div>
                       </div>
@@ -544,31 +578,33 @@ export const MemberDashboard: React.FC = () => {
         </div>
 
         {/* Column 2: Transaction History */}
-        <Card className="flex flex-col" data-testid="member-transactions-section">
-          <CardHeader className="pb-3">
+        <Card className="lg:col-span-6 flex flex-col" data-testid="member-transactions-section">
+          <CardHeader className="pb-4 border-b border-zinc-200/75 dark:border-zinc-800">
             <CardTitle className="flex items-center gap-2">
-              <History className="w-4 h-4 text-zinc-500" />
+              <History className="w-4 h-4 text-zinc-400" />
               Transaction History
             </CardTitle>
             <CardDescription>
               Your share contributions, loan disbursements, and repayments
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex-1">
+          <CardContent className="flex-1 pt-2">
             {metrics.memberTransactions.length === 0 ? (
-              <EmptyState
-                icon={<Wallet className="w-6 h-6 text-zinc-400" />}
-                title="No Transactions"
-                description="Your share and loan transactions will appear here."
-              />
+              <div className="py-4">
+                <EmptyState
+                  icon={<Wallet className="w-5 h-5 text-zinc-400" />}
+                  title="No Transactions"
+                  description="Your share and loan transactions will appear here."
+                />
+              </div>
             ) : (
-              <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+              <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
                 {metrics.memberTransactions.map((entry) => {
                   const isInflow = entry.direction === 'inflow';
                   return (
                     <div
                       key={entry.id}
-                      className="py-3 flex items-center justify-between gap-3 text-sm"
+                      className="py-3.5 flex items-center justify-between gap-3 text-sm"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-2 min-w-0">
@@ -577,7 +613,7 @@ export const MemberDashboard: React.FC = () => {
                             {entry.type.replace('_', ' ')}
                           </Badge>
                         </div>
-                        <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                        <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5 font-mono">
                           {formatDate(entry.date)}
                           {entry.referenceNo ? ` · Ref: ${entry.referenceNo}` : ''}
                         </div>
@@ -586,10 +622,10 @@ export const MemberDashboard: React.FC = () => {
                       <div className="text-right shrink-0">
                         <span
                           className={cn(
-                            'font-mono font-bold tabular-nums',
+                            'font-mono font-semibold tabular-nums',
                             isInflow
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-rose-600 dark:text-rose-400'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-700 dark:text-rose-400'
                           )}
                         >
                           {isInflow ? '+' : '-'}
@@ -639,7 +675,7 @@ export const MemberDashboard: React.FC = () => {
               onChange={(e) => setNewPassword(e.target.value)}
               data-testid="new-password-input"
               placeholder="At least 6 characters"
-              className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-850 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-700"
             />
           </div>
 
@@ -657,7 +693,7 @@ export const MemberDashboard: React.FC = () => {
               onChange={(e) => setConfirmPassword(e.target.value)}
               data-testid="confirm-password-input"
               placeholder="Re-enter new password"
-              className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+              className="w-full px-3 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-850 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-700"
             />
           </div>
 
@@ -670,7 +706,7 @@ export const MemberDashboard: React.FC = () => {
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200/75 dark:border-zinc-800">
             <Button
               type="button"
               variant="ghost"
@@ -712,6 +748,7 @@ export const MemberDashboard: React.FC = () => {
           showToast('Co-maker request declined.', 'info');
         }}
       />
+
       {/* Cancel Loan Application Confirmation Modal */}
       <Modal
         isOpen={Boolean(appToCancel)}
@@ -742,7 +779,7 @@ export const MemberDashboard: React.FC = () => {
         }
       >
         {appToCancel && (
-          <div className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/40 space-y-1 text-sm">
+          <div className="p-3 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/40 space-y-1 text-sm">
             <div className="font-semibold text-zinc-900 dark:text-zinc-100">
               {appToCancel.purpose}
             </div>

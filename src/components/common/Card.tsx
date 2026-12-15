@@ -7,7 +7,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(({ className, ...props
   <div
     ref={ref}
     className={cn(
-      'rounded-xl border border-zinc-200 bg-white text-zinc-950 shadow-subtle dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 transition-colors',
+      'rounded-lg border border-zinc-200/95 bg-paper text-zinc-950 shadow-subtle dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 transition-colors',
       className
     )}
     {...props}
@@ -21,7 +21,7 @@ export const CardHeader = forwardRef<HTMLDivElement, CardHeaderProps>(
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('flex flex-col space-y-1.5 p-5 sm:p-6', className)}
+      className={cn('flex flex-col space-y-1 p-5 sm:p-6', className)}
       {...props}
     />
   )
@@ -34,7 +34,10 @@ export const CardTitle = forwardRef<HTMLHeadingElement, CardTitleProps>(
   ({ className, children, ...props }, ref) => (
     <h3
       ref={ref}
-      className={cn('text-base font-semibold leading-none tracking-tight text-zinc-900 dark:text-zinc-100', className)}
+      className={cn(
+        'font-display text-lg font-semibold leading-snug tracking-[-0.01em] text-zinc-900 dark:text-zinc-50',
+        className
+      )}
       {...props}
     >
       {children}
@@ -49,7 +52,7 @@ export const CardDescription = forwardRef<HTMLParagraphElement, CardDescriptionP
   ({ className, ...props }, ref) => (
     <p
       ref={ref}
-      className={cn('text-sm text-zinc-500 dark:text-zinc-400', className)}
+      className={cn('text-xs sm:text-sm text-zinc-500 dark:text-zinc-400', className)}
       {...props}
     />
   )
@@ -71,7 +74,10 @@ export const CardFooter = forwardRef<HTMLDivElement, CardFooterProps>(
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('flex items-center p-5 sm:p-6 pt-0 border-t border-zinc-100 dark:border-zinc-800/80 mt-auto', className)}
+      className={cn(
+        'flex items-center p-5 sm:p-6 pt-4 border-t border-zinc-200/80 dark:border-zinc-800/80 mt-auto',
+        className
+      )}
       {...props}
     />
   )

@@ -32,41 +32,41 @@ export const StatCard = forwardRef<HTMLDivElement, StatCardProps>(
       <div
         ref={ref}
         className={cn(
-          'rounded-xl border border-zinc-200 bg-white p-3.5 sm:p-5 shadow-subtle dark:border-zinc-800 dark:bg-zinc-900 transition-colors',
+          'relative rounded-lg border border-zinc-200/95 bg-paper p-4 sm:p-5 shadow-subtle dark:border-zinc-800 dark:bg-zinc-900 transition-colors',
+          changeType === 'positive' && 'border-t-2 border-t-emerald-600/80 dark:border-t-emerald-500/70',
+          changeType === 'negative' && 'border-t-2 border-t-rose-600/80 dark:border-t-rose-500/70',
           className
         )}
         {...props}
       >
-        <div className="flex items-start justify-between gap-2 sm:gap-3">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400 select-none leading-tight">
-                {title}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {icon && (
+              <span
+                className="inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 shrink-0 select-none"
+                aria-hidden="true"
+              >
+                {icon}
               </span>
-              {badge && (
-                <Badge size="sm" variant="zinc">
-                  {badge}
-                </Badge>
-              )}
-            </div>
+            )}
+            <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400 select-none leading-tight truncate">
+              {title}
+            </span>
           </div>
-          {icon && (
-            <div
-              className="flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-zinc-100/90 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-600 dark:text-zinc-300 shrink-0 select-none"
-              aria-hidden="true"
-            >
-              {icon}
-            </div>
+          {badge && (
+            <Badge size="sm" variant="amber" className="shrink-0">
+              {badge}
+            </Badge>
           )}
         </div>
 
-        <div className="mt-2.5 sm:mt-3">
-          <div className="text-lg sm:text-2xl font-bold font-mono tabular-nums tracking-tight text-zinc-900 dark:text-zinc-50 truncate">
+        <div className="mt-3">
+          <div className="text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-900 dark:text-zinc-50 truncate">
             {value}
           </div>
 
           {(change || subtitle) && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <div className="mt-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80 flex flex-wrap items-center gap-2 text-xs">
               {change && (
                 <span
                   className={cn(
@@ -86,7 +86,7 @@ export const StatCard = forwardRef<HTMLDivElement, StatCardProps>(
                 </span>
               )}
               {subtitle && (
-                <span className="text-zinc-500 dark:text-zinc-400">
+                <span className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
                   {subtitle}
                 </span>
               )}

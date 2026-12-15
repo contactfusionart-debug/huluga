@@ -20,9 +20,9 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className, size = 'md'
       title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       data-testid="theme-toggle-button"
       className={cn(
-        'relative inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer select-none',
+        'relative inline-flex items-center justify-center rounded-md border transition-colors cursor-pointer select-none',
         size === 'sm' ? 'w-8 h-8' : 'w-9 h-9',
-        'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700/60 shadow-xs',
+        'border-zinc-200 dark:border-zinc-800 bg-paper dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700/60 shadow-2xs',
         className
       )}
     >

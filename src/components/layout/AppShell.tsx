@@ -45,7 +45,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
   }, [isMobileMenuOpen]);
 
   return (
-    <div className={cn('min-h-screen flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 print:min-h-0 print:bg-white', className)}>
+    <div
+      className={cn(
+        'min-h-screen flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 print:min-h-0 print:bg-white',
+        className
+      )}
+    >
       {/* Top Navbar */}
       <div className="print:hidden">
         <Navbar
@@ -59,7 +64,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
       {/* Main Layout Area */}
       <div className="flex-1 flex w-full">
         {/* Desktop Sidebar */}
-        <div className="hidden lg:block w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 min-h-[calc(100vh-4rem)] print:hidden">
+        <div className="hidden lg:block w-64 shrink-0 border-r border-zinc-200/95 dark:border-zinc-800 bg-paper dark:bg-zinc-900 min-h-[calc(100vh-4rem)] print:hidden">
           <div className="sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto">
             <Sidebar />
           </div>
@@ -75,14 +80,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
           >
             {/* Backdrop */}
             <div
-              className="fixed inset-0 bg-zinc-950/50 backdrop-blur-xs transition-opacity duration-200"
+              className="fixed inset-0 bg-zinc-950/55 backdrop-blur-[2px] transition-opacity duration-200"
               onClick={() => setIsMobileMenuOpen(false)}
               data-testid="mobile-drawer-backdrop"
               aria-hidden="true"
             />
 
             {/* Off-canvas panel */}
-            <div className="relative flex flex-col w-72 max-w-xs h-full bg-white dark:bg-zinc-900 shadow-2xl z-10 animate-in slide-in-from-left duration-200">
+            <div className="relative flex flex-col w-72 max-w-xs h-full bg-paper dark:bg-zinc-900 shadow-ledger z-10">
               <Sidebar onClose={() => setIsMobileMenuOpen(false)} />
             </div>
           </div>

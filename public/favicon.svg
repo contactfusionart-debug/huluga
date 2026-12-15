@@ -1,12 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <!-- Minimalist dark background -->
-  <rect width="64" height="64" rx="16" fill="#18181b"/>
-  <!-- Huluga geometric vault pillars and community bridge -->
-  <path d="M19 16V48" stroke="#10b981" stroke-width="5.5" stroke-linecap="round"/>
-  <path d="M45 16V48" stroke="#10b981" stroke-width="5.5" stroke-linecap="round"/>
-  <path d="M19 32H45" stroke="#059669" stroke-width="5" stroke-linecap="round"/>
-  <!-- Node connectors representing member funds & collective ledger -->
-  <circle cx="19" cy="32" r="3.5" fill="#34d399"/>
-  <circle cx="45" cy="32" r="3.5" fill="#34d399"/>
-  <circle cx="32" cy="32" r="4.5" fill="#10b981"/>
+  <rect width="64" height="64" rx="14" fill="#0C3B2B"/>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="10" stroke="#D4EAE0" stroke-opacity="0.22" stroke-width="1.5"/>
+  <!-- Balanced cooperative ledger pillars -->
+  <path d="M20 17V47" stroke="#FFFDF8" stroke-width="5" stroke-linecap="square"/>
+  <path d="M44 17V47" stroke="#FFFDF8" stroke-width="5" stroke-linecap="square"/>
+  <!-- Burnished ochre bridge beam & seal center -->
+  <path d="M20 32H44" stroke="#DEB05E" stroke-width="4.5" stroke-linecap="square"/>
+  <rect x="29" y="29" width="6" height="6" rx="1" fill="#FFFDF8"/>
 </svg>

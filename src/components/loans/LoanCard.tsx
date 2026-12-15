@@ -39,17 +39,17 @@ export const LoanCard: React.FC<LoanCardProps> = ({
     <Card
       data-testid={`loan-card-${loan.id}`}
       className={cn(
-        'flex flex-col justify-between p-5 sm:p-6 transition-shadow hover:shadow-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900',
-        isPaid && 'bg-zinc-50/50 dark:bg-zinc-900/60 border-zinc-200/80',
+        'flex flex-col justify-between p-5 sm:p-6 transition-all hover:border-zinc-300 dark:hover:border-zinc-700 hover:shadow-card bg-paper dark:bg-zinc-900',
+        isPaid && 'bg-zinc-50/70 dark:bg-zinc-900/60 border-zinc-200/80',
         className
       )}
     >
       <div>
         {/* Card Header */}
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800/80">
+        <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-zinc-200/80 dark:border-zinc-800">
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
+            <div className="flex items-baseline gap-2">
+              <h3 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-50 tracking-[-0.01em]">
                 {loan.borrowerName}
               </h3>
               <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
@@ -61,7 +61,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                 <Calendar className="w-3.5 h-3.5 text-zinc-400" />
                 Started {formatDate(loan.startDate)}
               </span>
-              <span>•</span>
+              <span>&middot;</span>
               <span className="flex items-center gap-1 font-mono tabular-nums">
                 <Clock className="w-3.5 h-3.5 text-zinc-400" />
                 {summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'}
@@ -87,16 +87,16 @@ export const LoanCard: React.FC<LoanCardProps> = ({
         </div>
 
         {/* Key Figures: Amount Owed + Loan Terms */}
-        <div className="py-3.5 border-b border-zinc-100 dark:border-zinc-800/80 flex flex-wrap items-baseline justify-between gap-4">
+        <div className="py-4 border-b border-zinc-200/75 dark:border-zinc-800 flex flex-wrap items-baseline justify-between gap-4">
           <div>
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+            <span className="text-[10px] font-mono uppercase tracking-[0.08em] font-semibold text-zinc-500 dark:text-zinc-400 block">
               Amount still owed
             </span>
             <span
               className={cn(
-                'text-2xl font-bold font-mono tabular-nums tracking-tight',
+                'text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] mt-0.5 block',
                 isPaid
-                  ? 'text-emerald-600 dark:text-emerald-400'
+                  ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-zinc-950 dark:text-zinc-50'
               )}
             >
@@ -106,18 +106,18 @@ export const LoanCard: React.FC<LoanCardProps> = ({
 
           <div className="flex items-center gap-5 text-right">
             <div>
-              <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+              <span className="text-[10px] font-mono uppercase tracking-[0.08em] font-medium text-zinc-500 dark:text-zinc-400 block">
                 Original loan
               </span>
-              <span className="text-sm font-semibold font-mono tabular-nums text-zinc-800 dark:text-zinc-200">
+              <span className="text-sm font-semibold font-mono tabular-nums text-zinc-800 dark:text-zinc-200 mt-0.5 block">
                 {formatCurrency(loan.principalAmount)}
               </span>
             </div>
             <div>
-              <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 block">
+              <span className="text-[10px] font-mono uppercase tracking-[0.08em] font-medium text-zinc-500 dark:text-zinc-400 block">
                 Interest rate
               </span>
-              <span className="text-sm font-semibold font-mono tabular-nums text-zinc-800 dark:text-zinc-200">
+              <span className="text-sm font-semibold font-mono tabular-nums text-zinc-800 dark:text-zinc-200 mt-0.5 block">
                 {formatPercent(summary.monthlyInterestRate)}/mo
               </span>
               <span className="text-[11px] text-zinc-400 block font-mono tabular-nums">
@@ -128,7 +128,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
         </div>
 
         {/* Principal & Interest Progress Bars */}
-        <div className="py-3.5 space-y-3">
+        <div className="py-4 space-y-3">
           <ProgressBar
             label="Principal Paid"
             value={isPaid ? loan.principalAmount : loan.principalPaid || 0}
@@ -197,7 +197,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
           </button>
 
           {showDetails && (
-            <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 text-xs">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-2.5 border-t border-zinc-200/75 dark:border-zinc-800 text-xs">
               <div className="flex justify-between">
                 <span className="text-zinc-500 dark:text-zinc-400">Remaining principal</span>
                 <span className="font-mono tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
@@ -228,7 +228,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
       </div>
 
       {/* Action Footer */}
-      <div className="flex items-center justify-between gap-2 pt-3 border-t border-zinc-100 dark:border-zinc-800/80 mt-2">
+      <div className="flex items-center justify-between gap-2 pt-3.5 border-t border-zinc-200/75 dark:border-zinc-800 mt-2">
         <Button
           variant="outline"
           size="sm"
