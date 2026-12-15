@@ -19,6 +19,7 @@ export interface DatabaseAdapter {
   // Fund ledger
   getFundEntries(): Promise<FundEntry[]>;
   addFundEntry(entry: Omit<FundEntry, 'id'>): Promise<FundEntry>;
+  addMemberShares?(sharesCount: number, notes?: string): Promise<FundEntry>;
 
   // Loan applications
   getLoanApplications(): Promise<LoanApplication[]>;

@@ -32,9 +32,7 @@ export const StatCard = forwardRef<HTMLDivElement, StatCardProps>(
       <div
         ref={ref}
         className={cn(
-          'relative rounded-lg border border-zinc-200/95 bg-paper p-4 sm:p-5 shadow-subtle dark:border-zinc-800 dark:bg-zinc-900 transition-colors',
-          changeType === 'positive' && 'border-t-2 border-t-emerald-600/80 dark:border-t-emerald-500/70',
-          changeType === 'negative' && 'border-t-2 border-t-rose-600/80 dark:border-t-rose-500/70',
+          'rounded-lg border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-800 dark:bg-zinc-900 transition-colors',
           className
         )}
         {...props}
@@ -43,13 +41,13 @@ export const StatCard = forwardRef<HTMLDivElement, StatCardProps>(
           <div className="flex items-center gap-1.5 min-w-0">
             {icon && (
               <span
-                className="inline-flex items-center justify-center text-zinc-500 dark:text-zinc-400 shrink-0 select-none"
+                className="inline-flex items-center justify-center text-zinc-400 dark:text-zinc-500 shrink-0 select-none"
                 aria-hidden="true"
               >
                 {icon}
               </span>
             )}
-            <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400 select-none leading-tight truncate">
+            <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 select-none leading-tight truncate">
               {title}
             </span>
           </div>
@@ -60,21 +58,21 @@ export const StatCard = forwardRef<HTMLDivElement, StatCardProps>(
           )}
         </div>
 
-        <div className="mt-3">
-          <div className="text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-900 dark:text-zinc-50 truncate">
+        <div className="mt-2">
+          <div className="text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
             {value}
           </div>
 
           {(change || subtitle) && (
-            <div className="mt-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80 flex flex-wrap items-center gap-2 text-xs">
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
               {change && (
                 <span
                   className={cn(
                     'inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-mono font-medium tabular-nums border select-none',
                     changeType === 'positive' &&
-                      'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
+                      'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
                     changeType === 'negative' &&
-                      'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60',
+                      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60',
                     changeType === 'neutral' &&
                       'bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700'
                   )}
@@ -86,7 +84,7 @@ export const StatCard = forwardRef<HTMLDivElement, StatCardProps>(
                 </span>
               )}
               {subtitle && (
-                <span className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
                   {subtitle}
                 </span>
               )}

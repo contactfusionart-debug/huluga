@@ -28,14 +28,21 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
     <div
       data-testid="payment-alerts-banner"
       className={cn(
-        'rounded-lg border border-l-4 p-4 space-y-3',
+        'rounded-lg border overflow-hidden bg-white dark:bg-zinc-900',
         hasOverdue
-          ? 'border-rose-200 border-l-rose-600 dark:border-rose-900/60 dark:border-l-rose-500 bg-rose-50/55 dark:bg-rose-950/20'
-          : 'border-amber-200 border-l-amber-500 dark:border-amber-900/60 dark:border-l-amber-400 bg-amber-50/55 dark:bg-amber-950/20',
+          ? 'border-rose-200 dark:border-rose-900/70'
+          : 'border-amber-200 dark:border-amber-900/70',
         className
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b',
+          hasOverdue
+            ? 'bg-rose-50/70 border-rose-200/80 dark:bg-rose-950/30 dark:border-rose-900/60'
+            : 'bg-amber-50/70 border-amber-200/80 dark:bg-amber-950/30 dark:border-amber-900/60'
+        )}
+      >
         <div className="flex items-center gap-2">
           {hasOverdue ? (
             <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
@@ -62,7 +69,7 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
         )}
       </div>
 
-      <div className="divide-y divide-zinc-200/75 dark:divide-zinc-800 rounded-md border border-zinc-200/90 dark:border-zinc-800 bg-paper dark:bg-zinc-900/90">
+      <div className="divide-y divide-zinc-200/75 dark:divide-zinc-800">
         {alerts.slice(0, 5).map((alert) => {
           const isOverdue = alert.severity === 'overdue';
           const isToday = alert.severity === 'due_today';
@@ -70,7 +77,7 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
           return (
             <div
               key={alert.loanId}
-              className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+              className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
             >
               <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -104,7 +111,7 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
               <div className="text-left sm:text-right shrink-0">
                 <div
                   className={cn(
-                    'font-mono tabular-nums font-bold',
+                    'font-mono tabular-nums font-semibold',
                     isOverdue
                       ? 'text-rose-600 dark:text-rose-400'
                       : 'text-amber-700 dark:text-amber-400'
@@ -112,7 +119,7 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
                 >
                   {formatCurrency(alert.amountDue, currency)}
                 </div>
-                <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   {isOverdue ? 'Unpaid Interest' : 'Monthly Interest'}
                 </div>
               </div>

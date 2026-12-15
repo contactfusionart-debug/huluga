@@ -3,7 +3,7 @@ import { cn } from '../../utils/cn';
 
 export const Table = forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
   ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto rounded-lg border border-zinc-200/95 dark:border-zinc-800 bg-paper dark:bg-zinc-900 shadow-subtle">
+    <div className="relative w-full overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
       <table
         ref={ref}
         className={cn('w-full caption-bottom text-sm text-zinc-900 dark:text-zinc-100', className)}
@@ -20,7 +20,7 @@ export const TableHeader = forwardRef<
 >(({ className, ...props }, ref) => (
   <thead
     ref={ref}
-    className={cn('border-b border-zinc-200 bg-zinc-100/70 dark:border-zinc-800 dark:bg-zinc-800/60', className)}
+    className={cn('border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-850', className)}
     {...props}
   />
 ));
@@ -32,7 +32,7 @@ export const TableBody = forwardRef<
 >(({ className, ...props }, ref) => (
   <tbody
     ref={ref}
-    className={cn('divide-y divide-zinc-200/70 dark:divide-zinc-800/70', className)}
+    className={cn('divide-y divide-zinc-200/75 dark:divide-zinc-800', className)}
     {...props}
   />
 ));
@@ -45,7 +45,7 @@ export const TableFooter = forwardRef<
   <tfoot
     ref={ref}
     className={cn(
-      'border-t border-zinc-200 bg-zinc-100/70 font-medium text-zinc-900 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-100',
+      'border-t border-zinc-200 bg-zinc-50 font-medium text-zinc-900 dark:border-zinc-800 dark:bg-zinc-850 dark:text-zinc-100',
       className
     )}
     {...props}
@@ -58,7 +58,7 @@ export const TableRow = forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTM
     <tr
       ref={ref}
       className={cn(
-        'transition-colors hover:bg-zinc-100/55 dark:hover:bg-zinc-800/45 data-[state=selected]:bg-zinc-100 dark:data-[state=selected]:bg-zinc-800',
+        'transition-colors hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 data-[state=selected]:bg-zinc-100 dark:data-[state=selected]:bg-zinc-800',
         className
       )}
       {...props}
@@ -74,7 +74,7 @@ export const TableHead = forwardRef<
   <th
     ref={ref}
     className={cn(
-      'h-10 px-4 text-left align-middle font-mono font-semibold text-[11px] uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400 select-none [&:has([role=checkbox])]:pr-0',
+      'h-10 px-4 text-left align-middle font-medium text-xs text-zinc-500 dark:text-zinc-400 select-none [&:has([role=checkbox])]:pr-0',
       className
     )}
     {...props}
@@ -88,7 +88,7 @@ export const TableCell = forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn('px-4 py-3.5 align-middle text-sm text-zinc-800 dark:text-zinc-200 [&:has([role=checkbox])]:pr-0', className)}
+    className={cn('px-4 py-3 align-middle text-sm text-zinc-800 dark:text-zinc-200 [&:has([role=checkbox])]:pr-0', className)}
     {...props}
   />
 ));

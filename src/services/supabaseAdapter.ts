@@ -507,6 +507,21 @@ export class SupabaseAdapter implements DatabaseAdapter {
     return mapFundEntryFromDb(data as DbFundEntry);
   }
 
+  async addMemberShares(sharesCount: number, notes?: string): Promise<FundEntry> {
+    if (!Number.isFinite(sharesCount) || sharesCount <= 0) {
+      throw new Error('Shares count must be greater than 0.');
+    }
+    const client = this.getClient();
+    const { data, error } = await client.rpc('member_add_shares', {
+      p_shares: sharesCount,
+      p_notes: notes?.trim() || null,
+    });
+    if (error) throw new Error(error.message || 'Failed to add member shares.');
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('Failed to record member shares.');
+    return mapFundEntryFromDb(row as DbFundEntry);
+  }
+
   // --- Loan Applications ---
 
   async getLoanApplications(): Promise<LoanApplication[]> {

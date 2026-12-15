@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../App';
@@ -21,6 +21,7 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     window.localStorage.clear();
   });
 
@@ -113,5 +114,47 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     const fundPoolStat = await screen.findByTestId('stat-fund-pool');
     expect(fundPoolStat.textContent).toContain('₱');
     expect(fundPoolStat.textContent).not.toContain('â‚±');
+  });
+
+  it('Member/Borrower: can add shares during Dec 15–31 based on treasurer per-share value and see updated share capital', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-12-20T10:00:00+08:00'));
+
+    render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
+
+    expect(await screen.findByTestId('member-dashboard')).toBeDefined();
+    const rateEl = await screen.findByTestId('member-per-share-value');
+    expect(rateEl.textContent).toContain('₱2,000.00 / share');
+
+    // Initial paid share capital for Juan in mockData is ₱40,000.00 (20 shares)
+    const capitalCard = await screen.findByTestId('member-stat-share-capital');
+    await waitFor(() => {
+      expect(capitalCard.textContent).toContain('₱40,000.00');
+    });
+
+    // Enter 3 shares -> +₱6,000.00, projected total ₱46,000.00
+    const sharesInput = screen.getByTestId('member-shares-input');
+    fireEvent.change(sharesInput, { target: { value: '3' } });
+
+    expect(screen.getByTestId('member-shares-calculated-amount').textContent).toContain('+₱6,000.00');
+    expect(screen.getByTestId('member-shares-projected-total').textContent).toContain('₱46,000.00');
+
+    // Submit form and verify live share capital updates to ₱46,000.00
+    fireEvent.submit(screen.getByTestId('member-add-shares-form'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('member-stat-share-capital').textContent).toContain('₱46,000.00');
+    });
+  });
+
+  it('Member/Borrower: locks self-service share addition outside Dec 15–31', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-06-10T10:00:00+08:00'));
+
+    render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
+
+    expect(await screen.findByTestId('member-dashboard')).toBeDefined();
+    expect(await screen.findByTestId('member-shares-window-closed')).toBeDefined();
+    expect(screen.queryByTestId('member-add-shares-form')).toBeNull();
   });
 });

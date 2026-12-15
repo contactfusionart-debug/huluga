@@ -18,7 +18,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
   const [isQuickEnrollOpen, setIsQuickEnrollOpen] = useState(false);
   const [selectedLoanForPayment, setSelectedLoanForPayment] = useState<Loan | null>(null);
 
-  // Close mobile drawer on Escape key
   useEffect(() => {
     if (!isMobileMenuOpen) return;
 
@@ -32,7 +31,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobileMenuOpen]);
 
-  // Prevent background scroll when mobile menu is active
   useEffect(() => {
     if (!isMobileMenuOpen) return;
 
@@ -51,7 +49,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
         className
       )}
     >
-      {/* Top Navbar */}
       <div className="print:hidden">
         <Navbar
           isMobileMenuOpen={isMobileMenuOpen}
@@ -61,16 +58,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
         />
       </div>
 
-      {/* Main Layout Area */}
       <div className="flex-1 flex w-full">
-        {/* Desktop Sidebar */}
-        <div className="hidden lg:block w-64 shrink-0 border-r border-zinc-200/95 dark:border-zinc-800 bg-paper dark:bg-zinc-900 min-h-[calc(100vh-4rem)] print:hidden">
-          <div className="sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto">
+        {/* Desktop Committed Navigation Rail */}
+        <div className="hidden lg:block w-60 shrink-0 bg-rail dark:bg-rail-deep min-h-[calc(100vh-3.5rem)] print:hidden">
+          <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto">
             <Sidebar />
           </div>
         </div>
 
-        {/* Mobile Sidebar Drawer */}
+        {/* Mobile Navigation Drawer */}
         {isMobileMenuOpen && (
           <div
             className="fixed inset-0 z-50 lg:hidden print:hidden"
@@ -78,17 +74,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
             aria-modal="true"
             aria-label="Mobile Navigation Drawer"
           >
-            {/* Backdrop */}
             <div
-              className="fixed inset-0 bg-zinc-950/55 backdrop-blur-[2px] transition-opacity duration-200"
+              className="fixed inset-0 bg-zinc-950/50 transition-opacity duration-200"
               onClick={() => setIsMobileMenuOpen(false)}
               data-testid="mobile-drawer-backdrop"
               aria-hidden="true"
             />
 
-            {/* Off-canvas panel */}
-            <div className="relative flex flex-col w-72 max-w-xs h-full bg-paper dark:bg-zinc-900 shadow-ledger z-10">
-              <Sidebar onClose={() => setIsMobileMenuOpen(false)} />
+            <div className="relative flex flex-col w-64 max-w-xs h-full bg-rail dark:bg-rail-deep shadow-card z-10">
+              <Sidebar onClose={() => setIsMobileMenuOpen(false)} className="w-full" />
             </div>
           </div>
         )}
@@ -98,13 +92,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
           id="main-content"
           className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-x-hidden print:p-0 print:overflow-visible"
         >
-          <div className="max-w-7xl mx-auto w-full print:max-w-none print:m-0">
+          <div className="max-w-6xl mx-auto w-full print:max-w-none print:m-0">
             {children}
           </div>
         </main>
       </div>
 
-      {/* Quick Record Payment Flow (Treasurer Global Tool) */}
       {isQuickPaymentOpen && (
         <QuickRecordPaymentModal
           isOpen={isQuickPaymentOpen}
@@ -121,7 +114,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
         />
       )}
 
-      {/* Quick Enroll Member Flow (Treasurer Global Tool) */}
       {isQuickEnrollOpen && (
         <EnrollMemberModal
           isOpen={isQuickEnrollOpen}

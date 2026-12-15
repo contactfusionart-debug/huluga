@@ -4,7 +4,6 @@ import {
   Wallet,
   HandCoins,
   ClipboardList,
-  Percent,
   FileCheck2,
   ArrowUpRight,
 } from 'lucide-react';
@@ -32,9 +31,6 @@ export const DashboardPage: React.FC = () => {
 
   const currency = settings.currencySymbol || '₱';
 
-  // ==========================================
-  // Treasurer Metrics (hooks called unconditionally before role branch)
-  // ==========================================
   const treasurerMetrics = useMemo(() => {
     const totalInflows = fundEntries
       .filter((e) => e.direction === 'inflow')
@@ -63,6 +59,12 @@ export const DashboardPage: React.FC = () => {
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 5);
 
+    const liquidPositive = Math.max(0, netLiquidFundPool);
+    const totalAssets = liquidPositive + activeLoansPrincipal + totalUnpaidAccruedInterest;
+    const liquidPct = totalAssets > 0 ? Math.round((liquidPositive / totalAssets) * 100) : 0;
+    const deployedPct = totalAssets > 0 ? Math.round((activeLoansPrincipal / totalAssets) * 100) : 0;
+    const interestPct = totalAssets > 0 ? Math.max(0, 100 - liquidPct - deployedPct) : 0;
+
     return {
       netLiquidFundPool,
       activeLoansPrincipal,
@@ -72,6 +74,10 @@ export const DashboardPage: React.FC = () => {
       pendingAppsQueue: pendingApps.slice(0, 5),
       recentLedgerEntries,
       paymentAlerts: getPaymentAlerts(loans),
+      liquidPct,
+      deployedPct,
+      interestPct,
+      totalAssets,
     };
   }, [fundEntries, loans, applications]);
 
@@ -80,15 +86,12 @@ export const DashboardPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 sm:space-y-7" data-testid="dashboard-page">
-      {/* ======================================================== */}
-      {/* Page Header */}
-      {/* ======================================================== */}
+    <div className="space-y-6" data-testid="dashboard-page">
       <PageHeader
         title="Executive Cockpit"
-        description="Real-time cooperative treasury liquidity, active lending book, and pending member requests."
+        description="Real-time cooperative liquidity, active lending portfolio, and approval queue."
         badge={
-          <Badge variant="emerald" size="sm" dot className="font-semibold">
+          <Badge variant="emerald" size="sm" dot>
             Treasurer
           </Badge>
         }
@@ -108,111 +111,154 @@ export const DashboardPage: React.FC = () => {
         }
       />
 
-      {/* ======================================================== */}
-      {/* TREASURER DASHBOARD */}
-      {/* ======================================================== */}
       <div className="space-y-6" data-testid="treasurer-dashboard">
-        {/* Featured Treasury Position Sheet (Hero Balance + Ruled 3-Col Ledger Strip) */}
+        {/* Flat Horizontal Accounting Strip + Proportional Pool Allocation Bar */}
         <section
-          aria-label="Treasury position summary"
-          className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-card bg-paper dark:bg-zinc-900"
+          aria-label="Treasury summary"
+          className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden"
         >
-          {/* Primary Liquid Pool Hero Band */}
-          <div
-            data-testid="stat-fund-pool"
-            className="relative bg-emerald-900 dark:bg-emerald-950 text-paper px-5 py-6 sm:px-7 sm:py-7 overflow-hidden"
-          >
-            <div className="absolute inset-0 ledger-grid-pattern pointer-events-none" aria-hidden="true" />
-            <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-emerald-200/90">
-                  <Wallet className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  <span>Net Liquid Fund Pool</span>
-                </div>
-                <div className="text-3xl sm:text-4xl lg:text-[42px] font-mono font-semibold tabular-nums tracking-[-0.03em] text-paper leading-none pt-1">
-                  {formatCurrency(treasurerMetrics.netLiquidFundPool, currency)}
-                </div>
-                <p className="text-xs text-emerald-100/75 pt-1">
-                  Available cash balance ready for lending &amp; operations
-                </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
+            <div className="p-4 sm:p-5" data-testid="stat-fund-pool">
+              <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                Net Liquid Fund Pool
               </div>
-
-              {/* Integrated Ledger Links (replaces generic detached grey bar) */}
-              <div className="flex flex-wrap items-center gap-2 pt-3 md:pt-0 border-t md:border-t-0 border-paper/15">
-                <Link
-                  to="/loans"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-paper/10 hover:bg-paper/20 text-paper border border-paper/15 transition-colors"
-                >
-                  <HandCoins className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  <span>Manage Loans ({treasurerMetrics.activeLoansCount})</span>
-                </Link>
-                <Link
-                  to="/members"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium bg-paper/10 hover:bg-paper/20 text-paper border border-paper/15 transition-colors"
-                >
-                  <span>Member Directory</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
-                </Link>
+              <div
+                className={cn(
+                  'mt-1.5 text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em]',
+                  treasurerMetrics.netLiquidFundPool >= 0
+                    ? 'text-zinc-950 dark:text-zinc-50'
+                    : 'text-rose-700 dark:text-rose-400'
+                )}
+              >
+                {formatCurrency(treasurerMetrics.netLiquidFundPool, currency)}
+              </div>
+              <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Available cash balance
               </div>
             </div>
-          </div>
 
-          {/* Ruled 3-Column Supporting Ledger Strip */}
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-zinc-200/90 dark:divide-zinc-800">
             <div className="p-4 sm:p-5" data-testid="stat-active-loans-principal">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400">
-                <HandCoins className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
-                <span>Active Loans Principal</span>
+              <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                Active Loans Principal
               </div>
-              <div className="mt-2 text-2xl font-mono font-semibold tabular-nums tracking-[-0.02em] text-zinc-900 dark:text-zinc-50">
+              <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
                 {formatCurrency(treasurerMetrics.activeLoansPrincipal, currency)}
               </div>
-              <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 {treasurerMetrics.activeLoansCount} active loans disbursed
               </div>
             </div>
 
             <div className="p-4 sm:p-5" data-testid="stat-unpaid-interest">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400">
-                <Percent className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
-                <span>Total Unpaid Accrued Interest</span>
+              <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                Total Unpaid Accrued Interest
               </div>
-              <div className="mt-2 text-2xl font-mono font-semibold tabular-nums tracking-[-0.02em] text-zinc-900 dark:text-zinc-50">
+              <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
                 {formatCurrency(treasurerMetrics.totalUnpaidAccruedInterest, currency)}
               </div>
-              <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 Accruing at {formatPercent(settings.defaultMonthlyInterestRate)}/mo
               </div>
             </div>
 
             <Link
               to="/loans?tab=applications"
-              className="group block p-4 sm:p-5 hover:bg-zinc-50/90 dark:hover:bg-zinc-800/40 transition-colors"
+              className="group block p-4 sm:p-5 hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-colors"
               data-testid="stat-pending-applications"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400">
-                  <ClipboardList className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
-                  <span>Pending Loan Applications</span>
-                </div>
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Pending Loan Applications
+                </span>
                 {treasurerMetrics.pendingAppsCount > 0 && (
                   <Badge variant="amber" size="sm">
                     Action Required
                   </Badge>
                 )}
               </div>
-              <div className="mt-2 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-mono font-semibold tabular-nums tracking-[-0.02em] text-zinc-900 dark:text-zinc-50">
+              <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
                   {treasurerMetrics.pendingAppsCount}
                 </span>
                 <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 group-hover:underline">
-                  Open queue &rarr;
+                  Review &rarr;
                 </span>
               </div>
-              <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 Awaiting treasurer review
               </div>
             </Link>
+          </div>
+
+          {/* Operate Signature Move: Proportional Pool Allocation Strip */}
+          <div className="px-4 sm:px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-850/60 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-sm bg-emerald-600 shrink-0" aria-hidden="true" />
+                  <span>Liquid Cash</span>
+                  <span className="font-mono tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
+                    {treasurerMetrics.liquidPct}%
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-sm bg-zinc-700 dark:bg-zinc-400 shrink-0" aria-hidden="true" />
+                  <span>Active Principal</span>
+                  <span className="font-mono tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
+                    {treasurerMetrics.deployedPct}%
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-sm bg-amber-500 shrink-0" aria-hidden="true" />
+                  <span>Unpaid Interest</span>
+                  <span className="font-mono tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
+                    {treasurerMetrics.interestPct}%
+                  </span>
+                </span>
+              </div>
+              <div
+                className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex"
+                role="img"
+                aria-label={`Pool allocation: ${treasurerMetrics.liquidPct}% liquid cash, ${treasurerMetrics.deployedPct}% active principal, ${treasurerMetrics.interestPct}% unpaid interest`}
+              >
+                {treasurerMetrics.liquidPct > 0 && (
+                  <div
+                    className="h-full bg-emerald-600 transition-all duration-300"
+                    style={{ width: `${treasurerMetrics.liquidPct}%` }}
+                  />
+                )}
+                {treasurerMetrics.deployedPct > 0 && (
+                  <div
+                    className="h-full bg-zinc-700 dark:bg-zinc-400 transition-all duration-300"
+                    style={{ width: `${treasurerMetrics.deployedPct}%` }}
+                  />
+                )}
+                {treasurerMetrics.interestPct > 0 && (
+                  <div
+                    className="h-full bg-amber-500 transition-all duration-300"
+                    style={{ width: `${treasurerMetrics.interestPct}%` }}
+                  />
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 text-xs shrink-0">
+              <Link
+                to="/loans"
+                className="inline-flex items-center gap-1 font-medium text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50"
+              >
+                <HandCoins className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                <span>Manage Loans ({treasurerMetrics.activeLoansCount})</span>
+              </Link>
+              <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">|</span>
+              <Link
+                to="/members"
+                className="inline-flex items-center gap-0.5 font-medium text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+              >
+                <span>Member Directory</span>
+                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </section>
 
@@ -223,11 +269,10 @@ export const DashboardPage: React.FC = () => {
           currency={currency}
         />
 
-        {/* Two-Column Asymmetric Ledger Grid (5:7 balance on large screens) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Column 1: Pending Applications Queue */}
+        {/* Working Panels: Pending Queue + Recent Ledger */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <Card className="lg:col-span-5 flex flex-col">
-            <CardHeader className="flex flex-row items-start justify-between pb-4 border-b border-zinc-200/75 dark:border-zinc-800">
+            <CardHeader className="flex flex-row items-start justify-between pb-3.5 border-b border-zinc-200 dark:border-zinc-800">
               <div>
                 <CardTitle>Pending Applications Queue</CardTitle>
                 <CardDescription>
@@ -236,39 +281,39 @@ export const DashboardPage: React.FC = () => {
               </div>
               <Link
                 to="/loans?tab=applications"
-                className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 pt-1"
+                className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 pt-0.5"
               >
                 View All &rarr;
               </Link>
             </CardHeader>
-            <CardContent className="flex-1 pt-2">
+            <CardContent className="flex-1 pt-1">
               {treasurerMetrics.pendingAppsQueue.length === 0 ? (
                 <div className="py-4">
                   <EmptyState
-                    icon={<FileCheck2 className="w-5 h-5 text-zinc-400" />}
+                    icon={<FileCheck2 className="w-5 h-5" />}
                     title="Queue is Clear"
                     description="There are currently no pending loan applications awaiting review."
                   />
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                <div className="divide-y divide-zinc-200/75 dark:divide-zinc-800">
                   {treasurerMetrics.pendingAppsQueue.map((app) => (
                     <div
                       key={app.id}
-                      className="py-3.5 flex items-center justify-between gap-3 text-sm"
+                      className="py-3 flex items-center justify-between gap-3 text-sm"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                        <div className="font-semibold text-zinc-950 dark:text-zinc-100 truncate">
                           {app.borrowerName}
                         </div>
                         <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                          {app.purpose} &bull; {formatDate(app.appliedDate)}
+                          {app.purpose} · {formatDate(app.appliedDate)}
                         </div>
                       </div>
 
                       <div className="flex items-center gap-3 shrink-0">
                         <div className="text-right">
-                          <div className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                          <div className="font-mono font-semibold text-zinc-950 dark:text-zinc-100 tabular-nums">
                             {formatCurrency(app.requestedAmount, currency)}
                           </div>
                           <div className="text-[11px] font-mono text-zinc-500">
@@ -288,49 +333,48 @@ export const DashboardPage: React.FC = () => {
             </CardContent>
           </Card>
 
-          {/* Column 2: Recent Treasury Ledger */}
           <Card className="lg:col-span-7 flex flex-col">
-            <CardHeader className="flex flex-row items-start justify-between pb-4 border-b border-zinc-200/75 dark:border-zinc-800">
+            <CardHeader className="flex flex-row items-start justify-between pb-3.5 border-b border-zinc-200 dark:border-zinc-800">
               <div>
                 <CardTitle>Recent Treasury Ledger</CardTitle>
                 <CardDescription>
-                  Latest fund inflows, disbursements, and cooperative expenses
+                  Latest fund inflows, disbursements, and expenses
                 </CardDescription>
               </div>
               <Link
                 to="/shares"
-                className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 pt-1"
+                className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 pt-0.5"
               >
                 Full Ledger &rarr;
               </Link>
             </CardHeader>
-            <CardContent className="flex-1 pt-2">
+            <CardContent className="flex-1 pt-1">
               {treasurerMetrics.recentLedgerEntries.length === 0 ? (
                 <div className="py-4">
                   <EmptyState
-                    icon={<Wallet className="w-5 h-5 text-zinc-400" />}
+                    icon={<Wallet className="w-5 h-5" />}
                     title="No Entries"
                     description="No treasury transactions recorded yet."
                   />
                 </div>
               ) : (
-                <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
+                <div className="divide-y divide-zinc-200/75 dark:divide-zinc-800">
                   {treasurerMetrics.recentLedgerEntries.map((entry) => {
                     const isInflow = entry.direction === 'inflow';
                     return (
                       <div
                         key={entry.id}
-                        className="py-3.5 flex items-center justify-between gap-4 text-sm"
+                        className="py-3 flex items-center justify-between gap-4 text-sm"
                       >
                         <div className="min-w-0">
-                          <div className="font-medium text-zinc-900 dark:text-zinc-100 truncate flex items-center gap-2">
+                          <div className="font-medium text-zinc-950 dark:text-zinc-100 truncate flex items-center gap-2">
                             <span className="truncate">{entry.description}</span>
                             <Badge variant="zinc" size="sm" className="capitalize text-[10px] shrink-0">
                               {entry.type.replace('_', ' ')}
                             </Badge>
                           </div>
                           <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                            {formatDate(entry.date)} &middot; {entry.memberName || entry.recordedBy}
+                            {formatDate(entry.date)} · {entry.memberName || entry.recordedBy}
                           </div>
                         </div>
 

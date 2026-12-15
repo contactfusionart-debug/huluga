@@ -58,7 +58,6 @@ export const MemberCard: React.FC<MemberCardProps> = ({
   const shareValue = settings?.shareValue || DEFAULT_SHARE_VALUE;
   const currency = settings?.currencySymbol || '₱';
 
-  // Compute live capital contribution & shares if not provided
   const { computedContributed, computedShares } = useMemo(() => {
     const matching = fundEntries.filter(
       (e) =>
@@ -76,7 +75,6 @@ export const MemberCard: React.FC<MemberCardProps> = ({
     return { computedContributed: amount, computedShares: shares };
   }, [fundEntries, member, shareValue]);
 
-  // Compute live active loan balances if not provided
   const computedLoanMetrics = useMemo(() => {
     let principal = 0;
     let interest = 0;
@@ -138,17 +136,15 @@ export const MemberCard: React.FC<MemberCardProps> = ({
       data-testid={`member-card-${member.id}`}
       onClick={() => onInspect?.(member)}
       className={cn(
-        'group flex flex-col justify-between p-5 transition-all hover:border-zinc-300 dark:hover:border-zinc-700 hover:shadow-card cursor-pointer select-none bg-paper dark:bg-zinc-900',
+        'group flex flex-col justify-between p-5 transition-colors hover:border-zinc-300 dark:hover:border-zinc-700 cursor-pointer select-none bg-white dark:bg-zinc-900',
         className
       )}
     >
       <div>
-        {/* Identity & Badges Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            {/* Initials Monogram Badge */}
             <div
-              className="relative w-10 h-10 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-xs font-mono font-semibold text-zinc-800 dark:text-zinc-200 shrink-0"
+              className="relative w-10 h-10 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-xs font-semibold text-zinc-700 dark:text-zinc-200 shrink-0"
               data-testid={`member-avatar-${member.id}`}
               aria-label={`${member.fullName} avatar`}
             >
@@ -156,7 +152,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
             </div>
 
             <div className="min-w-0">
-              <h3 className="font-display text-lg font-semibold text-zinc-900 dark:text-zinc-50 tracking-[-0.01em] leading-snug truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+              <h3 className="text-base font-semibold text-zinc-950 dark:text-zinc-50 tracking-[-0.01em] truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                 {member.fullName}
               </h3>
               <div className="flex items-center gap-2 mt-0.5">
@@ -165,7 +161,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
                 </span>
                 {member.phoneNumber && (
                   <>
-                    <span className="text-zinc-300 dark:text-zinc-700">&middot;</span>
+                    <span className="text-zinc-300 dark:text-zinc-700">·</span>
                     <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 truncate flex items-center gap-1">
                       <Phone className="w-3 h-3 shrink-0" />
                       {member.phoneNumber}
@@ -176,7 +172,6 @@ export const MemberCard: React.FC<MemberCardProps> = ({
             </div>
           </div>
 
-          {/* Role, Credit Score and Status Badges */}
           <div className="flex flex-col items-end gap-1.5 shrink-0">
             <div className="flex items-center gap-1.5">
               <CreditScoreBadge creditScore={creditScore} size="sm" />
@@ -203,33 +198,32 @@ export const MemberCard: React.FC<MemberCardProps> = ({
           </div>
         </div>
 
-        {/* Financial Metrics Strip */}
-        <div className="grid grid-cols-2 gap-3 py-3.5 my-4 border-y border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/30 -mx-5 px-5">
+        <div className="grid grid-cols-2 gap-3 py-3.5 my-3.5 border-y border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-850/60 -mx-5 px-5">
           <div>
-            <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400 block">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               Contributed Capital
             </span>
             <span
-              className="text-sm font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-1 block"
+              className="text-sm font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-100 mt-1 block"
               data-testid={`member-equity-${member.id}`}
             >
               {formatCurrency(finalContributed, currency)}
             </span>
             <span
-              className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 block mt-0.5"
+              className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 block mt-0.5"
               data-testid={`member-shares-${member.id}`}
             >
               {formatShares(totalContributed !== undefined ? calculateShares(totalContributed, shareValue) : computedShares)}
             </span>
             {(member.committedShares ?? 0) > 0 && (
-              <span className="text-[10px] font-mono text-amber-700 dark:text-amber-400 block mt-0.5">
+              <span className="text-[11px] font-mono text-amber-700 dark:text-amber-400 block mt-0.5">
                 +{formatShares(member.committedShares || 0)} committed (unpaid)
               </span>
             )}
           </div>
 
           <div>
-            <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.07em] text-zinc-500 dark:text-zinc-400 block">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
               Active Loan Balance
             </span>
             <span
@@ -237,14 +231,14 @@ export const MemberCard: React.FC<MemberCardProps> = ({
                 'text-sm font-semibold font-mono tabular-nums mt-1 block',
                 finalActiveBalance > 0
                   ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-zinc-900 dark:text-zinc-100'
+                  : 'text-zinc-950 dark:text-zinc-100'
               )}
               data-testid={`member-active-loan-${member.id}`}
             >
               {formatCurrency(finalActiveBalance)}
             </span>
             {finalInterest > 0 && (
-              <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 block mt-0.5">
+              <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 block mt-0.5">
                 ({formatCurrency(finalPrincipal)} principal)
               </span>
             )}
@@ -276,7 +270,6 @@ export const MemberCard: React.FC<MemberCardProps> = ({
         </div>
       </div>
 
-      {/* Card Footer */}
       <div className="space-y-2 pt-0.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">

@@ -24,29 +24,29 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center text-center p-8 sm:p-10 rounded-lg border border-dashed border-zinc-300/80 dark:border-zinc-800 bg-zinc-100/35 dark:bg-zinc-900/40',
+        'flex flex-col items-center justify-center text-center py-8 px-6 rounded-md bg-zinc-50/70 dark:bg-zinc-850/60',
         className
       )}
     >
       {icon && (
         <div
-          className="w-11 h-11 rounded-lg bg-paper dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shadow-2xs flex items-center justify-center text-zinc-500 dark:text-zinc-400 mb-3 select-none"
+          className="text-zinc-400 dark:text-zinc-500 mb-2.5 select-none"
           aria-hidden="true"
         >
           {icon}
         </div>
       )}
 
-      <h3 className="font-display text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-[-0.01em]">
+      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
         {title}
       </h3>
 
-      <p className="mt-1 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-sm leading-relaxed">
+      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 max-w-sm leading-relaxed">
         {description}
       </p>
 
       {action && (
-        <div className="mt-5">
+        <div className="mt-4">
           <Button
             variant="primary"
             size="sm"

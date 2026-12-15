@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { DataContext } from '../../context/DataContext';
-import { Badge } from '../common/Badge';
 import { CreditScoreModal } from '../common/CreditScoreModal';
 import { calculateCreditScore } from '../../utils/creditScore';
 import { cn } from '../../utils/cn';
@@ -93,170 +92,113 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
   return (
     <aside
       className={cn(
-        'flex flex-col w-64 h-full bg-paper dark:bg-zinc-900 border-r border-zinc-200/95 dark:border-zinc-800 transition-colors',
+        'flex flex-col w-60 h-full bg-rail dark:bg-rail-deep text-white/90 border-r border-rail-border transition-colors',
         className
       )}
       aria-label="Sidebar navigation"
     >
       {/* Navigation Links */}
-      <div className="flex-1 px-3 py-5 space-y-6 overflow-y-auto">
-        <div>
-          <div className="px-3 mb-2 text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-zinc-400 dark:text-zinc-500 select-none">
-            Ledger Menu
-          </div>
-          <nav className="space-y-0.5" aria-label="Main Navigation">
-            {visibleNavItems.map((item) => {
-              const active = isActive(item.to);
-              const Icon = item.icon;
+      <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+        <nav className="space-y-0.5" aria-label="Main Navigation">
+          {visibleNavItems.map((item) => {
+            const active = isActive(item.to);
+            const Icon = item.icon;
 
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  onClick={onClose}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'relative group flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors select-none',
-                    active
-                      ? 'bg-emerald-50/90 text-emerald-900 font-semibold dark:bg-emerald-950/50 dark:text-emerald-200 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-700 dark:before:bg-emerald-400'
-                      : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/60'
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={onClose}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'group flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors select-none',
+                  active
+                    ? 'bg-rail-active text-white font-semibold'
+                    : 'text-rail-muted hover:text-white hover:bg-rail-hover'
+                )}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Icon
+                    className={cn(
+                      'w-4 h-4 transition-colors shrink-0',
+                      active ? 'text-emerald-300' : 'text-rail-muted group-hover:text-white/90'
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span>{item.name}</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {item.isPendingBadge && pendingCount > 0 && (
+                    <span
+                      className="inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-300/30 text-[11px] font-mono tabular-nums font-semibold leading-none"
+                      title={`${pendingCount} pending loan application${pendingCount > 1 ? 's' : ''}`}
+                    >
+                      {pendingCount}
+                    </span>
                   )}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon
-                      className={cn(
-                        'w-4 h-4 transition-colors shrink-0',
-                        active
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-zinc-400 group-hover:text-zinc-800 dark:text-zinc-500 dark:group-hover:text-zinc-200'
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span>{item.name}</span>
-                  </div>
 
-                  <div className="flex items-center gap-1.5">
-                    {item.isPendingBadge && pendingCount > 0 && (
-                      <Badge
-                        variant="amber"
-                        size="sm"
-                        dot
-                        className="font-mono tabular-nums font-semibold"
-                        title={`${pendingCount} pending loan application${pendingCount > 1 ? 's' : ''}`}
-                      >
-                        {pendingCount}
-                      </Badge>
-                    )}
+                  {item.isCoMakerBadge && pendingCoMakerCount > 0 && (
+                    <span
+                      className="inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-300/30 text-[11px] font-mono tabular-nums font-semibold leading-none"
+                      title={`${pendingCoMakerCount} pending co-maker request${pendingCoMakerCount > 1 ? 's' : ''}`}
+                    >
+                      {pendingCoMakerCount}
+                    </span>
+                  )}
 
-                    {item.isCoMakerBadge && pendingCoMakerCount > 0 && (
-                      <Badge
-                        variant="amber"
-                        size="sm"
-                        dot
-                        className="font-mono tabular-nums font-semibold"
-                        title={`${pendingCoMakerCount} pending co-maker request${pendingCoMakerCount > 1 ? 's' : ''}`}
-                      >
-                        {pendingCoMakerCount}
-                      </Badge>
-                    )}
+                  {item.treasurerNotice && isTreasurer && (
+                    <span
+                      className="text-[11px] text-emerald-300/80"
+                      title="Treasurer Controls"
+                    >
+                      Admin
+                    </span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
+        </nav>
 
-                    {item.treasurerNotice && isTreasurer && (
-                      <span
-                        className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono uppercase tracking-wider"
-                        title="Treasurer Controls"
-                      >
-                        Admin
-                      </span>
-                    )}
-                  </div>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Compact Credit Score Passbook Card */}
+        {/* Credit Standing Button */}
         {creditScore && (
           <button
             type="button"
             onClick={() => setIsCreditScoreModalOpen(true)}
             data-testid="sidebar-credit-score-btn"
-            className={cn(
-              'w-full text-left p-3.5 rounded-lg border transition-all cursor-pointer group select-none',
-              creditScore.tierBg,
-              creditScore.tierBorder,
-              'hover:shadow-xs'
-            )}
+            className="w-full text-left p-3 rounded-md bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 transition-colors cursor-pointer group select-none"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-1.5 rounded-md bg-paper/90 dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/70">
-                  <Award className={cn('w-4 h-4', creditScore.tierColor)} />
-                </div>
-                <div>
-                  <div className="text-[10px] font-mono uppercase tracking-[0.08em] font-semibold text-zinc-500 dark:text-zinc-400 leading-none">
-                    Credit Standing
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Award className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <div className="text-xs text-rail-muted leading-none">
+                    Credit Score
                   </div>
-                  <div className="text-lg font-bold font-mono tabular-nums tracking-tight text-zinc-900 dark:text-zinc-100 flex items-baseline gap-1 mt-0.5">
+                  <div className="text-base font-semibold font-mono tabular-nums text-white flex items-baseline gap-1 mt-1">
                     <span>{creditScore.score}</span>
-                    <span className="text-[10px] font-normal text-zinc-400 font-sans">pts</span>
+                    <span className="text-[11px] font-sans font-normal text-rail-muted">
+                      · {creditScore.tier}
+                    </span>
                   </div>
                 </div>
               </div>
-
-              <div className="flex items-center gap-1">
-                <span
-                  className={cn(
-                    'text-[10px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border',
-                    creditScore.tierBg,
-                    creditScore.tierColor,
-                    creditScore.tierBorder
-                  )}
-                >
-                  {creditScore.tier}
-                </span>
-                <ChevronRight className="w-3.5 h-3.5 text-zinc-400 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </div>
-
-            <div className="mt-2.5 text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center justify-between pt-2 border-t border-zinc-200/60 dark:border-zinc-700/50">
-              <span>Inspect factors</span>
-              <span className="font-medium text-emerald-700 dark:text-emerald-400">Details &rarr;</span>
+              <ChevronRight className="w-4 h-4 text-rail-muted group-hover:text-white transition-colors shrink-0" />
             </div>
           </button>
         )}
-
-        {/* Cooperative Rate Schedule Card */}
-        <div className="rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-50/90 dark:bg-zinc-800/40 p-3.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-              Rate Schedule
-            </span>
-            <Badge variant="emerald" size="sm" className="font-mono tabular-nums">
-              {defaultRate.toFixed(1)}% / mo
-            </Badge>
-          </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            Strict monthly interest calculated per billing period on remaining principal.
-          </p>
-          {isTreasurer && (
-            <div className="flex items-center gap-1.5 pt-1.5 border-t border-zinc-200/70 dark:border-zinc-700/60 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Treasurer Authority</span>
-            </div>
-          )}
-        </div>
       </div>
 
-      {/* Footer / Ledger Status */}
-      <div className="p-3 border-t border-zinc-200/80 dark:border-zinc-800 shrink-0 space-y-2">
-        <div className="flex items-center justify-between px-2 py-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-          <span className="flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
-            <span>Ledger Synced</span>
+      {/* Compact Cooperative Rate & Session Footer */}
+      <div className="p-3 border-t border-rail-border shrink-0 space-y-2.5">
+        <div className="flex items-center justify-between px-2 text-xs">
+          <span className="text-rail-muted">Interest rate</span>
+          <span className="font-mono tabular-nums font-medium text-emerald-200">
+            {defaultRate.toFixed(1)}% / mo
           </span>
-          <span className="font-mono text-[10px] tabular-nums text-zinc-400">HULUGA v1.0</span>
         </div>
+
         {auth?.isAuthenticated && (
           <button
             type="button"
@@ -265,7 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
               onClose?.();
             }}
             aria-label="Log out session"
-            className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 hover:text-rose-700 hover:bg-rose-50 dark:text-zinc-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 transition-colors border border-zinc-200 dark:border-zinc-800 cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium text-rail-muted hover:text-white hover:bg-rail-hover transition-colors border border-rail-border cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Log out</span>
@@ -273,7 +215,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
         )}
       </div>
 
-      {/* Credit Score Details Modal */}
       <CreditScoreModal
         isOpen={isCreditScoreModalOpen}
         onClose={() => setIsCreditScoreModalOpen(false)}

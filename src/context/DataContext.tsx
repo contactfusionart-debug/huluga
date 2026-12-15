@@ -24,6 +24,7 @@ import { AuthContext } from './AuthContext';
 import { generateMemberCredentials, formatCurrency } from '../utils/formatters';
 import { getMemberCreditSummary } from '../utils/creditLimit';
 import { getEligibleCoMakers, MAX_CO_MAKER_LOANS } from '../utils/coMaker';
+import { isShareEnrollmentWindowOpen } from '../utils/shareWindow';
 
 export type DataSourceType = 'local' | 'supabase';
 export const DATA_SOURCE_STORAGE_KEY = 'huluga_data_source';
@@ -52,6 +53,7 @@ export interface DataContextValue {
   error: string | null;
   refreshData: () => Promise<void>;
   addFundEntry: (entry: Omit<FundEntry, 'id'>) => Promise<FundEntry>;
+  addMemberShares?: (sharesCount: number, notes?: string) => Promise<FundEntry>;
   createLoanApplication: (
     app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
   ) => Promise<LoanApplication>;
@@ -205,6 +207,58 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       }
     },
     [currentUser, refreshData]
+  );
+
+  const addMemberShares = useCallback(
+    async (sharesCount: number, notes?: string): Promise<FundEntry> => {
+      setError(null);
+      try {
+        if (!currentUser) {
+          throw new Error('You must be signed in to add shares.');
+        }
+        if (!isShareEnrollmentWindowOpen(new Date())) {
+          throw new Error(
+            'Members can only add shares during the annual enrollment window (December 15 to December 31).'
+          );
+        }
+        const normalizedShares = Math.round(Number(sharesCount) * 100) / 100;
+        if (!Number.isFinite(normalizedShares) || normalizedShares <= 0 || normalizedShares > 500) {
+          throw new Error('Enter a valid number of shares (between 0.5 and 500).');
+        }
+
+        if (adapterRef.current.addMemberShares) {
+          const result = await adapterRef.current.addMemberShares(normalizedShares, notes);
+          await refreshData();
+          return result;
+        }
+
+        const shareValue = settings.shareValue || 2000;
+        const amount = Math.round(normalizedShares * shareValue * 100) / 100;
+        const today = new Date().toISOString().split('T')[0];
+        const description =
+          notes?.trim() ||
+          `Member share contribution (${normalizedShares} ${normalizedShares === 1 ? 'share' : 'shares'} @ ${formatCurrency(shareValue, settings.currencySymbol)}/share)`;
+
+        const result = await adapterRef.current.addFundEntry({
+          type: 'contribution',
+          amount,
+          sharesCount: normalizedShares,
+          direction: 'inflow',
+          memberId: currentUser.id,
+          memberName: currentUser.fullName,
+          recordedBy: currentUser.fullName || currentUser.username,
+          description,
+          date: today,
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to add member shares.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [currentUser, settings.shareValue, settings.currencySymbol, refreshData]
   );
 
   const createLoanApplication = useCallback(
@@ -671,6 +725,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       error,
       refreshData,
       addFundEntry,
+      addMemberShares,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,
@@ -695,6 +750,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       error,
       refreshData,
       addFundEntry,
+      addMemberShares,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,

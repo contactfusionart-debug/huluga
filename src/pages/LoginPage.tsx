@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ArrowRight, AlertCircle, KeyRound } from 'lucide-react';
+import { ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { isSupabaseConfigured } from '../services/supabaseAdapter';
@@ -9,24 +9,6 @@ import { Badge } from '../components/common/Badge';
 import { BrandMark } from '../components/common/BrandMark';
 import { ThemeToggle } from '../components/common/ThemeToggle';
 import { cn } from '../utils/cn';
-
-const CHARTER_ITEMS = [
-  {
-    code: '01',
-    title: 'Share Capital Ledger',
-    detail: 'Every member contribution, share count, and year-end dividend weight recorded in one open book.',
-  },
-  {
-    code: '02',
-    title: 'Exact Monthly Interest Engine',
-    detail: 'Automated monthly billing cycles, payment allocation logs, and real-time payoff breakdowns.',
-  },
-  {
-    code: '03',
-    title: 'Co-Maker Governance',
-    detail: 'Digital guarantor consent and treasurer review queues before funds leave the shared pool.',
-  },
-];
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -48,7 +30,6 @@ export const LoginPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // If already authenticated, redirect to target or home
   useEffect(() => {
     if (isAuthenticated && currentUser) {
       const from = (location.state as any)?.from?.pathname || '/';
@@ -135,104 +116,33 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 grid grid-cols-1 lg:grid-cols-12 transition-colors">
-      {/* Left Editorial Ledger Column (Desktop Masthead) */}
-      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-5 relative flex-col justify-between bg-emerald-900 dark:bg-emerald-950 text-paper p-10 xl:p-12 overflow-hidden border-r border-emerald-800/80">
-        <div className="absolute inset-0 ledger-grid-pattern pointer-events-none" aria-hidden="true" />
-
-        {/* Top Seal */}
-        <div className="relative z-10 flex items-center gap-3">
-          <BrandMark size="md" tone="ivory" />
-          <div>
-            <div className="font-display text-xl font-semibold tracking-[-0.02em] leading-none text-paper">
-              Huluga
-            </div>
-            <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-emerald-200/80 mt-1">
-              Community Cooperative Treasury
-            </div>
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex flex-col justify-between transition-colors">
+      {/* Minimal Committed Header Bar */}
+      <header className="w-full bg-rail dark:bg-rail-deep text-white border-b border-rail-border">
+        <div className="max-w-5xl mx-auto h-14 px-5 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <BrandMark size="sm" tone="light" />
+            <span className="font-semibold text-base tracking-[-0.02em]">Huluga</span>
           </div>
+          <ThemeToggle size="sm" />
         </div>
+      </header>
 
-        {/* Editorial Headline & Ledger Charter */}
-        <div className="relative z-10 my-auto py-10 space-y-8">
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-amber-300">
-              <span className="w-5 h-px bg-amber-300/80" aria-hidden="true" />
-              <span>Member Capital &amp; Lending Book</span>
-            </div>
-            <h2 className="font-display text-4xl xl:text-[42px] font-medium leading-[1.12] tracking-[-0.02em] text-paper">
-              Shared capital, kept in the open.
-            </h2>
-            <p className="text-sm text-emerald-100/80 leading-relaxed max-w-md">
-              A clear working ledger for community fund treasurers and borrowing members—built for transparent share accounting, fair interest tracking, and accountable approvals.
-            </p>
-          </div>
-
-          <div className="border-t border-paper/15 divide-y divide-paper/15">
-            {CHARTER_ITEMS.map((item) => (
-              <div key={item.code} className="py-4 flex items-start gap-4">
-                <span className="font-mono text-xs font-semibold text-amber-300 pt-0.5 shrink-0">
-                  {item.code}
-                </span>
-                <div>
-                  <div className="text-sm font-semibold text-paper leading-snug">
-                    {item.title}
-                  </div>
-                  <p className="text-xs text-emerald-100/75 leading-relaxed mt-0.5">
-                    {item.detail}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Footer Note */}
-        <div className="relative z-10 flex items-center justify-between text-[11px] font-mono text-emerald-200/70 pt-4 border-t border-paper/15">
-          <span>PHP (₱) DENOMINATED LEDGER</span>
-          <span>SECURE MEMBER ACCESS</span>
-        </div>
-      </aside>
-
-      {/* Right Authentication Surface */}
-      <main className="lg:col-span-7 xl:col-span-7 relative flex flex-col justify-between p-5 sm:p-8 lg:p-12">
-        {/* Top Utility Row */}
-        <div className="flex items-center justify-between">
-          {/* Mobile Brand Header */}
-          <div className="flex lg:hidden items-center gap-2.5">
-            <BrandMark size="sm" />
-            <div>
-              <div className="font-display font-semibold text-lg leading-none text-zinc-900 dark:text-zinc-50">
-                Huluga
-              </div>
-              <div className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
-                Fund &amp; Loans
-              </div>
-            </div>
-          </div>
-
-          <div className="hidden lg:block text-xs font-mono uppercase tracking-[0.1em] text-zinc-400 dark:text-zinc-500">
-            Member &amp; Treasurer Portal
-          </div>
-
-          <ThemeToggle />
-        </div>
-
-        {/* Centered Auth Ledger Panel */}
-        <div className="w-full max-w-[420px] mx-auto my-auto py-8 space-y-6">
-          <div className="space-y-1.5">
-            <h1 className="font-display text-3xl font-semibold tracking-[-0.02em] text-zinc-900 dark:text-zinc-50">
-              {mode === 'login' ? 'Sign in to Huluga' : 'Open a member account'}
+      {/* Focused Sign-In Workspace */}
+      <main className="flex-1 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-[392px] space-y-5">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+              {mode === 'login' ? 'Sign in to Huluga' : 'Create member account'}
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
               Community Fund &amp; Member Loan Management
             </p>
           </div>
 
-          {/* Main Auth Card */}
-          <div className="rounded-xl border border-zinc-200/95 dark:border-zinc-800 bg-paper dark:bg-zinc-900 shadow-card p-6 sm:p-7">
-            {/* Underline Mode Switch Tabs */}
-            <div className="flex border-b border-zinc-200 dark:border-zinc-800 mb-6 -mx-6 sm:-mx-7 px-6 sm:px-7">
+          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6">
+            {/* Clean Underline Mode Tabs */}
+            <div className="flex border-b border-zinc-200 dark:border-zinc-800 mb-5 -mx-6 px-6">
               <button
                 type="button"
                 role="tab"
@@ -243,9 +153,9 @@ export const LoginPage: React.FC = () => {
                 }}
                 data-testid="tab-login"
                 className={cn(
-                  'flex-1 pb-3 text-xs font-semibold uppercase tracking-[0.06em] transition-colors text-center select-none border-b-2 -mb-px',
+                  'flex-1 pb-2.5 text-sm font-medium transition-colors text-center select-none border-b-2 -mb-px',
                   mode === 'login'
-                    ? 'border-emerald-700 text-zinc-950 dark:border-emerald-400 dark:text-zinc-50'
+                    ? 'border-emerald-600 text-zinc-950 font-semibold dark:border-emerald-400 dark:text-zinc-50'
                     : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 )}
               >
@@ -261,9 +171,9 @@ export const LoginPage: React.FC = () => {
                 }}
                 data-testid="tab-register"
                 className={cn(
-                  'flex-1 pb-3 text-xs font-semibold uppercase tracking-[0.06em] transition-colors text-center select-none border-b-2 -mb-px',
+                  'flex-1 pb-2.5 text-sm font-medium transition-colors text-center select-none border-b-2 -mb-px',
                   mode === 'register'
-                    ? 'border-emerald-700 text-zinc-950 dark:border-emerald-400 dark:text-zinc-50'
+                    ? 'border-emerald-600 text-zinc-950 font-semibold dark:border-emerald-400 dark:text-zinc-50'
                     : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 )}
               >
@@ -281,7 +191,6 @@ export const LoginPage: React.FC = () => {
               </div>
             )}
 
-            {/* Form */}
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {mode === 'register' && (
                 <div className="space-y-1.5">
@@ -297,9 +206,9 @@ export const LoginPage: React.FC = () => {
                     autoComplete="name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Juan Dela Cruz"
+                    placeholder="Juan Dela Cruz"
                     data-testid="input-fullname"
-                    className="w-full px-3 py-2.5 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-850 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/30 focus-visible:border-emerald-700 dark:focus-visible:border-emerald-400 transition-colors"
+                    className="w-full px-3 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-850 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:border-emerald-600 dark:focus-visible:border-emerald-400 transition-colors"
                     required
                   />
                 </div>
@@ -319,9 +228,9 @@ export const LoginPage: React.FC = () => {
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. maria or juan"
+                  placeholder="Enter your username"
                   data-testid="input-username"
-                  className="w-full px-3 py-2.5 text-sm font-mono rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-850 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/30 focus-visible:border-emerald-700 dark:focus-visible:border-emerald-400 transition-colors"
+                  className="w-full px-3 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-850 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:border-emerald-600 dark:focus-visible:border-emerald-400 transition-colors"
                   required
                 />
               </div>
@@ -334,9 +243,9 @@ export const LoginPage: React.FC = () => {
                   >
                     Password
                   </label>
-                  <span className="text-[11px] text-zinc-400">
-                    {mode === 'login' ? 'Issued or chosen password' : 'Minimum 6 characters'}
-                  </span>
+                  {mode === 'register' && (
+                    <span className="text-[11px] text-zinc-400">Minimum 6 characters</span>
+                  )}
                 </div>
                 <input
                   id="password"
@@ -346,7 +255,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   data-testid="input-password"
-                  className="w-full px-3 py-2.5 text-sm font-mono rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-850 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/30 focus-visible:border-emerald-700 dark:focus-visible:border-emerald-400 transition-colors"
+                  className="w-full px-3 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-850 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:border-emerald-600 dark:focus-visible:border-emerald-400 transition-colors"
                   required
                 />
               </div>
@@ -355,7 +264,7 @@ export const LoginPage: React.FC = () => {
                 type="submit"
                 variant="primary"
                 size="md"
-                className="w-full mt-2 py-2.5"
+                className="w-full py-2.5"
                 isLoading={loading}
                 data-testid="submit-auth-button"
                 icon={<ArrowRight className="w-4 h-4" />}
@@ -365,19 +274,17 @@ export const LoginPage: React.FC = () => {
               </Button>
             </form>
 
-            {/* Social Divider */}
-            <div className="relative my-6">
+            <div className="relative my-5">
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-zinc-200 dark:border-zinc-800" />
               </div>
-              <div className="relative flex justify-center text-[11px] font-mono uppercase tracking-wider">
-                <span className="bg-paper dark:bg-zinc-900 px-2.5 text-zinc-400 select-none">
+              <div className="relative flex justify-center text-xs">
+                <span className="bg-white dark:bg-zinc-900 px-2.5 text-zinc-400 select-none">
                   or
                 </span>
               </div>
             </div>
 
-            {/* Google Login Button */}
             <Button
               type="button"
               variant="outline"
@@ -413,47 +320,39 @@ export const LoginPage: React.FC = () => {
 
           {/* Local Testing Quick Access (hidden when Supabase is active) */}
           {(import.meta.env.MODE === 'test' || !isSupabaseConfigured()) && (
-            <div className="rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-zinc-100/75 dark:bg-zinc-900/50 p-4">
-              <div className="flex items-center gap-1.5 mb-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
-                <KeyRound className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                <span>Local Testing Quick Access</span>
+            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-900/60 p-4 space-y-2.5">
+              <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                Local Testing Quick Access
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3 leading-relaxed">
-                Instant 1-click login using pre-seeded local test accounts.
-              </p>
-
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDemoSwitch('user-1', 'Maria Santos (Treasurer)')}
-                  data-testid="demo-maria-button"
-                  className="flex items-center justify-between p-2.5 rounded-md border border-zinc-200 dark:border-zinc-700/80 bg-paper dark:bg-zinc-850 hover:border-emerald-600 dark:hover:border-emerald-500 transition-colors text-left"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 flex items-center justify-center font-mono font-bold text-xs shrink-0">
-                      MS
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
-                        Maria Santos
-                      </div>
-                      <div className="text-[11px] text-zinc-500 font-mono">@maria</div>
-                    </div>
+              <button
+                type="button"
+                onClick={() => handleDemoSwitch('user-1', 'Maria Santos (Treasurer)')}
+                data-testid="demo-maria-button"
+                className="w-full flex items-center justify-between p-2.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-850 hover:border-emerald-600 transition-colors text-left"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded bg-rail text-white flex items-center justify-center font-semibold text-xs shrink-0">
+                    MS
                   </div>
-                  <Badge variant="emerald" size="sm" dot className="font-semibold text-[10px]">
-                    Treasurer
-                  </Badge>
-                </button>
-              </div>
+                  <div>
+                    <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
+                      Maria Santos
+                    </div>
+                    <div className="text-[11px] text-zinc-500 font-mono">@maria</div>
+                  </div>
+                </div>
+                <Badge variant="emerald" size="sm" dot>
+                  Treasurer
+                </Badge>
+              </button>
             </div>
           )}
         </div>
-
-        {/* Quiet Footer */}
-        <div className="text-center lg:text-left text-[11px] text-zinc-400 dark:text-zinc-500">
-          Need an account? Contact your cooperative treasurer to enroll your member profile.
-        </div>
       </main>
+
+      <footer className="py-4 px-5 text-center text-xs text-zinc-400 dark:text-zinc-500">
+        Need login credentials? Ask your cooperative treasurer to enroll your account.
+      </footer>
     </div>
   );
 };
