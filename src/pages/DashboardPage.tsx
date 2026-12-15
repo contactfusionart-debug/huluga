@@ -14,6 +14,7 @@ import { calculateLoanSummary } from '../services/interestEngine';
 import { getPaymentAlerts } from '../utils/paymentAlerts';
 import { PaymentAlertsBanner } from '../components/loans/PaymentAlertsBanner';
 import { PendingShareRequestsPanel } from '../components/funds/PendingShareRequestsPanel';
+import { AnnouncementsBoard } from '../components/common/AnnouncementsBoard';
 import {
   formatCurrency,
   formatDate,
@@ -278,7 +279,11 @@ export const DashboardPage: React.FC = () => {
           alerts={treasurerMetrics.paymentAlerts}
           mode="treasurer"
           currency={currency}
+          organizationName={settings.organizationName}
         />
+
+        {/* Cooperative Notice Board (Treasurer Broadcasts) */}
+        <AnnouncementsBoard mode="treasurer" />
 
         {/* Working Panels: Pending Queue + Recent Activity */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

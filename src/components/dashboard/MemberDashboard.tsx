@@ -19,6 +19,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   Check,
+  FileText,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -45,6 +46,8 @@ import { ProgressBar } from '../common/ProgressBar';
 import { LoanApplicationModal } from '../loans/LoanApplicationModal';
 import { CoMakerConsentModal } from '../loans/CoMakerConsentModal';
 import { LoanLedgerView } from '../loans/LoanLedgerView';
+import { AnnouncementsBoard } from '../common/AnnouncementsBoard';
+import { MemberStatementModal } from '../members/MemberStatementModal';
 import type { Loan, LoanApplication } from '../../types';
 import { cn } from '../../utils/cn';
 
@@ -93,6 +96,7 @@ export const MemberDashboard: React.FC = () => {
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [isAddSharesModalOpen, setIsAddSharesModalOpen] = useState(false);
   const [isEstimatorOpen, setIsEstimatorOpen] = useState(false);
+  const [isStatementOpen, setIsStatementOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [selectedCoMakerApp, setSelectedCoMakerApp] = useState<LoanApplication | null>(null);
   const [selectedLoanForLedger, setSelectedLoanForLedger] = useState<Loan | null>(null);
@@ -369,9 +373,21 @@ export const MemberDashboard: React.FC = () => {
             {settings.organizationName || 'Huluga Community Fund'}
           </p>
         </div>
-        <Badge variant="emerald" size="sm" dot className="shrink-0">
-          Member
-        </Badge>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-[38px] sm:min-h-0 rounded-xl"
+            onClick={() => setIsStatementOpen(true)}
+            icon={<FileText className="w-3.5 h-3.5" />}
+            data-testid="member-open-statement-btn"
+          >
+            Statement
+          </Button>
+          <Badge variant="emerald" size="sm" dot className="hidden sm:inline-flex shrink-0">
+            Member
+          </Badge>
+        </div>
       </div>
 
       {/* Pending Co-Maker Endorsement Requests */}
@@ -746,6 +762,9 @@ export const MemberDashboard: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Cooperative Notice Board (visible when treasurer posts active notices) */}
+      <AnnouncementsBoard mode="member" />
 
       {/* Payment Alerts & Due Reminders */}
       <PaymentAlertsBanner alerts={metrics.memberAlerts} mode="member" currency={currency} />
@@ -1450,6 +1469,13 @@ export const MemberDashboard: React.FC = () => {
         isOpen={Boolean(selectedLoanForLedger)}
         onClose={() => setSelectedLoanForLedger(null)}
         loan={selectedLoanForLedger}
+      />
+
+      {/* Printable & Copyable Member Statement of Account (SOA) */}
+      <MemberStatementModal
+        member={memberProfile ?? null}
+        isOpen={isStatementOpen}
+        onClose={() => setIsStatementOpen(false)}
       />
 
       {/* Co-Maker Review & Consent Modal */}

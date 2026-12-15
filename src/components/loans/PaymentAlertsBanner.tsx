@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, BellRing, Clock, ArrowRight } from 'lucide-react';
+import { AlertTriangle, BellRing, Clock, ArrowRight, Copy, Check } from 'lucide-react';
 import { Badge } from '../common/Badge';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import type { PaymentAlert } from '../../utils/paymentAlerts';
@@ -10,6 +10,7 @@ export interface PaymentAlertsBannerProps {
   alerts: PaymentAlert[];
   mode: 'member' | 'treasurer';
   currency?: string;
+  organizationName?: string;
   className?: string;
 }
 
@@ -17,12 +18,49 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
   alerts,
   mode,
   currency = '₱',
+  organizationName = 'Huluga Community Fund',
   className,
 }) => {
+  const [copiedLoanId, setCopiedLoanId] = useState<string | null>(null);
+
   if (alerts.length === 0) return null;
 
   const overdueCount = alerts.filter((a) => a.severity === 'overdue').length;
   const hasOverdue = overdueCount > 0;
+
+  const handleCopyReminder = async (alert: PaymentAlert) => {
+    const isOverdue = alert.severity === 'overdue';
+    const isToday = alert.severity === 'due_today';
+    const timingText = isOverdue
+      ? `currently overdue (${alert.title.toLowerCase()})`
+      : isToday
+        ? `due today (${formatDate(alert.nextDueDate)})`
+        : `due on ${formatDate(alert.nextDueDate)}`;
+
+    const reminderText = `Hi ${alert.borrowerName}, friendly reminder from ${organizationName}: your monthly loan interest of ${formatCurrency(alert.amountDue, currency)} is ${timingText}. Remaining principal: ${formatCurrency(alert.remainingPrincipal, currency)}. Please settle with the Treasurer and share your payment reference number. Thank you!`;
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(reminderText);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = reminderText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedLoanId(alert.loanId);
+      window.setTimeout(() => {
+        setCopiedLoanId((prev) => (prev === alert.loanId ? null : prev));
+      }, 2500);
+    } catch {
+      // Ignore clipboard permission failures silently
+    }
+  };
 
   return (
     <div
@@ -108,20 +146,49 @@ export const PaymentAlertsBanner: React.FC<PaymentAlertsBannerProps> = ({
                 </p>
               </div>
 
-              <div className="text-left sm:text-right shrink-0">
-                <div
-                  className={cn(
-                    'font-mono tabular-nums font-semibold',
-                    isOverdue
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-amber-700 dark:text-amber-400'
-                  )}
-                >
-                  {formatCurrency(alert.amountDue, currency)}
+              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                <div className="text-left sm:text-right">
+                  <div
+                    className={cn(
+                      'font-mono tabular-nums font-semibold',
+                      isOverdue
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-amber-700 dark:text-amber-400'
+                    )}
+                  >
+                    {formatCurrency(alert.amountDue, currency)}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {isOverdue ? 'Unpaid Interest' : 'Monthly Interest'}
+                  </div>
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {isOverdue ? 'Unpaid Interest' : 'Monthly Interest'}
-                </div>
+
+                {mode === 'treasurer' && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyReminder(alert)}
+                    data-testid={`copy-reminder-${alert.loanId}`}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer shrink-0',
+                      copiedLoanId === alert.loanId
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                    )}
+                    title="Copy polite payment reminder for Messenger or SMS"
+                  >
+                    {copiedLoanId === alert.loanId ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Copy Reminder</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           );

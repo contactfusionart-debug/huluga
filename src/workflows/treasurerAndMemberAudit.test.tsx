@@ -234,4 +234,85 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(cap.textContent).toContain('₱0.00');
     expect(cap.textContent).not.toContain('NaN');
   });
+
+  it('Cooperative Notice Board: Treasurer posts a payment notice, member sees it, and treasurer removes it', async () => {
+    const tView = render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />);
+
+    expect(await screen.findByTestId('announcements-board')).toBeDefined();
+    fireEvent.click(screen.getByTestId('open-announcement-form-btn'));
+    fireEvent.change(screen.getByTestId('announcement-title-input'), {
+      target: { value: 'Official GCash Number' },
+    });
+    fireEvent.change(screen.getByTestId('announcement-message-input'), {
+      target: { value: 'Send share deposits to 0917-555-0199 (Maria Santos).' },
+    });
+    fireEvent.submit(screen.getByTestId('announcement-form'));
+
+    expect(await screen.findByText('Official GCash Number')).toBeDefined();
+    tView.unmount();
+
+    // Member logs in and immediately sees the treasurer's notice
+    const mView = render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
+    expect(await screen.findByText('Official GCash Number')).toBeDefined();
+    expect(
+      screen.getByText(/Send share deposits to 0917-555-0199/i)
+    ).toBeDefined();
+    mView.unmount();
+
+    // Treasurer deletes the notice
+    render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />);
+    const deleteBtn = await screen.findByLabelText(/Delete announcement Official GCash Number/i);
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Official GCash Number')).toBeNull();
+    });
+  });
+
+  it('Member Statement of Account (SOA): Member opens SOA modal and copies formatted summary', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
+
+    const openBtn = await screen.findByTestId('member-open-statement-btn');
+    fireEvent.click(openBtn);
+
+    const soaContent = await screen.findByTestId('member-statement-modal-content');
+    expect(soaContent.textContent).toContain('Juan Dela Cruz');
+    expect(soaContent.textContent).toContain('₱40,000.00');
+
+    fireEvent.click(screen.getByTestId('copy-statement-btn'));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    const copiedText = writeText.mock.calls[0][0] as string;
+    expect(copiedText).toContain('STATEMENT OF ACCOUNT');
+    expect(copiedText).toContain('Juan Dela Cruz');
+    expect(copiedText).toContain('₱40,000.00');
+  });
+
+  it('Treasurer Payment Alerts: One-tap Copy Reminder formats polite Messenger/SMS reminder', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />);
+
+    const copyBtn = await screen.findByTestId('copy-reminder-loan-1');
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    const reminder = writeText.mock.calls[0][0] as string;
+    expect(reminder).toContain('Juan Dela Cruz');
+    expect(reminder).toContain('Huluga Community Fund');
+    expect(reminder).toContain('₱');
+  });
 });

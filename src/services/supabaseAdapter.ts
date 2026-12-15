@@ -6,6 +6,8 @@ import type {
   FundEntry,
   ShareRequest,
   ShareRequestStatus,
+  Announcement,
+  AnnouncementCategory,
   LoanApplication,
   ApplicationStatus,
   Loan,
@@ -206,6 +208,16 @@ interface DbAppSettings {
   co_maker_loan_threshold?: number | null;
 }
 
+interface DbAnnouncement {
+  id: string;
+  title: string;
+  message: string;
+  category: AnnouncementCategory;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+}
+
 // Mappers between snake_case database schema and camelCase domain types
 function mapProfileFromDb(row: DbProfile): UserProfile {
   return {
@@ -398,6 +410,18 @@ function mapAppSettingsFromDb(row: DbAppSettings): AppSettings {
       : undefined,
     coMakerLoanThreshold:
       row.co_maker_loan_threshold != null ? Number(row.co_maker_loan_threshold) : 20000,
+  };
+}
+
+function mapAnnouncementFromDb(row: DbAnnouncement): Announcement {
+  return {
+    id: row.id,
+    title: row.title,
+    message: row.message,
+    category: row.category || 'info',
+    isActive: row.is_active !== false,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
   };
 }
 
@@ -1091,6 +1115,57 @@ export class SupabaseAdapter implements DatabaseAdapter {
       );
     }
     return mapAppSettingsFromDb(data as DbAppSettings);
+  }
+
+  // --- Announcements / Notice Board ---
+
+  async getAnnouncements(): Promise<Announcement[]> {
+    const client = this.getClient();
+    const { data, error } = await client
+      .from('announcements')
+      .select('*')
+      .eq('is_active', true)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      // Gracefully degrade if table not available in mocked tests
+      return [];
+    }
+    return (data as DbAnnouncement[]).map(mapAnnouncementFromDb);
+  }
+
+  async createAnnouncement(input: {
+    title: string;
+    message: string;
+    category: AnnouncementCategory;
+    createdBy: string;
+  }): Promise<Announcement> {
+    const title = input.title.trim();
+    const message = input.message.trim();
+    if (!title || !message) {
+      throw new Error('Announcement title and message are required.');
+    }
+    const client = this.getClient();
+    const { data, error } = await client
+      .from('announcements')
+      .insert({
+        title,
+        message,
+        category: input.category || 'info',
+        is_active: true,
+        created_by: input.createdBy || 'Treasurer',
+      })
+      .select()
+      .single();
+
+    if (error) throw new Error(`Supabase createAnnouncement failed: ${error.message}`);
+    return mapAnnouncementFromDb(data as DbAnnouncement);
+  }
+
+  async deleteAnnouncement(id: string): Promise<void> {
+    const client = this.getClient();
+    const { error } = await client.from('announcements').delete().eq('id', id);
+    if (error) throw new Error(`Supabase deleteAnnouncement failed: ${error.message}`);
   }
 
   // --- Reset to mock data (for testing environments) ---

@@ -42,6 +42,18 @@ export interface FundEntry {
 
 export type ShareRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
+export type AnnouncementCategory = 'info' | 'important' | 'payment';
+
+export interface Announcement {
+  id: string;
+  title: string;
+  message: string;
+  category: AnnouncementCategory;
+  isActive: boolean;
+  createdBy: string;
+  createdAt: string;
+}
+
 export interface ShareRequest {
   id: string;
   memberId: string;

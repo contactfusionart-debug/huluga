@@ -3,6 +3,8 @@ import type {
   UserRole,
   FundEntry,
   ShareRequest,
+  Announcement,
+  AnnouncementCategory,
   LoanApplication,
   ApplicationStatus,
   Loan,
@@ -22,6 +24,7 @@ export const STORAGE_KEYS = {
   PAYMENTS: 'huluga_payments',
   SETTINGS: 'huluga_settings',
   SHARE_REQUESTS: 'huluga_share_requests',
+  ANNOUNCEMENTS: 'huluga_announcements',
 } as const;
 
 export interface KeyValueStorage {
@@ -94,6 +97,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     this.storage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(mock.payments));
     this.storage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(mock.settings));
     this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify([]));
+    this.storage.setItem(STORAGE_KEYS.ANNOUNCEMENTS, JSON.stringify([]));
   }
 
   async resetToMockData(): Promise<void> {
@@ -493,6 +497,46 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     };
     this.storage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(updated));
     return updated;
+  }
+
+  // --- Announcements / Notice Board ---
+
+  async getAnnouncements(): Promise<Announcement[]> {
+    this.ensureSeeded();
+    const data = this.storage.getItem(STORAGE_KEYS.ANNOUNCEMENTS);
+    return data ? (JSON.parse(data) as Announcement[]) : [];
+  }
+
+  async createAnnouncement(input: {
+    title: string;
+    message: string;
+    category: AnnouncementCategory;
+    createdBy: string;
+  }): Promise<Announcement> {
+    const title = input.title.trim();
+    const message = input.message.trim();
+    if (!title || !message) {
+      throw new Error('Announcement title and message are required.');
+    }
+    const items = await this.getAnnouncements();
+    const created: Announcement = {
+      id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title,
+      message,
+      category: input.category || 'info',
+      isActive: true,
+      createdBy: input.createdBy || 'Treasurer',
+      createdAt: new Date().toISOString(),
+    };
+    items.unshift(created);
+    this.storage.setItem(STORAGE_KEYS.ANNOUNCEMENTS, JSON.stringify(items));
+    return created;
+  }
+
+  async deleteAnnouncement(id: string): Promise<void> {
+    const items = await this.getAnnouncements();
+    const filtered = items.filter((a) => a.id !== id);
+    this.storage.setItem(STORAGE_KEYS.ANNOUNCEMENTS, JSON.stringify(filtered));
   }
 }
 

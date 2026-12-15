@@ -3,6 +3,8 @@ import type {
   UserRole,
   FundEntry,
   ShareRequest,
+  Announcement,
+  AnnouncementCategory,
   LoanApplication,
   ApplicationStatus,
   Loan,
@@ -69,6 +71,16 @@ export interface DatabaseAdapter {
   // Settings
   getSettings(): Promise<AppSettings>;
   updateSettings(settings: Partial<AppSettings>): Promise<AppSettings>;
+
+  // Cooperative announcements / notice board
+  getAnnouncements?(): Promise<Announcement[]>;
+  createAnnouncement?(input: {
+    title: string;
+    message: string;
+    category: AnnouncementCategory;
+    createdBy: string;
+  }): Promise<Announcement>;
+  deleteAnnouncement?(id: string): Promise<void>;
 
   // Mock / Reset
   resetToMockData(): Promise<void>;

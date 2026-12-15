@@ -10,6 +10,8 @@ import React, {
 import type {
   FundEntry,
   ShareRequest,
+  Announcement,
+  AnnouncementCategory,
   Loan,
   LoanApplication,
   UserProfile,
@@ -46,6 +48,7 @@ export interface EnrollMemberInput {
 export interface DataContextValue {
   fundEntries: FundEntry[];
   shareRequests?: ShareRequest[];
+  announcements?: Announcement[];
   loans: Loan[];
   applications: LoanApplication[];
   members: UserProfile[];
@@ -55,6 +58,12 @@ export interface DataContextValue {
   error: string | null;
   refreshData: () => Promise<void>;
   addFundEntry: (entry: Omit<FundEntry, 'id'>) => Promise<FundEntry>;
+  createAnnouncement?: (input: {
+    title: string;
+    message: string;
+    category: AnnouncementCategory;
+  }) => Promise<Announcement>;
+  deleteAnnouncement?: (id: string) => Promise<void>;
   requestMemberShares?: (
     sharesCount: number,
     notes?: string,
@@ -134,6 +143,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
 
   const [fundEntries, setFundEntries] = useState<FundEntry[]>([]);
   const [shareRequests, setShareRequests] = useState<ShareRequest[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
   const [applications, setApplications] = useState<LoanApplication[]>([]);
   const [members, setMembers] = useState<UserProfile[]>([]);
@@ -164,6 +174,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     if (!initialAdapter && dataSource === 'supabase' && !currentUser) {
       setFundEntries([]);
       setShareRequests([]);
+      setAnnouncements([]);
       setLoans([]);
       setApplications([]);
       setMembers([]);
@@ -176,18 +187,27 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     setError(null);
     try {
       const adapter = adapterRef.current;
-      const [entriesData, shareRequestsData, loansData, appsData, membersData, settingsData] =
-        await Promise.all([
-          adapter.getFundEntries(),
-          adapter.getShareRequests ? adapter.getShareRequests() : Promise.resolve([]),
-          adapter.getLoans(),
-          adapter.getLoanApplications(),
-          adapter.getProfiles(),
-          adapter.getSettings(),
-        ]);
+      const [
+        entriesData,
+        shareRequestsData,
+        announcementsData,
+        loansData,
+        appsData,
+        membersData,
+        settingsData,
+      ] = await Promise.all([
+        adapter.getFundEntries(),
+        adapter.getShareRequests ? adapter.getShareRequests() : Promise.resolve([]),
+        adapter.getAnnouncements ? adapter.getAnnouncements() : Promise.resolve([]),
+        adapter.getLoans(),
+        adapter.getLoanApplications(),
+        adapter.getProfiles(),
+        adapter.getSettings(),
+      ]);
 
       setFundEntries(entriesData);
       setShareRequests(shareRequestsData);
+      setAnnouncements(announcementsData);
       setLoans(loansData);
       setApplications(appsData);
       setMembers(membersData);
@@ -224,6 +244,51 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       }
     },
     [currentUser, refreshData]
+  );
+
+  const createAnnouncement = useCallback(
+    async (input: {
+      title: string;
+      message: string;
+      category: AnnouncementCategory;
+    }): Promise<Announcement> => {
+      setError(null);
+      try {
+        if (!adapterRef.current.createAnnouncement) {
+          throw new Error('Announcements are not supported by this adapter.');
+        }
+        const createdBy = currentUser?.fullName || currentUser?.username || 'Treasurer';
+        const result = await adapterRef.current.createAnnouncement({
+          ...input,
+          createdBy,
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to post announcement.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [currentUser, refreshData]
+  );
+
+  const deleteAnnouncement = useCallback(
+    async (id: string): Promise<void> => {
+      setError(null);
+      try {
+        if (!adapterRef.current.deleteAnnouncement) {
+          throw new Error('Deleting announcements is not supported by this adapter.');
+        }
+        await adapterRef.current.deleteAnnouncement(id);
+        await refreshData();
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to remove announcement.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [refreshData]
   );
 
   const requestMemberShares = useCallback(
@@ -771,6 +836,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     () => ({
       fundEntries,
       shareRequests,
+      announcements,
       loans,
       applications,
       members,
@@ -780,6 +846,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       error,
       refreshData,
       addFundEntry,
+      createAnnouncement,
+      deleteAnnouncement,
       requestMemberShares,
       cancelShareRequest,
       reviewShareRequest,
@@ -799,6 +867,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     [
       fundEntries,
       shareRequests,
+      announcements,
       loans,
       applications,
       members,
@@ -808,6 +877,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       error,
       refreshData,
       addFundEntry,
+      createAnnouncement,
+      deleteAnnouncement,
       requestMemberShares,
       cancelShareRequest,
       reviewShareRequest,

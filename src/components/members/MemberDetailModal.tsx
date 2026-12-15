@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   Wallet,
   HandCoins,
+  FileText,
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Badge } from '../common/Badge';
@@ -23,6 +24,7 @@ import { calculateCreditScore } from '../../utils/creditScore';
 import { CreditScoreBadge } from '../common/CreditScoreBadge';
 import type { UserProfile, UserRole } from '../../types';
 import { getInitials } from './MemberCard';
+import { MemberStatementModal } from './MemberStatementModal';
 import { cn } from '../../utils/cn';
 
 export interface MemberDetailModalProps {
@@ -53,6 +55,7 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
   const [isRecordingShareInterest, setIsRecordingShareInterest] = useState(false);
   const [creditLimitInput, setCreditLimitInput] = useState<string>('');
   const [isUpdatingCreditLimit, setIsUpdatingCreditLimit] = useState(false);
+  const [isStatementOpen, setIsStatementOpen] = useState(false);
 
   // Keep member details synchronized with DataContext changes (e.g. after role update)
   const currentMember = useMemo(() => {
@@ -161,6 +164,7 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
   };
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
@@ -168,9 +172,20 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
       description={`Detailed record and borrowing ledger for ${currentMember.fullName}`}
       size="lg"
       footer={
-        <Button variant="secondary" size="md" onClick={onClose} data-testid="close-member-modal-btn">
-          Close
-        </Button>
+        <div className="flex items-center justify-between gap-2 w-full">
+          <Button
+            variant="outline"
+            size="md"
+            onClick={() => setIsStatementOpen(true)}
+            icon={<FileText className="w-4 h-4" />}
+            data-testid="open-member-statement-btn"
+          >
+            Statement (SOA)
+          </Button>
+          <Button variant="secondary" size="md" onClick={onClose} data-testid="close-member-modal-btn">
+            Close
+          </Button>
+        </div>
       }
     >
       <div className="space-y-6" data-testid="member-detail-modal-content">
@@ -680,5 +695,12 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
         </div>
       </div>
     </Modal>
+
+    <MemberStatementModal
+      member={currentMember}
+      isOpen={isStatementOpen}
+      onClose={() => setIsStatementOpen(false)}
+    />
+    </>
   );
 };
