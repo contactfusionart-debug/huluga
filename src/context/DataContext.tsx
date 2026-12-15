@@ -76,6 +76,12 @@ export interface DataContextValue {
     action: 'approved' | 'rejected',
     reviewNotes?: string
   ) => Promise<ShareRequest>;
+  settleCommittedShares?: (
+    memberId: string,
+    sharesToSettle?: number,
+    referenceNo?: string,
+    notes?: string
+  ) => Promise<FundEntry>;
   createLoanApplication: (
     app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
   ) => Promise<LoanApplication>;
@@ -382,6 +388,38 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         return result;
       } catch (err: any) {
         const msg = err?.message || 'Failed to review share request.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [currentUser, refreshData]
+  );
+
+  const settleCommittedShares = useCallback(
+    async (
+      memberId: string,
+      sharesToSettle?: number,
+      referenceNo?: string,
+      notes?: string
+    ): Promise<FundEntry> => {
+      setError(null);
+      try {
+        if (!adapterRef.current.settleCommittedShares) {
+          throw new Error('Settling committed shares is not available on this adapter.');
+        }
+        const recordedBy =
+          currentUser?.fullName || currentUser?.username || 'Treasurer';
+        const result = await adapterRef.current.settleCommittedShares({
+          memberId,
+          sharesToSettle,
+          recordedBy,
+          referenceNo,
+          notes,
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to settle committed shares.';
         setError(msg);
         throw err;
       }
@@ -878,6 +916,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       requestMemberShares,
       cancelShareRequest,
       reviewShareRequest,
+      settleCommittedShares,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,
@@ -909,6 +948,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       requestMemberShares,
       cancelShareRequest,
       reviewShareRequest,
+      settleCommittedShares,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,

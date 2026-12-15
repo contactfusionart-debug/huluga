@@ -42,6 +42,13 @@ export interface DatabaseAdapter {
     reviewerName: string,
     reviewNotes?: string
   ): Promise<ShareRequest>;
+  settleCommittedShares?(input: {
+    memberId: string;
+    sharesToSettle?: number;
+    recordedBy: string;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<FundEntry>;
 
   // Loan applications
   getLoanApplications(): Promise<LoanApplication[]>;

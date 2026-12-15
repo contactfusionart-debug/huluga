@@ -300,6 +300,64 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     return req;
   }
 
+  async settleCommittedShares(input: {
+    memberId: string;
+    sharesToSettle?: number;
+    recordedBy: string;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<FundEntry> {
+    const profiles = await this.getProfiles();
+    const profile = profiles.find((p) => p.id === input.memberId);
+    if (!profile) throw new Error('Member profile not found.');
+
+    const currentShares = Math.round((profile.committedShares || 0) * 100) / 100;
+    const settings = await this.getSettings();
+    const shareValue = settings.shareValue || 2000;
+    const currentCapital =
+      Math.round((profile.committedCapital || currentShares * shareValue) * 100) / 100;
+
+    if (currentShares <= 0 || currentCapital <= 0) {
+      throw new Error('This member has no unpaid committed shares to settle.');
+    }
+
+    const settleShares = Math.round((input.sharesToSettle ?? currentShares) * 100) / 100;
+    if (!Number.isFinite(settleShares) || settleShares <= 0 || settleShares > currentShares) {
+      throw new Error(`Shares to settle must be greater than 0 and at most ${currentShares}.`);
+    }
+
+    let settleCapital: number;
+    if (settleShares >= currentShares) {
+      settleCapital = currentCapital;
+      profile.committedShares = 0;
+      profile.committedCapital = 0;
+    } else {
+      settleCapital = Math.round(currentCapital * (settleShares / currentShares) * 100) / 100;
+      profile.committedShares = Math.max(0, Math.round((currentShares - settleShares) * 100) / 100);
+      profile.committedCapital = Math.max(
+        0,
+        Math.round((currentCapital - settleCapital) * 100) / 100
+      );
+    }
+
+    this.storage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
+
+    return this.addFundEntry({
+      type: 'contribution',
+      amount: settleCapital,
+      sharesCount: settleShares,
+      direction: 'inflow',
+      memberId: profile.id,
+      memberName: profile.fullName,
+      recordedBy: input.recordedBy || 'Treasurer',
+      description:
+        input.notes?.trim() ||
+        `Committed share capital settled (${settleShares} ${settleShares === 1 ? 'share' : 'shares'} converted to paid-up capital)`,
+      date: toISODateString(new Date()),
+      referenceNo: input.referenceNo?.trim() || undefined,
+    });
+  }
+
   // --- Loan Applications ---
 
   async getLoanApplications(): Promise<LoanApplication[]> {

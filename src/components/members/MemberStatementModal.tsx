@@ -99,6 +99,9 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
       (sum, e) => sum + (e.sharesCount ?? calculateShares(e.amount || 0, shareValue)),
       0
     );
+    const committedShares = Math.round((member.committedShares || 0) * 100) / 100;
+    const committedCapital =
+      Math.round((member.committedCapital || committedShares * shareValue) * 100) / 100;
 
     const memberLoans = loans
       .filter((l) => matchesMember(member, l.borrowerId, l.borrowerName))
@@ -140,6 +143,8 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
       memberTransactions,
       paidShareCapital,
       paidShares,
+      committedShares,
+      committedCapital,
       memberLoans,
       activeLoans,
       completedLoansCount,
@@ -163,8 +168,13 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
       `Status: ${statement.isGoodStanding ? 'Good Standing (No Active Loan Balance)' : 'Active Loan Balance'}`,
       ``,
       `SHARE CAPITAL`,
-      `- Paid Share Capital: ${formatCurrency(statement.paidShareCapital, currency)}`,
+      `- Paid-Up Share Capital (On Hand): ${formatCurrency(statement.paidShareCapital, currency)}`,
       `- Paid Shares: ${formatShares(statement.paidShares)} (@ ${formatCurrency(shareValue, currency)}/share)`,
+      ...(statement.committedShares > 0
+        ? [
+            `- Committed Share Capital (Unpaid · Not On Hand): ${formatCurrency(statement.committedCapital, currency)} (${formatShares(statement.committedShares)})`,
+          ]
+        : []),
       `- Pool Ownership: ${statement.ownershipPercent.toFixed(1)}%`,
       `- Est. Year-End Dividend: ${formatCurrency(statement.estimatedDividend, currency)}`,
       ``,
@@ -285,11 +295,19 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
             </div>
             <dl className="space-y-1 text-xs border-t border-zinc-100 dark:border-zinc-800 pt-2.5">
               <div className="flex justify-between">
-                <dt className="text-zinc-500 dark:text-zinc-400">Verified Shares</dt>
+                <dt className="text-zinc-500 dark:text-zinc-400">Verified Paid Shares</dt>
                 <dd className="font-mono font-medium text-zinc-900 dark:text-zinc-100">
                   {formatShares(statement.paidShares)}
                 </dd>
               </div>
+              {statement.committedShares > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-amber-700 dark:text-amber-400">Committed (Unpaid · Not On Hand)</dt>
+                  <dd className="font-mono font-semibold text-amber-700 dark:text-amber-400">
+                    {formatCurrency(statement.committedCapital, currency)} ({formatShares(statement.committedShares)})
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-zinc-500 dark:text-zinc-400">Pool Ownership</dt>
                 <dd className="font-mono font-medium text-zinc-900 dark:text-zinc-100">

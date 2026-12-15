@@ -48,11 +48,16 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
     updateMemberRole,
     updateMemberCreditLimit,
     addFundEntry,
+    settleCommittedShares,
   } = useData();
   const { showToast } = useToast();
 
   const [isUpdatingRole, setIsUpdatingRole] = useState(false);
   const [isRecordingShareInterest, setIsRecordingShareInterest] = useState(false);
+  const [isSettleOpen, setIsSettleOpen] = useState(false);
+  const [settleSharesInput, setSettleSharesInput] = useState<string>('');
+  const [settleRefInput, setSettleRefInput] = useState<string>('');
+  const [isSettlingCommitted, setIsSettlingCommitted] = useState(false);
   const [creditLimitInput, setCreditLimitInput] = useState<string>('');
   const [isUpdatingCreditLimit, setIsUpdatingCreditLimit] = useState(false);
   const [isStatementOpen, setIsStatementOpen] = useState(false);
@@ -318,54 +323,173 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Committed Shares (Unpaid Capital) */}
+        {/* Committed Shares (Unpaid Capital · Not Cash On Hand) */}
         {(currentMember.committedShares ?? 0) > 0 && (() => {
           const committedShares = currentMember.committedShares || 0;
           const committedCap = currentMember.committedCapital || committedShares * (settings?.shareValue || 2000);
-          const rate = settings?.defaultMonthlyInterestRate ?? 5.0;
+          const rate = settings?.defaultMonthlyInterestRate ?? 10.0;
           const monthlyInterest = Math.round(committedCap * (rate / 100) * 100) / 100;
+          const parsedSettleShares = parseFloat(settleSharesInput);
+          const effectiveSettleShares =
+            Number.isFinite(parsedSettleShares) && parsedSettleShares > 0
+              ? Math.min(committedShares, parsedSettleShares)
+              : committedShares;
+          const settlePreviewAmount =
+            effectiveSettleShares >= committedShares
+              ? committedCap
+              : Math.round(committedCap * (effectiveSettleShares / committedShares) * 100) / 100;
+
           return (
-            <div className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
-                  Committed Shares (Unpaid Capital)
-                </h4>
-                <p className="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5 font-mono tabular-nums">
-                  {committedShares} {committedShares === 1 ? 'share' : 'shares'} ({formatCurrency(committedCap)}) &bull; {formatCurrency(monthlyInterest)}/mo interest ({formatPercent(rate)}/mo)
-                </p>
+            <div
+              data-testid="member-committed-shares-panel"
+              className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 p-4 space-y-3"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                      Committed Shares (Unpaid Capital)
+                    </h4>
+                    <Badge variant="amber" size="sm">
+                      Not Cash On Hand
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5 font-mono tabular-nums">
+                    {committedShares} {committedShares === 1 ? 'share' : 'shares'} ({formatCurrency(committedCap)}) &bull; {formatCurrency(monthlyInterest)}/mo interest ({formatPercent(rate)}/mo)
+                  </p>
+                </div>
+                {isTreasurer && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setSettleSharesInput(String(committedShares));
+                        setSettleRefInput('');
+                        setIsSettleOpen((prev) => !prev);
+                      }}
+                      data-testid="open-settle-committed-btn"
+                    >
+                      {isSettleOpen ? 'Close Settlement' : 'Settle to Paid Capital'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      isLoading={isRecordingShareInterest}
+                      onClick={async () => {
+                        setIsRecordingShareInterest(true);
+                        try {
+                          await addFundEntry({
+                            type: 'deposit',
+                            amount: monthlyInterest,
+                            direction: 'inflow',
+                            memberId: currentMember.id,
+                            memberName: currentMember.fullName,
+                            recordedBy: currentUser?.fullName || 'Treasurer',
+                            description: `Monthly share interest (${committedShares} committed ${committedShares === 1 ? 'share' : 'shares'})`,
+                            date: new Date().toISOString().split('T')[0],
+                          });
+                          showToast(
+                            `Recorded ${formatCurrency(monthlyInterest)} monthly share interest for ${currentMember.fullName}.`,
+                            'success'
+                          );
+                        } catch (err: any) {
+                          showToast(err?.message || 'Failed to record share interest.', 'error');
+                        } finally {
+                          setIsRecordingShareInterest(false);
+                        }
+                      }}
+                      data-testid="record-share-interest-btn"
+                    >
+                      Record Monthly Share Interest
+                    </Button>
+                  </div>
+                )}
               </div>
-              {isTreasurer && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  isLoading={isRecordingShareInterest}
-                  onClick={async () => {
-                    setIsRecordingShareInterest(true);
-                    try {
-                      await addFundEntry({
-                        type: 'deposit',
-                        amount: monthlyInterest,
-                        direction: 'inflow',
-                        memberId: currentMember.id,
-                        memberName: currentMember.fullName,
-                        recordedBy: currentUser?.fullName || 'Treasurer',
-                        description: `Monthly share interest (${committedShares} committed ${committedShares === 1 ? 'share' : 'shares'})`,
-                        date: new Date().toISOString().split('T')[0],
-                      });
-                      showToast(
-                        `Recorded ${formatCurrency(monthlyInterest)} monthly share interest for ${currentMember.fullName}.`,
-                        'success'
-                      );
-                    } catch (err: any) {
-                      showToast(err?.message || 'Failed to record share interest.', 'error');
-                    } finally {
-                      setIsRecordingShareInterest(false);
-                    }
-                  }}
-                  data-testid="record-share-interest-btn"
+
+              {isTreasurer && isSettleOpen && (
+                <div
+                  data-testid="settle-committed-shares-form"
+                  className="pt-3 border-t border-amber-200/80 dark:border-amber-900/50 space-y-2.5"
                 >
-                  Record Monthly Share Interest
-                </Button>
+                  <p className="text-xs text-amber-900/85 dark:text-amber-200/85">
+                    Convert unpaid committed shares into <strong>Paid-Up Share Capital (Cash On Hand)</strong> once the member pays the principal share capital.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label
+                        htmlFor="settle-committed-shares-input"
+                        className="block text-[11px] font-medium text-amber-900 dark:text-amber-200 mb-1"
+                      >
+                        Shares to settle (max {committedShares})
+                      </label>
+                      <input
+                        id="settle-committed-shares-input"
+                        type="number"
+                        step="0.5"
+                        min="0.5"
+                        max={committedShares}
+                        value={settleSharesInput}
+                        onChange={(e) => setSettleSharesInput(e.target.value)}
+                        data-testid="settle-committed-shares-input"
+                        className="w-full px-3 py-1.5 text-sm font-mono tabular-nums rounded-lg border border-amber-300 dark:border-amber-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="settle-committed-ref-input"
+                        className="block text-[11px] font-medium text-amber-900 dark:text-amber-200 mb-1"
+                      >
+                        Payment Ref # (optional)
+                      </label>
+                      <input
+                        id="settle-committed-ref-input"
+                        type="text"
+                        value={settleRefInput}
+                        onChange={(e) => setSettleRefInput(e.target.value)}
+                        placeholder="e.g. GCash #9912 or Cash"
+                        data-testid="settle-committed-ref-input"
+                        className="w-full px-3 py-1.5 text-sm rounded-lg border border-amber-300 dark:border-amber-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-xs font-mono text-amber-900 dark:text-amber-200">
+                      Cash to receive now:{' '}
+                      <strong className="text-emerald-700 dark:text-emerald-400">
+                        {formatCurrency(settlePreviewAmount)}
+                      </strong>
+                    </span>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      isLoading={isSettlingCommitted}
+                      data-testid="confirm-settle-committed-btn"
+                      onClick={async () => {
+                        if (!settleCommittedShares) return;
+                        setIsSettlingCommitted(true);
+                        try {
+                          await settleCommittedShares(
+                            currentMember.id,
+                            effectiveSettleShares,
+                            settleRefInput.trim() || undefined
+                          );
+                          showToast(
+                            `Settled ${effectiveSettleShares} committed share(s) (${formatCurrency(settlePreviewAmount)}) into Paid-Up Capital for ${currentMember.fullName}.`,
+                            'success'
+                          );
+                          setIsSettleOpen(false);
+                        } catch (err: any) {
+                          showToast(err?.message || 'Failed to settle committed shares.', 'error');
+                        } finally {
+                          setIsSettlingCommitted(false);
+                        }
+                      }}
+                    >
+                      Confirm Settlement ({formatCurrency(settlePreviewAmount)})
+                    </Button>
+                  </div>
+                </div>
               )}
             </div>
           );

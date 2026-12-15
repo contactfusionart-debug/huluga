@@ -646,6 +646,26 @@ export class SupabaseAdapter implements DatabaseAdapter {
     return mapShareRequestFromDb(row as DbShareRequest);
   }
 
+  async settleCommittedShares(input: {
+    memberId: string;
+    sharesToSettle?: number;
+    recordedBy: string;
+    referenceNo?: string;
+    notes?: string;
+  }): Promise<FundEntry> {
+    const client = this.getClient();
+    const { data, error } = await client.rpc('treasurer_settle_committed_shares', {
+      p_member_id: input.memberId,
+      p_shares_to_settle: input.sharesToSettle ?? null,
+      p_reference_no: input.referenceNo?.trim() || null,
+      p_notes: input.notes?.trim() || null,
+    });
+    if (error) throw new Error(error.message || 'Failed to settle committed shares.');
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('Failed to record committed share settlement.');
+    return mapFundEntryFromDb(row as DbFundEntry);
+  }
+
   // --- Loan Applications ---
 
   async getLoanApplications(): Promise<LoanApplication[]> {

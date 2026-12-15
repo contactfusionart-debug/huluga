@@ -1,7 +1,8 @@
 import React, { useContext } from 'react';
-import { Wallet, PiggyBank, HandCoins, Receipt } from 'lucide-react';
+import { Wallet, PiggyBank, HandCoins, Receipt, CalendarClock } from 'lucide-react';
 import { DataContext } from '../../context/DataContext';
 import { StatCard } from '../common/StatCard';
+import { Badge } from '../common/Badge';
 import { ProgressBar } from '../common/ProgressBar';
 import {
   formatCurrency,
@@ -9,24 +10,27 @@ import {
   calculateShares,
   formatShares,
 } from '../../utils/formatters';
-import type { FundEntry, Loan } from '../../types';
+import type { FundEntry, Loan, UserProfile } from '../../types';
 import { cn } from '../../utils/cn';
 
 export interface FundSummaryStatsProps {
   fundEntries?: FundEntry[];
   loans?: Loan[];
+  members?: UserProfile[];
   className?: string;
 }
 
 export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
   fundEntries: propFundEntries,
   loans: propLoans,
+  members: propMembers,
   className,
 }) => {
   const data = useContext(DataContext);
 
   const entries: FundEntry[] = propFundEntries ?? data?.fundEntries ?? [];
   const loans: Loan[] = propLoans ?? data?.loans ?? [];
+  const members: UserProfile[] = propMembers ?? data?.members ?? [];
 
   // Inflows & Outflows
   const totalInflows = entries
@@ -70,13 +74,28 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
 
   const totalPoolCapital = Math.max(netLiquidPool + activeCapitalLoaned, memberCapitalContributed, 1);
 
+  // Committed Share Capital (Unpaid Receivable — explicitly excluded from Cash On Hand)
+  const monthlyRate = data?.settings?.defaultMonthlyInterestRate ?? 10.0;
+  const committedMembers = members.filter((m) => (m.committedShares || 0) > 0);
+  const totalCommittedShares =
+    Math.round(committedMembers.reduce((sum, m) => sum + (m.committedShares || 0), 0) * 100) / 100;
+  const totalCommittedCapital =
+    Math.round(
+      committedMembers.reduce(
+        (sum, m) => sum + (m.committedCapital || (m.committedShares || 0) * shareValue),
+        0
+      ) * 100
+    ) / 100;
+  const monthlyCommittedInterest =
+    Math.round(totalCommittedCapital * (monthlyRate / 100) * 100) / 100;
+
   return (
     <div className={cn('space-y-4', className)} data-testid="fund-summary-stats">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Net Liquid Fund Pool"
           value={formatCurrency(netLiquidPool, currency)}
-          subtitle="Available cash to lend"
+          subtitle="Cash on hand (excludes committed)"
           change={netLiquidPool >= 0 ? 'Healthy Liquidity' : 'Pool Deficit'}
           changeType={netLiquidPool >= 0 ? 'positive' : 'negative'}
           icon={<Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
@@ -102,6 +121,55 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
           subtitle="Principal + interest collected"
           icon={<Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
         />
+      </div>
+
+      {/* Committed Share Capital Accounting Strip (Separate from Cash On Hand) */}
+      <div
+        data-testid="committed-capital-accounting-card"
+        className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+      >
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <CalendarClock className="w-4 h-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
+                Committed Share Capital (Unpaid Receivable)
+              </span>
+              <Badge variant="amber" size="sm">
+                Not Cash On Hand
+              </Badge>
+            </div>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+              Unpaid share commitments are excluded from Net Liquid Cash until settled into paid-up capital via Member Profile.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-5 shrink-0 border-t md:border-t-0 md:border-l border-amber-200/70 dark:border-amber-900/50 pt-3 md:pt-0 md:pl-5 text-xs">
+          <div>
+            <div className="text-zinc-500 dark:text-zinc-400">Committed (Unpaid)</div>
+            <div
+              data-testid="committed-capital-total-value"
+              className="font-mono font-bold text-amber-700 dark:text-amber-400 tabular-nums text-sm mt-0.5"
+            >
+              {formatCurrency(totalCommittedCapital, currency)}
+            </div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+              {formatShares(totalCommittedShares)} · {committedMembers.length} member{committedMembers.length === 1 ? '' : 's'}
+            </div>
+          </div>
+          <div>
+            <div className="text-zinc-500 dark:text-zinc-400">Monthly Interest ({monthlyRate}%)</div>
+            <div className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums text-sm mt-0.5">
+              {formatCurrency(monthlyCommittedInterest, currency)}/mo
+            </div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              Until settled to paid
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Fund Utilization Progress Bar */}

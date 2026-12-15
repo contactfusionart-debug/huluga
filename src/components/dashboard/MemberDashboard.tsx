@@ -495,7 +495,7 @@ export const MemberDashboard: React.FC = () => {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="font-medium text-zinc-700 dark:text-zinc-300">
                   {(memberProfile?.committedShares || 0) > 0
-                    ? `${formatShares(metrics.paidShares)} paid · ${formatShares(memberProfile!.committedShares!)} committed`
+                    ? `${formatShares(metrics.paidShares)} paid · ${formatShares(memberProfile!.committedShares!)} committed (unpaid)`
                     : `${formatShares(metrics.paidShares)} owned`}
                 </span>
                 {metrics.ownershipPercent > 0 && (
@@ -513,6 +513,23 @@ export const MemberDashboard: React.FC = () => {
                   </>
                 )}
               </div>
+
+              {(memberProfile?.committedShares || 0) > 0 && (
+                <div
+                  data-testid="member-committed-capital-badge"
+                  className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/70 text-xs font-medium text-amber-800 dark:text-amber-300"
+                >
+                  <span>
+                    Committed Capital (Unpaid · Not On Hand):{' '}
+                    <strong className="font-mono">
+                      {maskMoney(
+                        memberProfile!.committedCapital ||
+                          memberProfile!.committedShares! * shareValue
+                      )}
+                    </strong>
+                  </span>
+                </div>
+              )}
 
               {metrics.pendingSharesTotal > 0 && (
                 <div

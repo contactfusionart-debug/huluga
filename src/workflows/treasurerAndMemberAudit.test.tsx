@@ -372,4 +372,59 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(advDeposit?.amount).toBe(1000);
     expect(advDeposit?.direction).toBe('inflow');
   });
+
+  it('Committed Share Capital Accounting & Settlement: tracked separately from Cash On Hand until settled into Paid-Up Capital', async () => {
+    const adapter = new LocalStorageAdapter();
+    await adapter.resetToMockData();
+    await adapter.updateSettings({ shareValue: 5000, defaultMonthlyInterestRate: 10.0 });
+
+    // Seed clean zero-ledger state with Juan holding 2 unpaid committed shares (₱10,000)
+    const juanWithCommitted = {
+      ...memberJuan,
+      committedShares: 2,
+      committedCapital: 10000,
+    };
+    window.localStorage.setItem('huluga_profiles', JSON.stringify([treasurer, juanWithCommitted]));
+    window.localStorage.setItem('huluga_funds', JSON.stringify([]));
+    window.localStorage.setItem('huluga_loans', JSON.stringify([]));
+    window.localStorage.setItem('huluga_applications', JSON.stringify([]));
+    window.localStorage.setItem('huluga_payments', JSON.stringify([]));
+
+    // 1. Treasurer Cockpit: Cash On Hand is ₱0.00 while Committed Share Capital shows ₱10,000.00 (Not On Hand)
+    const dashView = render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />);
+    const pool = await screen.findByTestId('stat-fund-pool');
+    expect(pool.textContent).toContain('₱0.00');
+    const committedStat = await screen.findByTestId('stat-committed-capital');
+    expect(committedStat.textContent).toContain('₱10,000.00');
+    expect(committedStat.textContent).toContain('Not On Hand');
+    dashView.unmount();
+
+    // 2. Fund Management page also displays Committed Share Capital separately from Cash On Hand
+    const fundsView = render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/shares']} />);
+    const committedAccounting = await screen.findByTestId('committed-capital-accounting-card');
+    expect(committedAccounting.textContent).toContain('Not Cash On Hand');
+    expect(screen.getByTestId('committed-capital-total-value').textContent).toContain('₱10,000.00');
+    fundsView.unmount();
+
+    // 3. Treasurer settles Juan's 2 committed shares into Paid-Up Capital via Member Profile
+    const membersView = render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/members']} />);
+    fireEvent.click(await screen.findByTestId(`inspect-member-btn-${memberJuan.id}`));
+    fireEvent.click(await screen.findByTestId('open-settle-committed-btn'));
+    fireEvent.change(screen.getByTestId('settle-committed-ref-input'), {
+      target: { value: 'CASH-SETTLE-10K' },
+    });
+    fireEvent.click(screen.getByTestId('confirm-settle-committed-btn'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('member-committed-shares-panel')).toBeNull();
+    });
+    membersView.unmount();
+
+    // 4. Verify cash on hand is now ₱10,000.00 and Committed Share Capital is ₱0.00
+    render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('stat-fund-pool').textContent).toContain('₱10,000.00');
+      expect(screen.getByTestId('stat-committed-capital').textContent).toContain('₱0.00');
+    });
+  });
 });

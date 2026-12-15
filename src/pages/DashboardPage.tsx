@@ -19,6 +19,8 @@ import {
   formatCurrency,
   formatDate,
   formatPercent,
+  formatShares,
+  DEFAULT_SHARE_VALUE,
 } from '../utils/formatters';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/common/Card';
 import { Button } from '../components/common/Button';
@@ -30,9 +32,10 @@ import { cn } from '../utils/cn';
 
 export const DashboardPage: React.FC = () => {
   const { isTreasurer } = useAuth();
-  const { fundEntries, loans, applications, settings } = useData();
+  const { fundEntries, loans, applications, members, settings } = useData();
 
   const currency = settings.currencySymbol || '₱';
+  const shareValue = settings.shareValue || DEFAULT_SHARE_VALUE;
 
   const treasurerMetrics = useMemo(() => {
     const totalInflows = fundEntries
@@ -68,6 +71,20 @@ export const DashboardPage: React.FC = () => {
     const deployedPct = totalAssets > 0 ? Math.round((activeLoansPrincipal / totalAssets) * 100) : 0;
     const interestPct = totalAssets > 0 ? Math.max(0, 100 - liquidPct - deployedPct) : 0;
 
+    // Committed share capital is unpaid receivable (NOT cash on hand until settled)
+    const committedMembers = members.filter((m) => (m.committedShares || 0) > 0);
+    const totalCommittedShares =
+      Math.round(committedMembers.reduce((sum, m) => sum + (m.committedShares || 0), 0) * 100) /
+      100;
+    const totalCommittedCapital =
+      Math.round(
+        committedMembers.reduce(
+          (sum, m) =>
+            sum + (m.committedCapital || (m.committedShares || 0) * shareValue),
+          0
+        ) * 100
+      ) / 100;
+
     return {
       totalInflows,
       totalOutflows,
@@ -82,8 +99,11 @@ export const DashboardPage: React.FC = () => {
       liquidPct,
       deployedPct,
       interestPct,
+      totalCommittedShares,
+      totalCommittedCapital,
+      committedMembersCount: committedMembers.length,
     };
-  }, [fundEntries, loans, applications]);
+  }, [fundEntries, loans, applications, members, shareValue]);
 
   if (!isTreasurer) {
     return <MemberDashboard />;
@@ -162,8 +182,8 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 3-Column Supporting Metrics Row */}
-          <div className="grid grid-cols-1 md:grid-cols-3 border-t border-zinc-200/80 dark:border-zinc-800 divide-y md:divide-y-0 md:divide-x divide-zinc-200/80 dark:divide-zinc-800">
+          {/* 4-Column Supporting Metrics Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 border-t border-zinc-200/80 dark:border-zinc-800 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 dark:divide-zinc-800">
             <div className="p-4 sm:px-6 sm:py-5" data-testid="stat-active-loans-principal">
               <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                 Active Loans Principal
@@ -187,6 +207,29 @@ export const DashboardPage: React.FC = () => {
                 Accruing at {formatPercent(settings.defaultMonthlyInterestRate)}/mo
               </div>
             </div>
+
+            <Link
+              to="/members"
+              className="group block p-4 sm:px-6 sm:py-5 hover:bg-amber-50/40 dark:hover:bg-amber-950/20 transition-colors"
+              data-testid="stat-committed-capital"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Committed Share Capital
+                </span>
+                <Badge variant="amber" size="sm">
+                  Not On Hand
+                </Badge>
+              </div>
+              <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-amber-700 dark:text-amber-400">
+                {formatCurrency(treasurerMetrics.totalCommittedCapital, currency)}
+              </div>
+              <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                {treasurerMetrics.totalCommittedShares > 0
+                  ? `${formatShares(treasurerMetrics.totalCommittedShares)} unpaid · ${treasurerMetrics.committedMembersCount} member${treasurerMetrics.committedMembersCount === 1 ? '' : 's'}`
+                  : 'Unpaid share pledges (excluded from cash)'}
+              </div>
+            </Link>
 
             <Link
               to="/loans?tab=applications"
