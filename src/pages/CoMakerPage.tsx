@@ -239,11 +239,11 @@ export const CoMakerPage: React.FC = () => {
                     </div>
 
                     {isPending && (
-                      <div className="shrink-0">
+                      <div className="shrink-0 w-full sm:w-auto">
                         <Button
                           variant="primary"
                           size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                          className="w-full sm:w-auto min-h-[44px] sm:min-h-0"
                           onClick={() => setSelectedRequest(req)}
                           data-testid={`co-maker-review-btn-${req.id}`}
                         >
@@ -327,8 +327,58 @@ export const CoMakerPage: React.FC = () => {
               description="Loans you endorse and guarantee as a co-maker will be listed here."
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
+            <>
+              {/* Mobile stacked cards (no sideways table scroll on phones) */}
+              <div className="md:hidden divide-y divide-zinc-200 dark:divide-zinc-800">
+                {coMakeredLoans.map(({ loan, summary }) => {
+                  const isPaid = loan.status === 'paid' || summary.isFullyPaid;
+                  const isDefaulted = loan.status === 'defaulted';
+                  const remainingTotal = summary.remainingPrincipal + summary.unpaidInterest;
+
+                  return (
+                    <div key={loan.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-zinc-950 dark:text-zinc-100">
+                          {loan.borrowerName}
+                        </span>
+                        {isPaid ? (
+                          <Badge variant="emerald" size="sm">Paid</Badge>
+                        ) : isDefaulted ? (
+                          <Badge variant="rose" size="sm">Defaulted</Badge>
+                        ) : (
+                          <Badge variant="indigo" size="sm" dot>Active</Badge>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <span className="text-zinc-500 dark:text-zinc-400 block">Remaining Balance</span>
+                          <span className="font-mono font-semibold tabular-nums text-zinc-950 dark:text-zinc-100">
+                            {formatCurrency(remainingTotal, currency)}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-zinc-500 dark:text-zinc-400 block">Principal / Rate</span>
+                          <span className="font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+                            {formatCurrency(loan.principalAmount, currency)} · {formatPercent(loan.monthlyInterestRate)}/mo
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <span>Started {formatDate(loan.startDate)}</span>
+                        {!isPaid && summary.unpaidInterest > 0 && (
+                          <span className="text-amber-600 dark:text-amber-400 font-mono">
+                            +{formatCurrency(summary.unpaidInterest, currency)} interest
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-800/40 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                     <th className="py-2.5 px-3">Borrower</th>
@@ -394,7 +444,8 @@ export const CoMakerPage: React.FC = () => {
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

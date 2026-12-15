@@ -135,8 +135,13 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
       expect(capitalCard.textContent).toContain('₱40,000.00');
     });
 
-    // Enter 3 shares -> +₱6,000.00, projected total ₱46,000.00
-    fireEvent.change(screen.getByTestId('member-shares-input'), { target: { value: '3' } });
+    // Mobile bottom navigation and share stepper work seamlessly
+    expect(screen.getByTestId('mobile-bottom-nav')).toBeDefined();
+    expect(screen.getByTestId('member-mobile-section-tabs')).toBeDefined();
+
+    // Tap '+' twice from default 1 -> 3 shares -> +₱6,000.00, projected total ₱46,000.00
+    fireEvent.click(screen.getByTestId('member-shares-increment'));
+    fireEvent.click(screen.getByTestId('member-shares-increment'));
     fireEvent.change(screen.getByTestId('member-shares-note-input'), {
       target: { value: 'GCASH-8899' },
     });

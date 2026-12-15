@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './Navbar';
 import { Sidebar } from './Sidebar';
+import { MobileBottomNav } from './MobileBottomNav';
 import { QuickRecordPaymentModal } from '../loans/QuickRecordPaymentModal';
 import { RecordPaymentModal } from '../loans/RecordPaymentModal';
 import { EnrollMemberModal } from '../members/EnrollMemberModal';
@@ -90,13 +91,16 @@ export const AppShell: React.FC<AppShellProps> = ({ children, className }) => {
         {/* Content Container */}
         <main
           id="main-content"
-          className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-x-hidden print:p-0 print:overflow-visible"
+          className="flex-1 min-w-0 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-8 overflow-x-hidden print:p-0 print:overflow-visible"
         >
           <div className="max-w-6xl mx-auto w-full print:max-w-none print:m-0">
             {children}
           </div>
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <MobileBottomNav onOpenMenu={() => setIsMobileMenuOpen(true)} />
 
       {isQuickPaymentOpen && (
         <QuickRecordPaymentModal

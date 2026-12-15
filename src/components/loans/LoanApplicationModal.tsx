@@ -214,12 +214,13 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
       description={`Submit a new loan request. Incurred interest is fixed at ${formatPercent(defaultMonthlyRate)} monthly with open-ended principal repayment.`}
       size="lg"
       footer={
-        <div className="flex items-center justify-end gap-3 w-full">
+        <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 w-full">
           <Button
             variant="outline"
             size="md"
             onClick={onClose}
             disabled={isSubmitting}
+            className="min-h-[44px] sm:min-h-0"
           >
             Cancel
           </Button>
@@ -228,6 +229,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
             size="md"
             onClick={handleSubmit}
             isLoading={isSubmitting}
+            className="min-h-[44px] sm:min-h-0"
             data-testid="submit-loan-application-button"
           >
             Submit Application
@@ -332,6 +334,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
             <input
               id="loan-amount"
               type="number"
+              inputMode="decimal"
               step="100"
               min="1"
               placeholder="e.g. 10000"
@@ -346,7 +349,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
               }}
               disabled={isSubmitting}
               className={cn(
-                'w-full pl-8 pr-3 py-2 text-sm rounded-lg border bg-white dark:bg-zinc-800 font-mono tabular-nums text-zinc-900 dark:text-zinc-100 transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-zinc-300',
+                'w-full min-h-[44px] pl-8 pr-3 py-2 text-base sm:text-sm rounded-lg border bg-white dark:bg-zinc-800 font-mono tabular-nums text-zinc-900 dark:text-zinc-100 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600',
                 errors.amount
                   ? 'border-rose-300 focus:ring-rose-500'
                   : 'border-zinc-300 dark:border-zinc-700'
@@ -368,8 +371,39 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
             const sliderValue = Math.min(parsedAmount, sliderMax);
             const sliderStep = sliderMax > 0 && sliderMax < 1000 ? 10 : 50;
 
+            const quickAmounts = [2000, 5000, 10000, 20000].filter((preset) =>
+              sliderMax > 0 ? preset <= sliderMax : true
+            );
+
             return (
-              <div className="mt-2.5 space-y-1.5">
+              <div className="mt-2.5 space-y-2">
+                {quickAmounts.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {quickAmounts.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          setAmount(String(preset));
+                          setErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.amount;
+                            return next;
+                          });
+                        }}
+                        className={cn(
+                          'min-h-[34px] px-2.5 rounded-md text-xs font-mono tabular-nums border transition-colors cursor-pointer',
+                          parsedAmount === preset
+                            ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-semibold dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300'
+                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300'
+                        )}
+                      >
+                        {formatCurrency(preset)}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-center gap-3">
                   <input
                     type="range"

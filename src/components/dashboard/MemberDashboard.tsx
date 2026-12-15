@@ -6,6 +6,7 @@ import {
   ClipboardList,
   KeyRound,
   Plus,
+  Minus,
   History,
   AlertTriangle,
   BellRing,
@@ -89,6 +90,8 @@ export const MemberDashboard: React.FC = () => {
   const [shareError, setShareError] = useState<string | null>(null);
   const [isSubmittingShares, setIsSubmittingShares] = useState(false);
   const [cancellingShareReqId, setCancellingShareReqId] = useState<string | null>(null);
+  // Mobile section filter so members can jump cleanly without long vertical scrolling
+  const [mobileSection, setMobileSection] = useState<'all' | 'loans' | 'apps' | 'history'>('all');
 
   const currency = settings.currencySymbol || '₱';
   const shareValue = settings.shareValue || DEFAULT_SHARE_VALUE;
@@ -199,6 +202,14 @@ export const MemberDashboard: React.FC = () => {
 
   const projectedShareCapital = metrics.paidShareCapital + addedCapitalPreview;
   const projectedTotalShares = metrics.paidShares + parsedSharesToAdd;
+
+  const adjustShares = (delta: number) => {
+    const current = Number(sharesToAdd);
+    const base = Number.isFinite(current) && current > 0 ? current : 0;
+    const next = Math.max(0.5, Math.min(500, Math.round((base + delta) * 100) / 100));
+    setSharesToAdd(String(next));
+    setShareError(null);
+  };
 
   const handleAddSharesSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -319,7 +330,7 @@ export const MemberDashboard: React.FC = () => {
                 setIsPasswordModalOpen(true);
               }}
               icon={<KeyRound className="w-3.5 h-3.5" />}
-              className="w-full sm:w-auto justify-center min-h-[40px] sm:min-h-0"
+              className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0"
               data-testid="member-change-password-btn"
             >
               Change Password
@@ -329,7 +340,7 @@ export const MemberDashboard: React.FC = () => {
               size="sm"
               onClick={() => setIsApplyModalOpen(true)}
               icon={<Plus className="w-3.5 h-3.5" />}
-              className="w-full sm:w-auto justify-center min-h-[40px] sm:min-h-0"
+              className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0"
               data-testid="member-apply-loan-btn"
             >
               Apply for Loan
@@ -387,27 +398,30 @@ export const MemberDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* Flat Horizontal 4-Column Member Account Summary Strip */}
+      {/* Compact 2x2 Mobile / 4-Col Desktop Member Account Summary Strip */}
       <section
         aria-label="Member account summary"
         className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
-          <div className="p-4 sm:p-5" data-testid="member-stat-share-capital">
-            <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+        <div className="grid grid-cols-2 lg:grid-cols-4">
+          <div
+            className="p-3.5 sm:p-5 border-b border-r border-zinc-200 dark:border-zinc-800 lg:border-b-0"
+            data-testid="member-stat-share-capital"
+          >
+            <div className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
               My Share Capital
             </div>
-            <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+            <div className="mt-1 sm:mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
               {formatCurrency(metrics.paidShareCapital, currency)}
             </div>
-            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="mt-1 text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
               {(memberProfile?.committedShares || 0) > 0
                 ? `${formatShares(metrics.paidShares)} paid · ${formatShares(memberProfile!.committedShares!)} committed`
                 : `${formatShares(metrics.paidShares)} owned`}
             </div>
             {metrics.pendingSharesTotal > 0 && (
               <div
-                className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400"
+                className="mt-1 text-[11px] sm:text-xs font-medium text-amber-700 dark:text-amber-400"
                 data-testid="member-pending-shares-summary"
               >
                 +{formatShares(metrics.pendingSharesTotal)} pending verification
@@ -415,30 +429,36 @@ export const MemberDashboard: React.FC = () => {
             )}
           </div>
 
-          <div className="p-4 sm:p-5" data-testid="member-stat-active-loans">
-            <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+          <div
+            className="p-3.5 sm:p-5 border-b border-zinc-200 dark:border-zinc-800 lg:border-b-0 lg:border-r"
+            data-testid="member-stat-active-loans"
+          >
+            <div className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Active Loan Balance
             </div>
-            <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+            <div className="mt-1 sm:mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
               {formatCurrency(metrics.activePrincipal, currency)}
             </div>
-            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="mt-1 text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
               {metrics.activeLoansCount > 0
                 ? `${metrics.activeLoansCount} active · ${formatCurrency(metrics.unpaidInterest, currency)} unpaid interest`
                 : 'No active loans'}
             </div>
           </div>
 
-          <div className="p-4 sm:p-5" data-testid="member-stat-available-credit">
-            <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+          <div
+            className="p-3.5 sm:p-5 border-r border-zinc-200 dark:border-zinc-800"
+            data-testid="member-stat-available-credit"
+          >
+            <div className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Max Loanable Amount
             </div>
-            <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+            <div className="mt-1 sm:mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
               {Number.isFinite(metrics.creditSummary.maxLoanableAmount)
                 ? formatCurrency(metrics.creditSummary.maxLoanableAmount, currency)
                 : 'Unlimited'}
             </div>
-            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="mt-1 text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
               {metrics.creditSummary.blockReason
                 ? metrics.creditSummary.blockReason
                 : metrics.creditSummary.hasLimit
@@ -447,14 +467,14 @@ export const MemberDashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-4 sm:p-5" data-testid="member-stat-applications">
-            <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+          <div className="p-3.5 sm:p-5" data-testid="member-stat-applications">
+            <div className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Loan Applications
             </div>
-            <div className="mt-1.5 text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+            <div className="mt-1 sm:mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
               {metrics.pendingAppsCount}
             </div>
-            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="mt-1 text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
               {metrics.memberApps.length} total submitted
             </div>
           </div>
@@ -492,50 +512,69 @@ export const MemberDashboard: React.FC = () => {
               className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end"
               data-testid="member-add-shares-form"
             >
-              {/* Share Quantity + Quick Presets */}
-              <div className="lg:col-span-4 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="member-shares-count"
-                    className="text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              {/* Touch-Friendly Share Quantity Stepper + Quick Presets */}
+              <div className="lg:col-span-4 space-y-2">
+                <label
+                  htmlFor="member-shares-count"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  Number of Shares
+                </label>
+                <div className="flex items-stretch gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => adjustShares(-1)}
+                    aria-label="Decrease shares by 1"
+                    data-testid="member-shares-decrement"
+                    className="min-h-[44px] w-11 shrink-0 inline-flex items-center justify-center rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:bg-zinc-200 transition-colors cursor-pointer"
                   >
-                    Number of Shares
-                  </label>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 5].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => {
-                          setSharesToAdd(String(preset));
-                          setShareError(null);
-                        }}
-                        className={cn(
-                          'px-1.5 py-0.5 rounded text-[11px] font-mono tabular-nums border transition-colors',
-                          Number(sharesToAdd) === preset
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300'
-                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300'
-                        )}
-                      >
-                        +{preset}
-                      </button>
-                    ))}
-                  </div>
+                    <Minus className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <input
+                    id="member-shares-count"
+                    type="number"
+                    inputMode="decimal"
+                    min="0.5"
+                    max="500"
+                    step="0.5"
+                    value={sharesToAdd}
+                    onChange={(e) => {
+                      setSharesToAdd(e.target.value);
+                      setShareError(null);
+                    }}
+                    data-testid="member-shares-input"
+                    className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm text-center font-mono tabular-nums rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:border-emerald-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => adjustShares(1)}
+                    aria-label="Increase shares by 1"
+                    data-testid="member-shares-increment"
+                    className="min-h-[44px] w-11 shrink-0 inline-flex items-center justify-center rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:bg-zinc-200 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                  </button>
                 </div>
-                <input
-                  id="member-shares-count"
-                  type="number"
-                  min="0.5"
-                  max="500"
-                  step="0.5"
-                  value={sharesToAdd}
-                  onChange={(e) => {
-                    setSharesToAdd(e.target.value);
-                    setShareError(null);
-                  }}
-                  data-testid="member-shares-input"
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:border-emerald-600"
-                />
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[1, 2, 3, 5, 10].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setSharesToAdd(String(preset));
+                        setShareError(null);
+                      }}
+                      className={cn(
+                        'min-h-[36px] rounded-md text-xs font-mono tabular-nums border transition-colors cursor-pointer',
+                        Number(sharesToAdd) === preset
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-semibold dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300'
+                          : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300'
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Optional Payment Reference */}
@@ -553,12 +592,12 @@ export const MemberDashboard: React.FC = () => {
                   onChange={(e) => setShareReference(e.target.value)}
                   placeholder="e.g. GCash #1234 or Cash"
                   data-testid="member-shares-note-input"
-                  className="w-full px-3 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:border-emerald-600"
+                  className="w-full min-h-[44px] px-3 py-2 text-base sm:text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/30 focus-visible:border-emerald-600"
                 />
               </div>
 
               {/* Live Calculated Share Capital Preview */}
-              <div className="lg:col-span-3 flex items-center justify-between lg:justify-start gap-5 px-3 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+              <div className="lg:col-span-3 flex items-center justify-between gap-4 px-3.5 py-2.5 min-h-[44px] rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
                 <div>
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Requesting</div>
                   <div
@@ -569,7 +608,7 @@ export const MemberDashboard: React.FC = () => {
                   </div>
                 </div>
                 <div className="h-7 w-px bg-zinc-200 dark:bg-zinc-800" aria-hidden="true" />
-                <div>
+                <div className="text-right lg:text-left">
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     If Approved ({formatShares(projectedTotalShares)})
                   </div>
@@ -588,7 +627,7 @@ export const MemberDashboard: React.FC = () => {
                   type="submit"
                   variant="primary"
                   size="md"
-                  className="w-full"
+                  className="w-full min-h-[44px]"
                   isLoading={isSubmittingShares}
                   disabled={parsedSharesToAdd <= 0}
                   data-testid="member-add-shares-submit"
@@ -698,10 +737,49 @@ export const MemberDashboard: React.FC = () => {
       {/* Payment Alerts & Due Reminders */}
       <PaymentAlertsBanner alerts={metrics.memberAlerts} mode="member" currency={currency} />
 
+      {/* Mobile Quick Section Switcher (reduces long vertical scrolling on phones) */}
+      <div
+        className="lg:hidden grid grid-cols-4 gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+        role="tablist"
+        aria-label="Filter dashboard sections"
+        data-testid="member-mobile-section-tabs"
+      >
+        {(
+          [
+            { id: 'all', label: 'All' },
+            { id: 'loans', label: `Loans (${metrics.memberLoans.length})` },
+            { id: 'apps', label: `Apps (${metrics.memberApps.length})` },
+            { id: 'history', label: 'History' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={mobileSection === tab.id}
+            onClick={() => setMobileSection(tab.id)}
+            className={cn(
+              'min-h-[38px] px-2 rounded-md text-xs font-medium transition-colors truncate cursor-pointer',
+              mobileSection === tab.id
+                ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 font-semibold shadow-2xs'
+                : 'text-zinc-600 dark:text-zinc-400'
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* Loans & Applications + Transaction History */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-6 space-y-5" data-testid="member-loans-section">
-          <Card>
+        <div
+          className={cn(
+            'lg:col-span-6 space-y-5',
+            mobileSection === 'history' && 'hidden lg:block'
+          )}
+          data-testid="member-loans-section"
+        >
+          <Card className={cn(mobileSection === 'apps' && 'hidden lg:block')}>
             <CardHeader className="pb-3.5 border-b border-zinc-200 dark:border-zinc-800">
               <CardTitle>My Loans</CardTitle>
               <CardDescription>Your active and past loan balances</CardDescription>
@@ -779,9 +857,9 @@ export const MemberDashboard: React.FC = () => {
                             Int: {formatCurrency(summary.unpaidInterest, currency)}
                           </div>
                           <Button
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
-                            className="h-auto px-2 py-0.5 text-[11px] font-sans text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+                            className="min-h-[36px] sm:min-h-0 px-2.5 text-xs font-sans text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
                             onClick={() => setSelectedLoanForLedger(loan)}
                             data-testid={`member-view-ledger-${loan.id}`}
                           >
@@ -796,7 +874,7 @@ export const MemberDashboard: React.FC = () => {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className={cn(mobileSection === 'loans' && 'hidden lg:block')}>
             <CardHeader className="flex flex-row items-start justify-between pb-3.5 border-b border-zinc-200 dark:border-zinc-800">
               <div>
                 <CardTitle>My Loan Applications</CardTitle>
@@ -807,6 +885,7 @@ export const MemberDashboard: React.FC = () => {
                 size="sm"
                 onClick={() => setIsApplyModalOpen(true)}
                 icon={<Plus className="w-3.5 h-3.5" />}
+                className="min-h-[38px] sm:min-h-0"
               >
                 Apply
               </Button>
@@ -858,7 +937,7 @@ export const MemberDashboard: React.FC = () => {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 px-2 py-1 h-auto text-xs"
+                            className="min-h-[36px] sm:min-h-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 px-2.5 text-xs"
                             onClick={() => setAppToCancel(app)}
                             data-testid={`member-cancel-app-${app.id}`}
                           >
@@ -875,7 +954,13 @@ export const MemberDashboard: React.FC = () => {
         </div>
 
         {/* Column 2: Transaction History */}
-        <Card className="lg:col-span-6 flex flex-col" data-testid="member-transactions-section">
+        <Card
+          className={cn(
+            'lg:col-span-6 flex flex-col',
+            (mobileSection === 'loans' || mobileSection === 'apps') && 'hidden lg:flex'
+          )}
+          data-testid="member-transactions-section"
+        >
           <CardHeader className="pb-3.5 border-b border-zinc-200 dark:border-zinc-800">
             <CardTitle className="flex items-center gap-2">
               <History className="w-4 h-4 text-zinc-400" />
