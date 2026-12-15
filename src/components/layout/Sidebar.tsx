@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Wallet,
+  CalendarClock,
   HandCoins,
   Users,
   BarChart3,
@@ -30,6 +31,7 @@ interface NavItemConfig {
   icon: React.ComponentType<{ className?: string }>;
   isPendingBadge?: boolean;
   isShareRequestBadge?: boolean;
+  isCommittedBadge?: boolean;
   isCoMakerBadge?: boolean;
   treasurerNotice?: boolean;
   treasurerOnly?: boolean;
@@ -38,6 +40,7 @@ interface NavItemConfig {
 const NAV_ITEMS: NavItemConfig[] = [
   { name: 'Home', to: '/', icon: LayoutDashboard },
   { name: 'Shares', to: '/shares', icon: Wallet, isShareRequestBadge: true, treasurerOnly: true },
+  { name: 'Committed Shares', to: '/committed-shares', icon: CalendarClock, isCommittedBadge: true, treasurerOnly: true },
   { name: 'Loans', to: '/loans', icon: HandCoins, isPendingBadge: true, treasurerOnly: true },
   { name: 'Co-Maker', to: '/co-maker', icon: ShieldCheck, isCoMakerBadge: true },
   { name: 'Members', to: '/members', icon: Users, treasurerOnly: true },
@@ -61,6 +64,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
   const defaultRate = data?.settings?.defaultMonthlyInterestRate ?? 5.0;
   const pendingCount = applications.filter((a) => a.status === 'pending').length;
   const pendingShareRequestsCount = shareRequests.filter((r) => r.status === 'pending').length;
+  const pendingCommittedCount = shareRequests.filter(
+    (r) => r.status === 'pending' && r.requestType === 'committed'
+  ).length;
   const currentUser = auth?.currentUser;
   const pendingCoMakerCount = currentUser
     ? applications.filter(
@@ -146,6 +152,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
                       data-testid="sidebar-pending-shares-badge"
                     >
                       {pendingShareRequestsCount}
+                    </span>
+                  )}
+
+                  {item.isCommittedBadge && pendingCommittedCount > 0 && (
+                    <span
+                      className={cn(
+                        'inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-semibold leading-none',
+                        active
+                          ? 'bg-amber-400 text-zinc-950'
+                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      )}
+                      title={`${pendingCommittedCount} pending committed share payment${pendingCommittedCount > 1 ? 's' : ''}`}
+                      data-testid="sidebar-pending-committed-badge"
+                    >
+                      {pendingCommittedCount}
                     </span>
                   )}
 

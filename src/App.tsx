@@ -15,6 +15,7 @@ import { ToastContainer } from './components/common/ToastContainer';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardPage } from './pages/DashboardPage';
 import { SharesPage } from './pages/SharesPage';
+import { CommittedSharesPage } from './pages/CommittedSharesPage';
 import { LoansHubPage } from './pages/LoansHubPage';
 import { MembersPage } from './pages/MembersPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
@@ -67,6 +68,7 @@ export function AppRoutes() {
         <Route path="/downloads" element={<DownloadsPage />} />
         <Route element={<TreasurerOnlyRoute />}>
           <Route path="/shares" element={<SharesPage />} />
+          <Route path="/committed-shares" element={<CommittedSharesPage />} />
           <Route path="/loans" element={<LoansHubPage />} />
           <Route path="/members" element={<MembersPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />

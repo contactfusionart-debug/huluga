@@ -412,7 +412,7 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <Link
-              to="/members"
+              to="/committed-shares"
               className="group block p-3.5 sm:px-5 sm:py-4 border-r border-zinc-200/80 dark:border-zinc-800 hover:bg-amber-50/40 dark:hover:bg-amber-950/20 transition-colors"
               data-testid="stat-committed-capital"
             >

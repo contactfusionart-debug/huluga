@@ -1,5 +1,6 @@
 import React, { useContext } from 'react';
-import { Wallet, PiggyBank, HandCoins, Receipt, CalendarClock } from 'lucide-react';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { Wallet, PiggyBank, HandCoins, Receipt, CalendarClock, ArrowRight } from 'lucide-react';
 import { DataContext } from '../../context/DataContext';
 import { StatCard } from '../common/StatCard';
 import { Badge } from '../common/Badge';
@@ -27,6 +28,7 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
   className,
 }) => {
   const data = useContext(DataContext);
+  const inRouter = useInRouterContext();
 
   const entries: FundEntry[] = propFundEntries ?? data?.fundEntries ?? [];
   const loans: Loan[] = propLoans ?? data?.loans ?? [];
@@ -142,7 +144,16 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
               </Badge>
             </div>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-              Unpaid share commitments are excluded from Net Liquid Cash until settled into paid-up capital via Member Profile.
+              Unpaid share commitments are excluded from Net Liquid Cash until settled into paid-up capital.{' '}
+              {inRouter && (
+                <Link
+                  to="/committed-shares"
+                  className="inline-flex items-center gap-0.5 font-semibold text-amber-800 dark:text-amber-300 hover:underline"
+                >
+                  Open Committed Shares
+                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                </Link>
+              )}
             </p>
           </div>
         </div>
