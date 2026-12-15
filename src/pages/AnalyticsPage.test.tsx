@@ -102,6 +102,7 @@ describe('AnalyticsPage & Data Export', () => {
     expect(screen.getByText('Analytics & Reporting')).toBeDefined();
     expect(screen.getByTestId('analytics-stat-treasury')).toBeDefined();
     expect(screen.getByTestId('analytics-stat-exposure')).toBeDefined();
+    expect(screen.getByTestId('analytics-reconciliation-card')).toBeDefined();
     expect(screen.getByTestId('analytics-cashflow-card')).toBeDefined();
     expect(screen.getByTestId('analytics-credit-card')).toBeDefined();
     expect(screen.getByTestId('analytics-export-station-card')).toBeDefined();

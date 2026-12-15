@@ -1,6 +1,6 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
-import { Wallet, PiggyBank, HandCoins, Receipt, CalendarClock, ArrowRight } from 'lucide-react';
+import { Wallet, PiggyBank, HandCoins, Receipt, CalendarClock, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { DataContext } from '../../context/DataContext';
 import { StatCard } from '../common/StatCard';
 import { Badge } from '../common/Badge';
@@ -29,6 +29,7 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
 }) => {
   const data = useContext(DataContext);
   const inRouter = useInRouterContext();
+  const [showReconciliation, setShowReconciliation] = useState(false);
 
   const entries: FundEntry[] = propFundEntries ?? data?.fundEntries ?? [];
   const loans: Loan[] = propLoans ?? data?.loans ?? [];
@@ -73,6 +74,27 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
     0
   );
   const totalRepayments = repaymentsFromFunds > 0 ? repaymentsFromFunds : repaymentsFromLoans;
+  const shareInterestInflows = entries
+    .filter(
+      (e) =>
+        e.type === 'deposit' &&
+        e.direction === 'inflow' &&
+        /(committed|share interest|advance interest)/i.test(e.description || '')
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
+  const otherDepositsInflows = entries
+    .filter(
+      (e) =>
+        e.direction === 'inflow' &&
+        e.type !== 'contribution' &&
+        e.type !== 'loan_repayment' &&
+        !(e.type === 'deposit' && /(committed|share interest|advance interest)/i.test(e.description || ''))
+    )
+    .reduce((sum, e) => sum + e.amount, 0);
+  const loanDisbursementsOutflow = entries
+    .filter((e) => e.type === 'loan_disbursement' && e.direction === 'outflow')
+    .reduce((sum, e) => sum + e.amount, 0);
+  const otherOutflows = Math.max(0, totalOutflows - loanDisbursementsOutflow);
 
   const totalPoolCapital = Math.max(netLiquidPool + activeCapitalLoaned, memberCapitalContributed, 1);
 
@@ -183,8 +205,8 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
         </div>
       </div>
 
-      {/* Fund Utilization Progress Bar */}
-      <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-subtle">
+      {/* Fund Utilization & Collapsible Cash Reconciliation */}
+      <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-subtle space-y-3">
         <ProgressBar
           label="Fund Pool Utilization (Active Loans vs Total Pool)"
           value={activeCapitalLoaned}
@@ -194,6 +216,68 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
           variant="indigo"
           size="md"
         />
+
+        <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => setShowReconciliation((prev) => !prev)}
+            data-testid="cash-reconciliation-toggle"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+          >
+            {showReconciliation ? (
+              <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>How Net Liquid Cash On Hand is calculated</span>
+          </button>
+
+          {showReconciliation && (
+            <div
+              data-testid="cash-reconciliation-panel"
+              className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs"
+            >
+              <div className="rounded-lg bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+                <span className="text-[10px] text-zinc-500 block">+ Paid Shares</span>
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(memberCapitalContributed, currency)}
+                </span>
+              </div>
+              <div className="rounded-lg bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+                <span className="text-[10px] text-zinc-500 block">+ Share Interest</span>
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(shareInterestInflows + otherDepositsInflows, currency)}
+                </span>
+              </div>
+              <div className="rounded-lg bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+                <span className="text-[10px] text-zinc-500 block">+ Loan Repayments</span>
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(repaymentsFromFunds, currency)}
+                </span>
+              </div>
+              <div className="rounded-lg bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+                <span className="text-[10px] text-zinc-500 block">− Loans Disbursed</span>
+                <span className="font-mono font-semibold text-rose-700 dark:text-rose-400">
+                  {formatCurrency(loanDisbursementsOutflow, currency)}
+                </span>
+              </div>
+              <div className="rounded-lg bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+                <span className="text-[10px] text-zinc-500 block">− Expenses &amp; Adj.</span>
+                <span className="font-mono font-semibold text-rose-700 dark:text-rose-400">
+                  {formatCurrency(otherOutflows, currency)}
+                </span>
+              </div>
+              <div className="rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 p-2.5">
+                <span className="text-[10px] font-medium text-emerald-800 dark:text-emerald-300 block">
+                  = Net Cash On Hand
+                </span>
+                <span className="font-mono font-bold text-emerald-800 dark:text-emerald-300">
+                  {formatCurrency(netLiquidPool, currency)}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

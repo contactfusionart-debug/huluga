@@ -305,7 +305,7 @@ export const DividendsPage: React.FC = () => {
             </Badge>
           </div>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Annual loan interest revenue divided across all member shares ({formatCurrency(shareValue, currency)}/share), less treasurer handling and operational fees.
+            Annual loan &amp; committed share interest revenue divided across all paid-up member shares ({formatCurrency(shareValue, currency)}/share), less treasurer handling and operational fees.
           </p>
         </div>
       </div>
@@ -315,7 +315,11 @@ export const DividendsPage: React.FC = () => {
         <StatCard
           title="Gross Interest Revenue"
           value={formatCurrency(dividendSummary.grossInterestRevenue, currency)}
-          subtitle="Total loan interest collected"
+          subtitle={
+            (dividendSummary.shareInterestRevenue ?? 0) > 0
+              ? `Loans ${formatCurrency(dividendSummary.loanInterestRevenue ?? 0, currency)} + Shares ${formatCurrency(dividendSummary.shareInterestRevenue ?? 0, currency)}`
+              : 'Total loan & share interest collected'
+          }
           icon={<TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
         />
 
@@ -343,8 +347,19 @@ export const DividendsPage: React.FC = () => {
         />
       </div>
 
-      {/* Revenue Distribution Progress Bar */}
-      <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-subtle">
+      {/* Step-by-Step Dividend Formula Strip */}
+      <div
+        data-testid="dividend-formula-strip"
+        className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-subtle space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+            How Your Dividend Is Computed
+          </span>
+          <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+            ({formatCurrency(dividendSummary.grossInterestRevenue, currency)} − {formatCurrency(dividendSummary.totalFees, currency)}) ÷ {formatShares(dividendSummary.totalShares)} = {formatCurrency(dividendSummary.dividendPerShare, currency)}/share
+          </span>
+        </div>
         <ProgressBar
           label="Shareholder Net Revenue Retention (after Fees)"
           value={dividendSummary.netDistributableRevenue}

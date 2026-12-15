@@ -177,6 +177,8 @@ export interface MemberDividendRow {
 
 export interface DividendSummary {
   cycleYear: number;
+  loanInterestRevenue?: number;
+  shareInterestRevenue?: number;
   grossInterestRevenue: number;
   treasurerFeePercent: number;
   treasurerFeeAmount: number;

@@ -30,6 +30,7 @@ export const AnalyticsPage: React.FC = () => {
   const { showToast } = useToast();
 
   const currency = settings?.currencySymbol || '₱';
+  const shareValue = settings?.shareValue || 5000;
   const [exportFormat, setExportFormat] = useState<'csv' | 'json'>('csv');
   const [selectedReport] = useState<'all' | 'loans' | 'ledger' | 'members'>('all');
 
@@ -40,6 +41,7 @@ export const AnalyticsPage: React.FC = () => {
     let capitalContributed = 0;
     let loanDisbursements = 0;
     let repaymentsInflow = 0;
+    let shareInterestDeposits = 0;
     let otherInflows = 0;
     let otherOutflows = 0;
 
@@ -48,7 +50,12 @@ export const AnalyticsPage: React.FC = () => {
         totalInflow += e.amount;
         if (e.type === 'contribution') capitalContributed += e.amount;
         else if (e.type === 'loan_repayment') repaymentsInflow += e.amount;
-        else otherInflows += e.amount;
+        else if (
+          e.type === 'deposit' &&
+          /(committed|share interest|advance interest)/i.test(e.description || '')
+        ) {
+          shareInterestDeposits += e.amount;
+        } else otherInflows += e.amount;
       } else {
         totalOutflow += e.amount;
         if (e.type === 'loan_disbursement') loanDisbursements += e.amount;
@@ -56,12 +63,21 @@ export const AnalyticsPage: React.FC = () => {
       }
     });
 
-    const netLiquidTreasury = Math.max(0, totalInflow - totalOutflow);
+    const netLiquidTreasury = Math.round((totalInflow - totalOutflow) * 100) / 100;
+    const totalCommittedShares =
+      Math.round(members.reduce((sum, m) => sum + (m.committedShares || 0), 0) * 100) / 100;
+    const totalCommittedCapital =
+      Math.round(
+        members.reduce(
+          (sum, m) => sum + (m.committedCapital || (m.committedShares || 0) * shareValue),
+          0
+        ) * 100
+      ) / 100;
 
     let activePrincipalBalance = 0;
     let totalGrossDisbursed = 0;
     let totalPrincipalRecovered = 0;
-    let totalInterestEarned = 0;
+    let loanInterestEarned = 0;
     let totalUnpaidInterest = 0;
     let activeLoansCount = 0;
     let paidLoansCount = 0;
@@ -71,7 +87,7 @@ export const AnalyticsPage: React.FC = () => {
       const summary = calculateLoanSummary(loan);
       totalGrossDisbursed += loan.principalAmount;
       totalPrincipalRecovered += loan.principalPaid || 0;
-      totalInterestEarned += loan.interestPaid || 0;
+      loanInterestEarned += loan.interestPaid || 0;
 
       if (loan.status === 'paid' || summary.isFullyPaid) {
         paidLoansCount++;
@@ -84,6 +100,8 @@ export const AnalyticsPage: React.FC = () => {
         }
       }
     });
+
+    const totalInterestEarned = Math.round((loanInterestEarned + shareInterestDeposits) * 100) / 100;
 
     const portfolioHealthRate = loans.length > 0
       ? Math.round(((loans.length - overdueLoansCount) / loans.length) * 100)
@@ -122,10 +140,16 @@ export const AnalyticsPage: React.FC = () => {
       capitalContributed,
       loanDisbursements,
       repaymentsInflow,
+      shareInterestDeposits,
+      otherInflows,
+      otherOutflows,
       netLiquidTreasury,
+      totalCommittedShares,
+      totalCommittedCapital,
       activePrincipalBalance,
       totalGrossDisbursed,
       totalPrincipalRecovered,
+      loanInterestEarned,
       totalInterestEarned,
       totalUnpaidInterest,
       activeLoansCount,
@@ -137,7 +161,7 @@ export const AnalyticsPage: React.FC = () => {
       creditTiers: { excellentCount, goodCount, fairCount, poorCount },
       principalRecoveryRate,
     };
-  }, [fundEntries, loans, members]);
+  }, [fundEntries, loans, members, shareValue]);
 
   // Export Data Handler
   const handleExport = (dataset: 'all' | 'loans' | 'ledger' | 'members') => {
@@ -327,7 +351,11 @@ export const AnalyticsPage: React.FC = () => {
         <StatCard
           title="Interest Earned (Gross)"
           value={formatCurrency(metrics.totalInterestEarned, currency)}
-          subtitle={`${metrics.returnOnCapitalPercent}% yield on contributed equity`}
+          subtitle={
+            metrics.shareInterestDeposits > 0
+              ? `Loans ${formatCurrency(metrics.loanInterestEarned, currency)} + Shares ${formatCurrency(metrics.shareInterestDeposits, currency)}`
+              : `${metrics.returnOnCapitalPercent}% yield on paid equity`
+          }
           icon={<TrendingUp className="w-4 h-4" />}
           data-testid="analytics-stat-interest"
         />
@@ -343,6 +371,76 @@ export const AnalyticsPage: React.FC = () => {
           icon={<ShieldCheck className="w-4 h-4 text-emerald-600" />}
           data-testid="analytics-stat-health"
         />
+      </div>
+
+      {/* Plain-English Cash On Hand Reconciliation Proof */}
+      <div
+        data-testid="analytics-reconciliation-card"
+        className="rounded-2xl border border-zinc-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 shadow-subtle space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+              Cash On Hand Reconciliation
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Exact breakdown of every peso entering and leaving the liquid treasury pool.
+            </p>
+          </div>
+          {metrics.totalCommittedCapital > 0 && (
+            <Badge variant="amber" size="sm" className="font-mono tabular-nums">
+              Committed (Not On Hand): {formatCurrency(metrics.totalCommittedCapital, currency)}
+            </Badge>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+          <div className="rounded-xl bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-3">
+            <span className="text-[11px] text-zinc-500 block">+ Paid Capital</span>
+            <span className="font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 block">
+              {formatCurrency(metrics.capitalContributed, currency)}
+            </span>
+          </div>
+          <div className="rounded-xl bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-3">
+            <span className="text-[11px] text-zinc-500 block">+ Loan Repayments</span>
+            <span className="font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 block">
+              {formatCurrency(metrics.repaymentsInflow, currency)}
+            </span>
+          </div>
+          <div className="rounded-xl bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-3">
+            <span className="text-[11px] text-zinc-500 block">+ Share Int. &amp; Deposits</span>
+            <span className="font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 block">
+              {formatCurrency(metrics.shareInterestDeposits + metrics.otherInflows, currency)}
+            </span>
+          </div>
+          <div className="rounded-xl bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-3">
+            <span className="text-[11px] text-zinc-500 block">− Disbursed Loans</span>
+            <span className="font-mono font-semibold tabular-nums text-rose-700 dark:text-rose-400 mt-0.5 block">
+              {formatCurrency(metrics.loanDisbursements, currency)}
+            </span>
+          </div>
+          <div className="rounded-xl bg-zinc-50 dark:bg-zinc-850 border border-zinc-200/70 dark:border-zinc-800 p-3">
+            <span className="text-[11px] text-zinc-500 block">− Expenses &amp; Adj.</span>
+            <span className="font-mono font-semibold tabular-nums text-rose-700 dark:text-rose-400 mt-0.5 block">
+              {formatCurrency(metrics.otherOutflows, currency)}
+            </span>
+          </div>
+          <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 p-3">
+            <span className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300 block">
+              = Net Cash On Hand
+            </span>
+            <span
+              className={cn(
+                'font-mono font-bold tabular-nums mt-0.5 block',
+                metrics.netLiquidTreasury >= 0
+                  ? 'text-emerald-800 dark:text-emerald-300'
+                  : 'text-rose-700 dark:text-rose-400'
+              )}
+            >
+              {formatCurrency(metrics.netLiquidTreasury, currency)}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Analytics Breakdown Grid: 2-Columns */}

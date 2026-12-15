@@ -238,4 +238,45 @@ describe('dividendEngine - 1-Year Cycle Dividend & Fee Distribution', () => {
     // Juan's totalYearEndReturn was 2450; after 450 BORROWER offset, remaining is 2000
     expect(juan.totalYearEndReturn).toBe(2000);
   });
+
+  it('includes committed share advance and monthly interest deposits in gross interest revenue', () => {
+    const settings: AppSettings = {
+      organizationName: 'Huluga',
+      currencySymbol: '₱',
+      defaultMonthlyInterestRate: 10.0,
+      shareValue: 5000,
+      cycleYear: 2026,
+      treasurerFeePercent: 10,
+      customDividendFees: [],
+    };
+
+    const entriesWithShareInterest: FundEntry[] = [
+      ...fundEntries,
+      {
+        id: 'f-share-int-1',
+        type: 'deposit',
+        amount: 2000,
+        direction: 'inflow',
+        memberId: 'user-2',
+        memberName: 'Juan Dela Cruz',
+        recordedBy: 'user-1',
+        description: 'Monthly share interest (4 committed shares)',
+        date: '2026-12-15',
+      },
+    ];
+
+    const summary = calculateDividendSummary({
+      members,
+      fundEntries: entriesWithShareInterest,
+      loans: [], // Zero loan interest, ₱2,000 committed share interest
+      settings,
+    });
+
+    expect(summary.loanInterestRevenue).toBe(0);
+    expect(summary.shareInterestRevenue).toBe(2000);
+    expect(summary.grossInterestRevenue).toBe(2000);
+    expect(summary.treasurerFeeAmount).toBe(200);
+    expect(summary.netDistributableRevenue).toBe(1800);
+    expect(summary.dividendPerShare).toBe(450); // 1800 / 4 paid shares
+  });
 });

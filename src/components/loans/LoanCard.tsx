@@ -218,6 +218,12 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                   {formatCurrency(summary.totalInterestPaid)}
                 </span>
               </div>
+              <div
+                data-testid={`loan-formula-${loan.id}`}
+                className="col-span-2 pt-2 mt-1 border-t border-zinc-100 dark:border-zinc-800/80 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono"
+              >
+                Formula: {formatCurrency(summary.monthlyInterestAmount)}/mo ({formatPercent(summary.monthlyInterestRate)} of {formatCurrency(summary.remainingPrincipal)}) · {summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'} elapsed · Payoff = Principal + Unpaid Interest
+              </div>
             </div>
           )}
         </div>

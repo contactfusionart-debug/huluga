@@ -20,12 +20,14 @@ export interface CalculateDividendInput {
   settings: AppSettings;
 }
 
+const SHARE_INTEREST_RE = /(committed|share interest|advance interest)/i;
+
 /**
  * Computes the 1-year cycle year-end dividend distribution:
- * 1. Gross Interest Revenue = sum of interestPaid across all loans
+ * 1. Gross Interest Revenue = loan interest collected + committed share interest deposits
  * 2. Deduct Treasurer Handling Fee (%) and any custom fees (fixed or %)
  * 3. Net Distributable Revenue = max(0, Gross Interest - Total Fees)
- * 4. Divide Net Distributable Revenue by total community shares -> Dividend Per Share
+ * 4. Divide Net Distributable Revenue by total paid-up community shares -> Dividend Per Share
  * 5. Allocate each member's dividend = memberShares * dividendPerShare
  */
 export function calculateDividendSummary({
@@ -39,9 +41,20 @@ export function calculateDividendSummary({
   const treasurerFeePercent = settings.treasurerFeePercent ?? 10;
   const customFees = settings.customDividendFees ?? [];
 
-  const grossInterestRevenue = roundCents(
+  const loanInterestRevenue = roundCents(
     loans.reduce((sum, l) => sum + (l.interestPaid || 0), 0)
   );
+  const shareInterestRevenue = roundCents(
+    fundEntries
+      .filter(
+        (e) =>
+          e.type === 'deposit' &&
+          e.direction === 'inflow' &&
+          SHARE_INTEREST_RE.test(e.description || '')
+      )
+      .reduce((sum, e) => sum + (e.amount || 0), 0)
+  );
+  const grossInterestRevenue = roundCents(loanInterestRevenue + shareInterestRevenue);
 
   const treasurerFeeAmount = roundCents(
     grossInterestRevenue * (Math.max(0, treasurerFeePercent) / 100)
@@ -160,6 +173,8 @@ export function calculateDividendSummary({
 
   return {
     cycleYear,
+    loanInterestRevenue,
+    shareInterestRevenue,
     grossInterestRevenue,
     treasurerFeePercent,
     treasurerFeeAmount,

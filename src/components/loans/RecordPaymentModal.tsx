@@ -256,6 +256,38 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
             </div>
           </div>
 
+          {/* Plain-English Interest Formula Breakdown */}
+          <div
+            data-testid="interest-formula-explainer"
+            className="rounded-lg bg-white/90 dark:bg-zinc-900/80 border border-zinc-200/80 dark:border-zinc-800 px-3 py-2 text-[11px] text-zinc-600 dark:text-zinc-400 flex flex-wrap items-center justify-between gap-1.5"
+          >
+            <span>
+              <strong className="text-zinc-800 dark:text-zinc-200">Interest Formula:</strong>{' '}
+              {(loan.principalPaid || 0) > 0 ? (
+                <>
+                  Total billed <span className="font-mono">{formatCurrency(summary.totalInterestIncurred)}</span> − Paid{' '}
+                  <span className="font-mono">{formatCurrency(summary.totalInterestPaid)}</span> ={' '}
+                  <strong className="font-mono text-amber-700 dark:text-amber-400">
+                    {formatCurrency(summary.unpaidInterest)}
+                  </strong>{' '}
+                  unpaid ({formatCurrency(summary.monthlyInterestAmount)}/mo on current principal)
+                </>
+              ) : (
+                <>
+                  <span className="font-mono">{formatCurrency(summary.remainingPrincipal)}</span> ×{' '}
+                  <span className="font-mono">{formatPercent(summary.monthlyInterestRate)}</span> ×{' '}
+                  <span className="font-mono">{summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'}</span> ={' '}
+                  <span className="font-mono">{formatCurrency(summary.totalInterestIncurred)}</span> − Paid{' '}
+                  <span className="font-mono">{formatCurrency(summary.totalInterestPaid)}</span> ={' '}
+                  <strong className="font-mono text-amber-700 dark:text-amber-400">
+                    {formatCurrency(summary.unpaidInterest)}
+                  </strong>{' '}
+                  unpaid
+                </>
+              )}
+            </span>
+          </div>
+
           {/* Live Principal Repayment Progress Bar */}
           <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
             <ProgressBar
