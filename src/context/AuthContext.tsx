@@ -193,12 +193,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
     };
 
     void client.auth.getSession().then(({ data }) => {
-      if (active && data?.session?.user) {
+      if (!active) return;
+      if (data?.session?.user) {
         void hydrateSupabaseSession(
           data.session.user.id,
           data.session.user.email,
           data.session.user.user_metadata
         );
+      } else {
+        // Clear any stale cached user when no live Supabase session exists
+        setCurrentUser(null);
+        persistActiveUser(null);
       }
     });
 
@@ -642,18 +647,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
               if (authErr) {
                 return { success: false, error: authErr.message };
               }
-            }
-            const { error: rpcErr } = await client.rpc('member_change_password', {
-              p_profile_id: currentUser.id,
-              p_new_password: trimmed,
-            });
-            if (rpcErr) {
-              const { error: profileErr } = await client
+              // Clear temporary generated_password once the member sets a real Supabase Auth password
+              await client
                 .from('profiles')
-                .update({ generated_password: trimmed })
+                .update({ generated_password: null })
                 .eq('id', currentUser.id);
-              if (profileErr) {
-                return { success: false, error: profileErr.message };
+            } else {
+              const { error: rpcErr } = await client.rpc('member_change_password', {
+                p_profile_id: currentUser.id,
+                p_new_password: trimmed,
+              });
+              if (rpcErr) {
+                return { success: false, error: rpcErr.message };
               }
             }
           }

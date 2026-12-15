@@ -214,4 +214,24 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(await screen.findByTestId('member-shares-window-closed')).toBeDefined();
     expect(screen.queryByTestId('member-add-shares-form')).toBeNull();
   });
+
+  it('Production Go-Live Readiness: Treasurer & Member dashboards render cleanly with zero ledger/loan rows (no NaN)', async () => {
+    window.localStorage.setItem('huluga_profiles', JSON.stringify([treasurer, memberJuan]));
+    window.localStorage.setItem('huluga_funds', JSON.stringify([]));
+    window.localStorage.setItem('huluga_loans', JSON.stringify([]));
+    window.localStorage.setItem('huluga_applications', JSON.stringify([]));
+    window.localStorage.setItem('huluga_payments', JSON.stringify([]));
+    window.localStorage.setItem('huluga_share_requests', JSON.stringify([]));
+
+    const tView = render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/']} />);
+    const pool = await screen.findByTestId('stat-fund-pool');
+    expect(pool.textContent).toContain('₱0.00');
+    expect(pool.textContent).not.toContain('NaN');
+    tView.unmount();
+
+    render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
+    const cap = await screen.findByTestId('member-stat-share-capital');
+    expect(cap.textContent).toContain('₱0.00');
+    expect(cap.textContent).not.toContain('NaN');
+  });
 });
