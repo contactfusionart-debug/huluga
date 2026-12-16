@@ -664,7 +664,7 @@ export const MemberDashboard: React.FC = () => {
 
           <div className="p-3.5 sm:px-5 sm:py-4" data-testid="member-stat-applications">
             <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 truncate">
-              Applications
+              Pending Apps
             </div>
             <div className="mt-1 text-sm sm:text-lg font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-50">
               {metrics.pendingAppsCount}
