@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { UserPlus, Wallet, CalendarClock, AlertCircle, KeyRound } from 'lucide-react';
+import { UserPlus, Minus, Plus, AlertCircle, KeyRound } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { useData } from '../../context/DataContext';
@@ -11,6 +11,9 @@ import {
   generateMemberCredentials,
 } from '../../utils/formatters';
 import { cn } from '../../utils/cn';
+
+/** What the member hands over on enrollment day. */
+type PaymentToday = 'full' | 'interest' | 'none';
 
 export interface EnrollMemberModalProps {
   isOpen: boolean;
@@ -33,8 +36,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
   const [phoneNumber, setPhoneNumber] = useState('');
   const [sharesCount, setSharesCount] = useState<string>('1');
   const [creditLimit, setCreditLimit] = useState<string>('');
-  const [enrollmentMode, setEnrollmentMode] = useState<'paid' | 'committed'>('paid');
-  const [advanceInterestPaidNow, setAdvanceInterestPaidNow] = useState<boolean>(true);
+  const [paymentToday, setPaymentToday] = useState<PaymentToday>('full');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +44,41 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
   const numericShares = Math.max(0, parseFloat(sharesCount) || 0);
   const capitalTotal = Math.round(numericShares * shareValue * 100) / 100;
   const monthlyInterest = Math.round(capitalTotal * (monthlyRate / 100) * 100) / 100;
+  const enrollmentMode = paymentToday === 'full' ? 'paid' : 'committed';
+  const advanceInterestPaidNow = paymentToday === 'interest';
+  const capitalText = formatCurrency(capitalTotal, currency);
+  const interestText = formatCurrency(monthlyInterest, currency);
+  const paymentOptions: Array<{
+    value: PaymentToday;
+    testId: string;
+    label: string;
+    amount: string;
+    result: string;
+  }> = [
+    {
+      value: 'full',
+      testId: 'enroll-mode-paid',
+      label: 'Full share capital',
+      amount: capitalText,
+      result: 'Shares are fully paid and active.',
+    },
+    {
+      value: 'interest',
+      testId: 'enroll-mode-committed',
+      label: `Advance interest only (${formatPercent(monthlyRate)})`,
+      amount: interestText,
+      result: `Shares are active. The ${capitalText} capital is still unpaid.`,
+    },
+    {
+      value: 'none',
+      testId: 'enroll-mode-pay-later',
+      label: 'Nothing yet',
+      amount: formatCurrency(0, currency),
+      result: `Shares stay pending until the ${interestText} advance interest is paid.`,
+    },
+  ];
+  const adjustShares = (delta: number) =>
+    setSharesCount(String(Math.min(500, Math.max(0.5, numericShares + delta))));
   const generatedCreds = generateMemberCredentials(firstName, lastName, phoneNumber);
   const previewUsername = username.trim()
     ? username
@@ -59,8 +96,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
     setPhoneNumber('');
     setSharesCount('1');
     setCreditLimit('');
-    setEnrollmentMode('paid');
-    setAdvanceInterestPaidNow(true);
+    setPaymentToday('full');
     setNotes('');
     setError(null);
   };
@@ -127,7 +163,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
       isOpen={isOpen}
       onClose={handleClose}
       title="Enroll New Member"
-      description="Register a member with upfront share capital or a cycle-locked share commitment."
+      description="Add the member's details, their shares, and what they are paying today."
       size="lg"
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
@@ -271,51 +307,109 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
           )}
         </div>
 
-        {/* Section 2: Shares & Initial Capital */}
-        <div className="space-y-3 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Shares &amp; Capital
-            </h3>
-            <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-              {formatCurrency(shareValue, currency)} / share
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {['1', '2', '3', '5'].map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setSharesCount(preset)}
-                className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-mono font-medium border transition-colors',
-                  sharesCount === preset
-                    ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100'
-                    : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700'
-                )}
+        {/* Section 2: Shares and today's payment */}
+        <div className="space-y-5 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+          <div className="space-y-2">
+            <label
+              htmlFor="enroll-shares-count"
+              className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+            >
+              How many shares?
+            </label>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => adjustShares(-1)}
+                  disabled={numericShares <= 0.5}
+                  aria-label="Remove one share"
+                  data-testid="enroll-shares-decrement"
+                  className="w-11 h-11 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <Minus className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <input
+                  id="enroll-shares-count"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.5"
+                  min="0.5"
+                  max="500"
+                  value={sharesCount}
+                  onChange={(e) => setSharesCount(e.target.value)}
+                  data-testid="enroll-shares-input"
+                  className="w-20 h-11 px-2 text-center text-base font-semibold font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => adjustShares(1)}
+                  disabled={numericShares >= 500}
+                  aria-label="Add one share"
+                  data-testid="enroll-shares-increment"
+                  className="w-11 h-11 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p
+                data-testid="enroll-shares-total"
+                className="text-sm text-zinc-600 dark:text-zinc-400"
               >
-                {preset} {preset === '1' ? 'share' : 'shares'}
-              </button>
-            ))}
-
-            <div className="flex items-center gap-1.5 ml-auto">
-              <label htmlFor="enroll-shares-count" className="text-xs text-zinc-500">
-                Custom:
-              </label>
-              <input
-                id="enroll-shares-count"
-                type="number"
-                step="0.5"
-                min="0.5"
-                value={sharesCount}
-                onChange={(e) => setSharesCount(e.target.value)}
-                data-testid="enroll-shares-input"
-                className="w-20 px-2.5 py-1.5 text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-              />
+                × {formatCurrency(shareValue, currency)} each ={' '}
+                <strong className="font-semibold text-zinc-900 dark:text-zinc-100">
+                  {capitalText}
+                </strong>
+              </p>
             </div>
           </div>
 
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              What is the member paying today?
+            </legend>
+            <div className="rounded-lg border border-zinc-300 dark:border-zinc-700 divide-y divide-zinc-200 dark:divide-zinc-700 overflow-hidden">
+              {paymentOptions.map((option) => {
+                const selected = paymentToday === option.value;
+                return (
+                  <label
+                    key={option.value}
+                    data-testid={`${option.testId}-row`}
+                    className={cn(
+                      'flex items-start gap-3 px-3.5 py-3 cursor-pointer transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-emerald-500',
+                      selected
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40'
+                        : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="enroll-payment-today"
+                      value={option.value}
+                      checked={selected}
+                      onChange={() => setPaymentToday(option.value)}
+                      data-testid={option.testId}
+                      className="mt-0.5 w-4 h-4 shrink-0 accent-emerald-600 dark:[color-scheme:dark] focus:outline-none"
+                    />
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-baseline justify-between gap-3 text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                        <span>{option.label}</span>
+                        <span className="font-mono tabular-nums font-semibold shrink-0">
+                          {option.amount}
+                        </span>
+                      </span>
+                      <span className="block mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                        {option.result}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        </div>
+
+        {/* Optional details */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1">
             <label
               htmlFor="enroll-credit-limit"
@@ -332,131 +426,23 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
               value={creditLimit}
               onChange={(e) => setCreditLimit(e.target.value)}
               data-testid="enroll-credit-limit-input"
-              placeholder={`Org default (${formatCurrency(defaultLoanLimit, currency)})`}
+              placeholder={`${formatCurrency(defaultLoanLimit, currency)} if blank`}
               className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
             />
           </div>
-
-          {/* Payment Option Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => setEnrollmentMode('paid')}
-              data-testid="enroll-mode-paid"
-              className={cn(
-                'p-3.5 rounded-xl border text-left transition-all',
-                enrollmentMode === 'paid'
-                  ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/25 ring-1 ring-emerald-500'
-                  : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-              )}
-            >
-              <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                <Wallet className="w-4 h-4 text-emerald-600" />
-                <span>Pay Initial Capital Now</span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                Collect <strong className="font-mono text-zinc-800 dark:text-zinc-200">{formatCurrency(capitalTotal, currency)}</strong> upfront and add it to the fund pool.
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setEnrollmentMode('committed')}
-              data-testid="enroll-mode-committed"
-              className={cn(
-                'p-3.5 rounded-xl border text-left transition-all',
-                enrollmentMode === 'committed'
-                  ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/25 ring-1 ring-amber-500'
-                  : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
-              )}
-            >
-              <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                <CalendarClock className="w-4 h-4 text-amber-600" />
-                <span>Commit Shares (Advance Interest)</span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                Commit <strong className="font-mono text-zinc-800 dark:text-zinc-200">{formatCurrency(capitalTotal, currency)}</strong>; collect{' '}
-                <strong className="font-mono text-amber-700 dark:text-amber-400">{formatCurrency(monthlyInterest, currency)}</strong>{' '}
-                advance interest ({formatPercent(monthlyRate)}) upfront now.
-              </p>
-            </button>
+          <div className="space-y-1">
+            <label htmlFor="enroll-notes" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Notes <span className="text-zinc-400 font-normal">(optional)</span>
+            </label>
+            <input
+              id="enroll-notes"
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="e.g. Paid via GCash"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+            />
           </div>
-
-          {enrollmentMode === 'committed' && capitalTotal > 0 && (
-            <div
-              data-testid="enroll-committed-advance-interest-summary"
-              className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs space-y-2.5"
-            >
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-amber-100/70 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-900/60">
-                <button
-                  type="button"
-                  onClick={() => setAdvanceInterestPaidNow(true)}
-                  data-testid="enroll-committed-paid-now"
-                  className={cn(
-                    'py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
-                    advanceInterestPaidNow
-                      ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 shadow-2xs'
-                      : 'text-amber-900/80 dark:text-amber-300/80 hover:text-amber-950'
-                  )}
-                >
-                  Interest Paid Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAdvanceInterestPaidNow(false)}
-                  data-testid="enroll-committed-pay-later"
-                  className={cn(
-                    'py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer',
-                    !advanceInterestPaidNow
-                      ? 'bg-white dark:bg-zinc-900 text-amber-800 dark:text-amber-300 shadow-2xs'
-                      : 'text-amber-900/80 dark:text-amber-300/80 hover:text-amber-950'
-                  )}
-                >
-                  Pay Interest Later (Pending)
-                </button>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-amber-900/80 dark:text-amber-300/80">Committed share capital (unpaid)</span>
-                  <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
-                    {formatCurrency(capitalTotal, currency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-amber-900 dark:text-amber-200">
-                    {advanceInterestPaidNow
-                      ? `Advance interest due now (${formatPercent(monthlyRate)})`
-                      : `Pending advance interest (${formatPercent(monthlyRate)})`}
-                  </span>
-                  <span className="font-mono font-bold text-amber-700 dark:text-amber-400">
-                    {formatCurrency(monthlyInterest, currency)}
-                  </span>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 pt-1 border-t border-amber-200/70 dark:border-amber-900/50">
-                {advanceInterestPaidNow
-                  ? `The ${formatCurrency(monthlyInterest, currency)} advance interest will be automatically recorded as an inflow deposit in the fund ledger upon enrollment.`
-                  : `Committed shares will be saved in Pending Payment status and will NOT activate until the member pays the ${formatCurrency(monthlyInterest, currency)} advance interest and you approve it.`}
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Notes */}
-        <div className="space-y-1">
-          <label htmlFor="enroll-notes" className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-            Notes <span className="text-zinc-400 font-normal">(optional)</span>
-          </label>
-          <input
-            id="enroll-notes"
-            type="text"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g. Paid via GCash or cycle-end share commitment"
-            className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-          />
         </div>
 
         {/* Footer */}

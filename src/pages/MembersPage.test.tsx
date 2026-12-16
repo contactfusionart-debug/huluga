@@ -406,7 +406,7 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
         target: { value: '2' },
       });
       fireEvent.click(screen.getByTestId('enroll-mode-committed'));
-      expect(screen.getByTestId('enroll-committed-advance-interest-summary').textContent).toContain('₱200.00');
+      expect(screen.getByTestId('enroll-mode-committed-row').textContent).toContain('₱200.00');
       fireEvent.click(screen.getByTestId('submit-enroll-member'));
 
       await waitFor(async () => {
@@ -426,6 +426,33 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       expect(advEntry?.amount).toBe(200); // 5% mock rate of ₱4,000 committed capital
       expect(advEntry?.description).toMatch(/advance interest for committed shares/i);
       expect(await screen.findByText(/\+2 shares committed \(unpaid\)/i)).toBeDefined();
+    });
+
+    it('enrolls a member who pays nothing yet: shares stay pending and no cash is recorded', async () => {
+      renderMembersPage(mockTreasurer);
+      fireEvent.click(await screen.findByTestId('enroll-member-button'));
+      fireEvent.change(screen.getByTestId('enroll-firstname-input'), { target: { value: 'Liza' } });
+      fireEvent.change(screen.getByTestId('enroll-lastname-input'), { target: { value: 'Ramos' } });
+      fireEvent.click(screen.getByTestId('enroll-shares-increment'));
+      expect((screen.getByTestId('enroll-shares-input') as HTMLInputElement).value).toBe('2');
+      expect(screen.getByTestId('enroll-shares-total').textContent).toContain('₱4,000.00');
+      fireEvent.click(screen.getByTestId('enroll-mode-pay-later'));
+      fireEvent.click(screen.getByTestId('submit-enroll-member'));
+
+      let liza: UserProfile | undefined;
+      await waitFor(async () => {
+        liza = (await adapter.getProfiles()).find((p) => p.fullName === 'Liza Ramos');
+        expect(liza).toBeDefined();
+        const requests = await adapter.getShareRequests();
+        const request = requests.find((r) => r.memberId === liza!.id);
+        expect(request?.status).toBe('pending');
+        expect(request?.requestType).toBe('committed');
+        expect(request?.sharesCount).toBe(2);
+        expect(request?.amount).toBe(200);
+      });
+      expect(liza?.committedShares ?? 0).toBe(0);
+      const entries = await adapter.getFundEntries();
+      expect(entries.filter((e) => e.memberName === 'Liza Ramos')).toHaveLength(0);
     });
   });
 
