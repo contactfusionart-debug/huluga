@@ -526,6 +526,46 @@ create index if not exists idx_fund_entries_date on public.fund_entries (date de
 create index if not exists idx_fund_entries_reference on public.fund_entries (reference_no);
 create index if not exists idx_loan_payments_loan on public.loan_payments (loan_id);
 
+-- ==============================================================================
+-- LEDGER EDIT/VOID AUDIT TRAIL
+-- ==============================================================================
+-- Money rows are never hard-deleted. A treasurer may correct the wording/date/
+-- reference of a posted row (amount stays immutable) and may VOID a row, which
+-- hides it from every balance while keeping it in the ledger with who/when/why.
+alter table public.fund_entries
+  add column if not exists voided boolean not null default false,
+  add column if not exists voided_at timestamptz,
+  add column if not exists voided_by text,
+  add column if not exists void_reason text,
+  add column if not exists edited_at timestamptz,
+  add column if not exists edited_by text,
+  add column if not exists edit_reason text;
+
+comment on column public.fund_entries.voided is
+  'Soft delete. Voided rows are excluded from every balance and export total.';
+comment on column public.fund_entries.void_reason is
+  'Why the treasurer voided the row; required by the app.';
+
+-- A voided row must carry a reason and an author.
+alter table public.fund_entries
+  drop constraint if exists fund_entries_void_has_reason;
+alter table public.fund_entries
+  add constraint fund_entries_void_has_reason check (
+    not voided
+    or (void_reason is not null and length(btrim(void_reason)) >= 10 and voided_by is not null)
+  );
+
+-- An edited row must carry a reason and an author.
+alter table public.fund_entries
+  drop constraint if exists fund_entries_edit_has_reason;
+alter table public.fund_entries
+  add constraint fund_entries_edit_has_reason check (
+    edited_at is null
+    or (edit_reason is not null and length(btrim(edit_reason)) >= 5 and edited_by is not null)
+  );
+
+create index if not exists idx_fund_entries_active on public.fund_entries (date desc) where not voided;
+
 -- Loan tie-out: stored loan balances vs the payment ledger.
 -- Both drift columns must be 0.00 for the books to be trustworthy.
 create or replace view public.v_loan_reconciliation as
@@ -573,11 +613,11 @@ begin
   return query
   with totals as (
     select
-      coalesce((select sum(amount) from public.fund_entries where direction = 'inflow'), 0) as inflows,
-      coalesce((select sum(amount) from public.fund_entries where direction = 'outflow'), 0) as outflows,
+      coalesce((select sum(amount) from public.fund_entries where not voided and direction = 'inflow'), 0) as inflows,
+      coalesce((select sum(amount) from public.fund_entries where not voided and direction = 'outflow'), 0) as outflows,
       coalesce((select sum(amount) from public.loan_payments), 0) as paid,
       coalesce((select sum(amount) from public.fund_entries
-                where type = 'loan_repayment' and direction = 'inflow'), 0) as repaid
+                where not voided and type = 'loan_repayment' and direction = 'inflow'), 0) as repaid
   )
   select
     round(inflows, 2),

@@ -4,6 +4,8 @@ import type {
   UserProfile,
   UserRole,
   FundEntry,
+  FundEntryEditInput,
+  FundEntryVoidInput,
   ShareRequest,
   ShareRequestStatus,
   Announcement,
@@ -16,6 +18,7 @@ import type {
 } from '../types';
 import { calculateLoanSummary, parseLocalDate } from './interestEngine';
 import { toISODateString } from '../utils/formatters';
+import { validateEditReason, validateVoidReason } from '../utils/fundEntryGuards';
 
 export interface SupabaseConfig {
   url?: string;
@@ -126,6 +129,13 @@ interface DbFundEntry {
   category?: string | null;
   principal_portion?: number | null;
   interest_portion?: number | null;
+  voided?: boolean | null;
+  voided_at?: string | null;
+  voided_by?: string | null;
+  void_reason?: string | null;
+  edited_at?: string | null;
+  edited_by?: string | null;
+  edit_reason?: string | null;
 }
 
 interface DbShareRequest {
@@ -320,7 +330,27 @@ function mapFundEntryFromDb(row: DbFundEntry): FundEntry {
       row.principal_portion != null ? Number(row.principal_portion) : undefined,
     interestPortion:
       row.interest_portion != null ? Number(row.interest_portion) : undefined,
+    voided: Boolean(row.voided),
+    voidedAt: row.voided_at || undefined,
+    voidedBy: row.voided_by || undefined,
+    voidReason: row.void_reason || undefined,
+    editedAt: row.edited_at || undefined,
+    editedBy: row.edited_by || undefined,
+    editReason: row.edit_reason || undefined,
   };
+}
+
+/**
+ * Turns a PostgREST write error into something the treasurer can act on.
+ * Old databases created before the audit columns existed need one SQL block.
+ */
+function describeLedgerWriteError(error: { message?: string; code?: string }): string {
+  const message = error.message || 'Unknown error';
+  const auditColumns = /voided|void_reason|voided_at|voided_by|edited_at|edited_by|edit_reason/i;
+  if (error.code === 'PGRST204' || error.code === '42703' || auditColumns.test(message)) {
+    return `${message}. The database is missing the ledger audit columns — run the "LEDGER EDIT/VOID AUDIT TRAIL" block from src/services/supabaseSchema.sql in the Supabase SQL editor, then retry.`;
+  }
+  return message;
 }
 
 function mapShareRequestFromDb(row: DbShareRequest): ShareRequest {
@@ -606,6 +636,65 @@ export class SupabaseAdapter implements DatabaseAdapter {
         throw new Error(`Supabase addFundEntry failed: ${retry.error.message}`);
       }
       throw new Error(`Supabase addFundEntry failed: ${error.message}`);
+    }
+    return mapFundEntryFromDb(data as DbFundEntry);
+  }
+
+  async updateFundEntry(id: string, input: FundEntryEditInput): Promise<FundEntry> {
+    const description = input.description.trim();
+    if (!description) {
+      throw new Error('Description is required.');
+    }
+    if (!input.date) {
+      throw new Error('Date is required.');
+    }
+    const reason = validateEditReason(input.editReason);
+    if (reason) {
+      throw new Error(reason);
+    }
+
+    const client = this.getClient();
+    const { data, error } = await client
+      .from('fund_entries')
+      .update({
+        description,
+        date: input.date,
+        reference_no: input.referenceNo?.trim() || null,
+        edited_at: new Date().toISOString(),
+        edited_by: input.editedBy,
+        edit_reason: input.editReason.trim(),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`Supabase updateFundEntry failed: ${describeLedgerWriteError(error)}`);
+    }
+    return mapFundEntryFromDb(data as DbFundEntry);
+  }
+
+  async voidFundEntry(id: string, input: FundEntryVoidInput): Promise<FundEntry> {
+    const reason = validateVoidReason(input.reason);
+    if (reason) {
+      throw new Error(reason);
+    }
+
+    const client = this.getClient();
+    const { data, error } = await client
+      .from('fund_entries')
+      .update({
+        voided: true,
+        voided_at: new Date().toISOString(),
+        voided_by: input.voidedBy,
+        void_reason: input.reason.trim(),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`Supabase voidFundEntry failed: ${describeLedgerWriteError(error)}`);
     }
     return mapFundEntryFromDb(data as DbFundEntry);
   }

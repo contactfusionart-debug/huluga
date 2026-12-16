@@ -65,6 +65,7 @@ describe('AnalyticsPage & Data Export', () => {
             <DataContext.Provider
               value={{
                 fundEntries: mockFundEntries,
+                voidedFundEntries: [],
                 loans: mockLoans,
                 applications: [],
                 members: mockMembers,
@@ -74,6 +75,8 @@ describe('AnalyticsPage & Data Export', () => {
                 error: null,
                 refreshData: async () => {},
                 addFundEntry: async () => ({} as any),
+                updateFundEntry: async () => ({} as any),
+                voidFundEntry: async () => ({} as any),
                 createLoanApplication: async () => ({} as any),
                 updateApplicationStatus: async () => ({} as any),
                 updateCoMakerStatus: async () => ({} as any),

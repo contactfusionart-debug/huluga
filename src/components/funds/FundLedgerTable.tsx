@@ -1,5 +1,14 @@
 import React, { useState, useMemo } from 'react';
-import { Search, ArrowDownLeft, ArrowUpRight, Filter } from 'lucide-react';
+import {
+  Search,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Filter,
+  Pencil,
+  Ban,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../common/Table';
 import { Badge, type BadgeVariant } from '../common/Badge';
@@ -21,6 +30,10 @@ export interface FundLedgerTableProps {
   className?: string;
   onRecordClick?: () => void;
   showRecordButton?: boolean;
+  /** Treasurer-only: correct description/date/reference on a posted row. */
+  onEditEntry?: (entry: FundEntry) => void;
+  /** Treasurer-only: void (soft delete) a posted row with an audit trail. */
+  onVoidEntry?: (entry: FundEntry) => void;
 }
 
 const TYPE_CONFIG: Record<
@@ -40,24 +53,40 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
   className,
   onRecordClick,
   showRecordButton = false,
+  onEditEntry,
+  onVoidEntry,
 }) => {
-  const { fundEntries, settings } = useData();
+  const { fundEntries, voidedFundEntries = [], settings } = useData();
   const shareValue = settings?.shareValue || DEFAULT_SHARE_VALUE;
   const currency = settings?.currencySymbol || '₱';
-  const allEntries = propEntries ?? fundEntries;
+
+  // When the page supplies entries (tests, previews) we respect that list and
+  // do not pull voided rows from context.
+  const usingContextData = !propEntries;
+  const activeEntries = propEntries ?? fundEntries;
 
   const [activeTab, setActiveTab] = useState<LedgerFilterTab>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [showVoided, setShowVoided] = useState(false);
 
-  // Counts for tabs
+  const allEntries = useMemo(() => {
+    if (usingContextData && showVoided) {
+      return [...activeEntries, ...voidedFundEntries];
+    }
+    return activeEntries;
+  }, [usingContextData, showVoided, activeEntries, voidedFundEntries]);
+
+  const canManage = Boolean(onEditEntry || onVoidEntry);
+
+  // Counts for tabs (active rows only; voided rows never count towards money)
   const inflowCount = useMemo(
-    () => allEntries.filter((e) => e.direction === 'inflow').length,
-    [allEntries]
+    () => activeEntries.filter((e) => e.direction === 'inflow').length,
+    [activeEntries]
   );
   const outflowCount = useMemo(
-    () => allEntries.filter((e) => e.direction === 'outflow').length,
-    [allEntries]
+    () => activeEntries.filter((e) => e.direction === 'outflow').length,
+    [activeEntries]
   );
 
   // Filter and search
@@ -103,7 +132,7 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
   return (
     <div className={cn('space-y-4', className)} data-testid="fund-ledger-table-container">
       {/* Controls Bar: Filter Tabs & Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Filter Tabs */}
         <div
           className="flex items-center gap-1 p-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-zinc-800/40 w-fit"
@@ -124,7 +153,7 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
           >
             <span>All</span>
             <span className="font-mono text-[11px] tabular-nums text-zinc-400 dark:text-zinc-500">
-              {allEntries.length}
+              {activeEntries.length}
             </span>
           </button>
 
@@ -167,28 +196,60 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
           </button>
         </div>
 
-        {/* Search Input */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search reference, description, or member..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-colors"
-          />
-          {searchQuery && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+          {/* Voided audit toggle */}
+          {usingContextData && voidedFundEntries.length > 0 && (
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-2 text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-              aria-label="Clear search"
+              onClick={() => setShowVoided((value) => !value)}
+              aria-pressed={showVoided}
+              data-testid="toggle-voided-entries"
+              className={cn(
+                'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap',
+                showVoided
+                  ? 'border-zinc-400 bg-zinc-100 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100'
+                  : 'border-zinc-200 bg-white text-zinc-600 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              )}
             >
-              ×
+              {showVoided ? (
+                <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              {showVoided ? 'Hide' : 'Show'} voided ({voidedFundEntries.length})
             </button>
           )}
+
+          {/* Search Input */}
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search reference, description, or member..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-2 text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                aria-label="Clear search"
+              >
+                ×
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {showVoided && usingContextData && (
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+          Voided rows are shown for audit only. They are excluded from every balance,
+          statistic and export total.
+        </p>
+      )}
 
       {/* Ledger Table */}
       {filteredEntries.length === 0 ? (
@@ -224,8 +285,8 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
               <TableHead>Description</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead>Related Member</TableHead>
-              <TableHead>Reference</TableHead>
-              <TableHead>Recorded By</TableHead>
+              <TableHead>Reference / Recorded By</TableHead>
+              {canManage && <TableHead className="text-right">Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -237,19 +298,54 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
               const isInflow = entry.direction === 'inflow';
 
               return (
-                <TableRow key={entry.id} data-testid={`ledger-row-${entry.id}`}>
+                <TableRow
+                  key={entry.id}
+                  data-testid={`ledger-row-${entry.id}`}
+                  className={cn(entry.voided && 'opacity-60 bg-zinc-50/60 dark:bg-zinc-900/40')}
+                >
                   <TableCell className="font-mono text-xs whitespace-nowrap">
                     {formatDate(entry.date)}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={typeMeta.variant} size="sm">
-                      {typeMeta.label}
-                    </Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant={typeMeta.variant} size="sm">
+                        {typeMeta.label}
+                      </Badge>
+                      {entry.voided && (
+                        <Badge variant="zinc" size="sm">
+                          Voided
+                        </Badge>
+                      )}
+                    </div>
                   </TableCell>
-                  <TableCell className="max-w-xs truncate" title={entry.description}>
-                    <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                  <TableCell className="max-w-xs">
+                    <span
+                      className={cn(
+                        'block truncate font-medium text-zinc-800 dark:text-zinc-200',
+                        entry.voided && 'line-through text-zinc-400 dark:text-zinc-500'
+                      )}
+                      title={entry.description}
+                    >
                       {entry.description}
                     </span>
+                    {entry.voided && (
+                      <span
+                        className="mt-0.5 block truncate text-[11px] font-normal text-rose-600 dark:text-rose-400"
+                        title={entry.voidReason}
+                      >
+                        Voided{entry.voidedBy ? ` by ${entry.voidedBy}` : ''}
+                        {entry.voidReason ? ` · ${entry.voidReason}` : ''}
+                      </span>
+                    )}
+                    {!entry.voided && entry.editedAt && (
+                      <span
+                        className="mt-0.5 block truncate text-[11px] font-normal text-amber-600 dark:text-amber-400"
+                        title={entry.editReason}
+                      >
+                        Edited{entry.editedBy ? ` by ${entry.editedBy}` : ''}
+                        {entry.editReason ? ` · ${entry.editReason}` : ''}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums whitespace-nowrap font-medium">
                     <div className="flex flex-col items-end">
@@ -257,7 +353,8 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
                         className={cn(
                           isInflow
                             ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-rose-600 dark:text-rose-400'
+                            : 'text-rose-600 dark:text-rose-400',
+                          entry.voided && 'line-through text-zinc-400 dark:text-zinc-500'
                         )}
                       >
                         {isInflow ? '+' : '-'}
@@ -282,11 +379,47 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
                     )}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
-                    {entry.referenceNo || '—'}
+                    <span className="block">{entry.referenceNo || '—'}</span>
+                    <span className="block text-[10px] font-sans text-zinc-400 dark:text-zinc-500">
+                      by {entry.recordedBy}
+                    </span>
                   </TableCell>
-                  <TableCell className="text-xs text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
-                    {entry.recordedBy}
-                  </TableCell>
+                  {canManage && (
+                    <TableCell className="text-right whitespace-nowrap">
+                      {entry.voided ? (
+                        <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                          No actions
+                        </span>
+                      ) : (
+                        <div className="flex items-center justify-end gap-1">
+                          {onEditEntry && (
+                            <button
+                              type="button"
+                              onClick={() => onEditEntry(entry)}
+                              aria-label={`Edit entry ${entry.description}`}
+                              title="Edit description, date or reference (amount is locked)"
+                              data-testid={`edit-entry-${entry.id}`}
+                              className="p-1.5 rounded-md text-zinc-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-emerald-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                          {onVoidEntry && (
+                            <button
+                              type="button"
+                              onClick={() => onVoidEntry(entry)}
+                              aria-label={`Void entry ${entry.description}`}
+                              title="Void (soft delete) with a recorded reason and audit trail"
+                              data-testid={`void-entry-${entry.id}`}
+                              className="p-1.5 rounded-md text-zinc-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 transition-colors"
+                            >
+                              <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                  )}
                 </TableRow>
               );
             })}

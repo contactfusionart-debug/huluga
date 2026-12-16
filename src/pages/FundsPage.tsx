@@ -7,6 +7,10 @@ import { FundLedgerTable } from '../components/funds/FundLedgerTable';
 import { AddFundModal } from '../components/funds/AddFundModal';
 import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
 import { PendingShareRequestsPanel } from '../components/funds/PendingShareRequestsPanel';
+import { EditFundEntryModal } from '../components/funds/EditFundEntryModal';
+import { VoidFundEntryModal } from '../components/funds/VoidFundEntryModal';
+import { useAuth } from '../context/AuthContext';
+import type { FundEntry } from '../types';
 import { cn } from '../utils/cn';
 
 export interface FundsPageProps {
@@ -14,8 +18,13 @@ export interface FundsPageProps {
 }
 
 export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
+  const { currentUser } = useAuth();
+  const isTreasurer = currentUser?.role === 'treasurer';
+
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isQuickCapitalOpen, setIsQuickCapitalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<FundEntry | null>(null);
+  const [voidingEntry, setVoidingEntry] = useState<FundEntry | null>(null);
 
   return (
     <div className={cn('space-y-6', className)} data-testid="funds-page">
@@ -77,6 +86,8 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
         <FundLedgerTable
           onRecordClick={() => setIsAddModalOpen(true)}
           showRecordButton
+          onEditEntry={isTreasurer ? setEditingEntry : undefined}
+          onVoidEntry={isTreasurer ? setVoidingEntry : undefined}
         />
       </section>
 
@@ -91,6 +102,10 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
         isOpen={isQuickCapitalOpen}
         onClose={() => setIsQuickCapitalOpen(false)}
       />
+
+      {/* Treasurer-only ledger corrections */}
+      <EditFundEntryModal entry={editingEntry} onClose={() => setEditingEntry(null)} />
+      <VoidFundEntryModal entry={voidingEntry} onClose={() => setVoidingEntry(null)} />
     </div>
   );
 };

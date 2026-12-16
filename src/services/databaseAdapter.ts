@@ -2,6 +2,8 @@ import type {
   UserProfile,
   UserRole,
   FundEntry,
+  FundEntryEditInput,
+  FundEntryVoidInput,
   ShareRequest,
   Announcement,
   AnnouncementCategory,
@@ -22,6 +24,10 @@ export interface DatabaseAdapter {
   // Fund ledger
   getFundEntries(): Promise<FundEntry[]>;
   addFundEntry(entry: Omit<FundEntry, 'id'>): Promise<FundEntry>;
+  /** Correct non-money fields (description/date/reference) with a recorded reason. */
+  updateFundEntry?(id: string, input: FundEntryEditInput): Promise<FundEntry>;
+  /** Soft delete: mark the row void with a recorded reason. Money is never erased. */
+  voidFundEntry?(id: string, input: FundEntryVoidInput): Promise<FundEntry>;
 
   // Member share contribution requests (treasurer-verified)
   getShareRequests?(): Promise<ShareRequest[]>;

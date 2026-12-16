@@ -2,6 +2,8 @@ import type {
   UserProfile,
   UserRole,
   FundEntry,
+  FundEntryEditInput,
+  FundEntryVoidInput,
   ShareRequest,
   Announcement,
   AnnouncementCategory,
@@ -15,6 +17,7 @@ import type { DatabaseAdapter } from './databaseAdapter';
 import { getInitialMockData } from './mockData';
 import { calculateLoanSummary, parseLocalDate } from './interestEngine';
 import { toISODateString } from '../utils/formatters';
+import { validateEditReason, validateVoidReason } from '../utils/fundEntryGuards';
 
 export const STORAGE_KEYS = {
   PROFILES: 'huluga_profiles',
@@ -152,6 +155,74 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     entries.push(newEntry);
     this.storage.setItem(STORAGE_KEYS.FUNDS, JSON.stringify(entries));
     return newEntry;
+  }
+
+  async updateFundEntry(id: string, input: FundEntryEditInput): Promise<FundEntry> {
+    const entries = await this.getFundEntries();
+    const index = entries.findIndex((entry) => entry.id === id);
+    if (index === -1) {
+      throw new Error('Ledger entry not found.');
+    }
+
+    const current = entries[index];
+    if (current.voided) {
+      throw new Error('Voided ledger entries cannot be edited.');
+    }
+
+    const description = input.description.trim();
+    if (!description) {
+      throw new Error('Description is required.');
+    }
+    if (!input.date) {
+      throw new Error('Date is required.');
+    }
+    const reason = validateEditReason(input.editReason);
+    if (reason) {
+      throw new Error(reason);
+    }
+
+    const updated: FundEntry = {
+      ...current,
+      description,
+      date: input.date,
+      referenceNo: input.referenceNo?.trim() || undefined,
+      editedAt: new Date().toISOString(),
+      editedBy: input.editedBy,
+      editReason: input.editReason.trim(),
+    };
+
+    entries[index] = updated;
+    this.storage.setItem(STORAGE_KEYS.FUNDS, JSON.stringify(entries));
+    return updated;
+  }
+
+  async voidFundEntry(id: string, input: FundEntryVoidInput): Promise<FundEntry> {
+    const entries = await this.getFundEntries();
+    const index = entries.findIndex((entry) => entry.id === id);
+    if (index === -1) {
+      throw new Error('Ledger entry not found.');
+    }
+
+    const current = entries[index];
+    if (current.voided) {
+      throw new Error('This ledger entry is already voided.');
+    }
+    const reason = validateVoidReason(input.reason);
+    if (reason) {
+      throw new Error(reason);
+    }
+
+    const voided: FundEntry = {
+      ...current,
+      voided: true,
+      voidedAt: new Date().toISOString(),
+      voidedBy: input.voidedBy,
+      voidReason: input.reason.trim(),
+    };
+
+    entries[index] = voided;
+    this.storage.setItem(STORAGE_KEYS.FUNDS, JSON.stringify(entries));
+    return voided;
   }
 
   // --- Member Share Contribution Requests (Treasurer-Verified) ---

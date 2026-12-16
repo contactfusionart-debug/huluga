@@ -529,6 +529,7 @@ describe('Base UI Component Library', () => {
 
       const customDataContextValue = {
         fundEntries: [],
+        voidedFundEntries: [],
         loans: [],
         applications: mockApplications,
         members: [],
@@ -542,6 +543,8 @@ describe('Base UI Component Library', () => {
         error: null,
         refreshData: async () => {},
         addFundEntry: async () => ({} as any),
+        updateFundEntry: async () => ({} as any),
+        voidFundEntry: async () => ({} as any),
         createLoanApplication: async () => ({} as any),
         updateApplicationStatus: async () => ({} as any),
         updateCoMakerStatus: async () => ({} as any),

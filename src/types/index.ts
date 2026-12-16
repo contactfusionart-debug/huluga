@@ -45,6 +45,31 @@ export interface FundEntry {
   category?: string;
   principalPortion?: number;
   interestPortion?: number;
+  /**
+   * Soft-delete marker. Voided rows stay in the ledger for the audit trail but
+   * are excluded from every balance, total and export total.
+   */
+  voided?: boolean;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+  /** Last metadata correction, kept so a changed row always says who/why. */
+  editedAt?: string;
+  editedBy?: string;
+  editReason?: string;
+}
+
+export interface FundEntryEditInput {
+  description: string;
+  date: string;
+  referenceNo?: string;
+  editReason: string;
+  editedBy: string;
+}
+
+export interface FundEntryVoidInput {
+  reason: string;
+  voidedBy: string;
 }
 
 export type ShareRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';

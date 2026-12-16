@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import type {
   FundEntry,
+  FundEntryEditInput,
   ShareRequest,
   Announcement,
   AnnouncementCategory,
@@ -28,6 +29,7 @@ import { generateMemberCredentials, formatCurrency } from '../utils/formatters';
 import { getMemberCreditSummary } from '../utils/creditLimit';
 import { getEligibleCoMakers, MAX_CO_MAKER_LOANS } from '../utils/coMaker';
 import { isShareEnrollmentWindowOpen } from '../utils/shareWindow';
+import { getVoidBlockReason } from '../utils/fundEntryGuards';
 
 export type DataSourceType = 'local' | 'supabase';
 export const DATA_SOURCE_STORAGE_KEY = 'huluga_data_source';
@@ -49,6 +51,8 @@ export interface EnrollMemberInput {
 
 export interface DataContextValue {
   fundEntries: FundEntry[];
+  /** Rows voided (soft-deleted) for the audit trail; never part of any balance. */
+  voidedFundEntries: FundEntry[];
   shareRequests?: ShareRequest[];
   announcements?: Announcement[];
   loans: Loan[];
@@ -60,6 +64,10 @@ export interface DataContextValue {
   error: string | null;
   refreshData: () => Promise<void>;
   addFundEntry: (entry: Omit<FundEntry, 'id'>) => Promise<FundEntry>;
+  /** Correct description/date/reference on a posted row. Amounts are immutable. */
+  updateFundEntry: (id: string, input: Omit<FundEntryEditInput, 'editedBy'>) => Promise<FundEntry>;
+  /** Soft-delete a posted row with a recorded reason. */
+  voidFundEntry: (id: string, reason: string) => Promise<FundEntry>;
   createAnnouncement?: (input: {
     title: string;
     message: string;
@@ -158,6 +166,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   });
 
   const [fundEntries, setFundEntries] = useState<FundEntry[]>([]);
+  const [voidedFundEntries, setVoidedFundEntries] = useState<FundEntry[]>([]);
   const [shareRequests, setShareRequests] = useState<ShareRequest[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
@@ -189,6 +198,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     // In Supabase mode, avoid firing unauthenticated queries before login
     if (!initialAdapter && dataSource === 'supabase' && !currentUser) {
       setFundEntries([]);
+      setVoidedFundEntries([]);
       setShareRequests([]);
       setAnnouncements([]);
       setLoans([]);
@@ -221,7 +231,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         adapter.getSettings(),
       ]);
 
-      setFundEntries(entriesData);
+      setFundEntries(entriesData.filter((entry) => !entry.voided));
+      setVoidedFundEntries(entriesData.filter((entry) => entry.voided));
       setShareRequests(shareRequestsData);
       setAnnouncements(announcementsData);
       setLoans(loansData);
@@ -260,6 +271,80 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       }
     },
     [currentUser, refreshData]
+  );
+
+  /**
+   * Ledger corrections are treasurer-only. The UI hides the controls for
+   * members, and this guard keeps the rule true for any other caller.
+   */
+  const assertTreasurer = useCallback(
+    (action: string) => {
+      if (currentUser?.role !== 'treasurer') {
+        throw new Error(`Only the treasurer can ${action}.`);
+      }
+    },
+    [currentUser]
+  );
+
+  const updateFundEntry = useCallback(
+    async (
+      id: string,
+      input: Omit<FundEntryEditInput, 'editedBy'>
+    ): Promise<FundEntry> => {
+      setError(null);
+      assertTreasurer('edit ledger entries');
+      const adapter = adapterRef.current;
+      if (!adapter.updateFundEntry) {
+        throw new Error('Editing ledger entries is not supported by the active data source.');
+      }
+      try {
+        const result = await adapter.updateFundEntry(id, {
+          ...input,
+          editedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to edit ledger entry.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, refreshData]
+  );
+
+  const voidFundEntry = useCallback(
+    async (id: string, reason: string): Promise<FundEntry> => {
+      setError(null);
+      assertTreasurer('void ledger entries');
+      const adapter = adapterRef.current;
+      if (!adapter.voidFundEntry) {
+        throw new Error('Voiding ledger entries is not supported by the active data source.');
+      }
+      const entry = fundEntries.find((row) => row.id === id);
+      if (!entry) {
+        throw new Error('Ledger entry not found.');
+      }
+      // Same rule the modal enforces, so a bypassed UI cannot desync a loan or
+      // an approved share request from its ledger row.
+      const blockReason = getVoidBlockReason(entry, shareRequests);
+      if (blockReason) {
+        throw new Error(blockReason);
+      }
+      try {
+        const result = await adapter.voidFundEntry(id, {
+          reason,
+          voidedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to void ledger entry.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, fundEntries, shareRequests, refreshData]
   );
 
   const createAnnouncement = useCallback(
@@ -970,6 +1055,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   const value = useMemo<DataContextValue>(
     () => ({
       fundEntries,
+      voidedFundEntries,
       shareRequests,
       announcements,
       loans,
@@ -981,6 +1067,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       error,
       refreshData,
       addFundEntry,
+      updateFundEntry,
+      voidFundEntry,
       createAnnouncement,
       deleteAnnouncement,
       requestMemberShares,
@@ -1003,6 +1091,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     }),
     [
       fundEntries,
+      voidedFundEntries,
       shareRequests,
       announcements,
       loans,
@@ -1014,6 +1103,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       error,
       refreshData,
       addFundEntry,
+      updateFundEntry,
+      voidFundEntry,
       createAnnouncement,
       deleteAnnouncement,
       requestMemberShares,
