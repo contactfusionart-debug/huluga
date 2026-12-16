@@ -46,6 +46,40 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(await screen.findByText('PAY-001')).toBeDefined();
   });
 
+  it('Member/Borrower: dashboard exposes a financial transactions tab and data exports', async () => {
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockImplementation(() => 'blob:huluga-audit');
+    const anchorClick = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    try {
+      render(<App initialUser={memberJuan} useMemoryRouter initialEntries={['/']} />);
+
+      expect(await screen.findByTestId('member-transactions-section')).toBeDefined();
+      expect(screen.getByText('Financial Transactions')).toBeDefined();
+      expect(screen.getByTestId('member-transactions-list')).toBeDefined();
+      expect(
+        screen.getAllByTestId(/^member-transaction-fund-/).length
+      ).toBeGreaterThan(0);
+
+      // Filtering switches the visible transaction set without breaking the tab.
+      fireEvent.click(screen.getByTestId('member-tx-filter-contributions'));
+      await waitFor(() => {
+        expect(screen.getByTestId('member-transactions-list')).toBeDefined();
+      });
+
+      fireEvent.click(screen.getByTestId('member-export-transactions-csv'));
+      fireEvent.click(screen.getByTestId('member-export-data-btn'));
+
+      expect(createObjectURL).toHaveBeenCalledTimes(2);
+    } finally {
+      createObjectURL.mockRestore();
+      anchorClick.mockRestore();
+    }
+  });
+
   it('Treasurer: ApplicationReviewModal displays dynamic monthly interest rate (e.g., 10.0%) instead of hardcoded 5%', async () => {
     const adapter = new LocalStorageAdapter();
     await adapter.resetToMockData();

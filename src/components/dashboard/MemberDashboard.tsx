@@ -1,13 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Wallet,
   HandCoins,
   ShieldCheck,
   ClipboardList,
   KeyRound,
   Plus,
   Minus,
-  History,
   AlertTriangle,
   BellRing,
   Clock,
@@ -15,11 +13,10 @@ import {
   Eye,
   EyeOff,
   Calculator,
-  ArrowDownLeft,
-  ArrowUpRight,
   ChevronRight,
   Check,
   FileText,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
@@ -30,6 +27,12 @@ import { getMemberCreditSummary } from '../../utils/creditLimit';
 import { getPaymentAlerts, getLoanDueInfo } from '../../utils/paymentAlerts';
 import { getShareEnrollmentWindowStatus } from '../../utils/shareWindow';
 import { PaymentAlertsBanner } from '../loans/PaymentAlertsBanner';
+import { MemberTransactionsPanel } from './MemberTransactionsPanel';
+import { downloadFile } from '../../utils/exportUtils';
+import {
+  buildMemberDataSnapshot,
+  buildMemberSnapshotFileName,
+} from '../../utils/memberDataExport';
 import {
   formatCurrency,
   formatDate,
@@ -373,6 +376,35 @@ export const MemberDashboard: React.FC = () => {
     }
   };
 
+  const handleExportMemberData = () => {
+    if (!memberProfile) {
+      showToast('Member profile is still loading. Try again in a moment.', 'info');
+      return;
+    }
+    const snapshot = buildMemberDataSnapshot({
+      member: memberProfile,
+      entries: metrics.memberTransactions,
+      loans: metrics.memberLoans.map(({ loan }) => loan),
+      shareRequests: metrics.memberShareRequests,
+      summary: {
+        paidShareCapital: metrics.paidShareCapital,
+        paidShares: metrics.paidShares,
+        ownershipPercent: metrics.ownershipPercent,
+        estimatedDividend: metrics.estimatedDividend,
+        activePrincipal: metrics.activePrincipal,
+        unpaidInterest: metrics.unpaidInterest,
+      },
+      organizationName: settings.organizationName || 'Huluga Community Fund',
+      currencySymbol: currency,
+    });
+    downloadFile(
+      snapshot,
+      buildMemberSnapshotFileName(memberProfile.fullName),
+      'application/json;charset=utf-8;'
+    );
+    showToast('Member data export downloaded (JSON).', 'success');
+  };
+
   const estimatorMax = Number.isFinite(metrics.creditSummary.maxLoanableAmount) &&
     metrics.creditSummary.maxLoanableAmount > 0
     ? metrics.creditSummary.maxLoanableAmount
@@ -393,6 +425,18 @@ export const MemberDashboard: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-[38px] sm:min-h-0 rounded-xl"
+            onClick={handleExportMemberData}
+            icon={<Download className="w-3.5 h-3.5" />}
+            aria-label="Export my data as JSON"
+            title="Export my data as JSON"
+            data-testid="member-export-data-btn"
+          >
+            <span className="hidden sm:inline">Export</span>
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -1093,89 +1137,18 @@ export const MemberDashboard: React.FC = () => {
           </Card>
         </div>
 
-        {/* Column 2: Clean GoTyme / Wise Activity Feed */}
-        <Card
-          className={cn(
-            'lg:col-span-6 flex flex-col',
-            (mobileSection === 'loans' || mobileSection === 'apps') && 'hidden lg:flex'
-          )}
-          data-testid="member-transactions-section"
-        >
-          <CardHeader className="pb-4 border-b border-zinc-200/80 dark:border-zinc-800">
-            <CardTitle className="flex items-center gap-2">
-              <History className="w-4 h-4 text-zinc-400" />
-              Transaction History
-            </CardTitle>
-            <CardDescription>
-              Share contributions, loan disbursements, and repayments
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex-1 pt-2">
-            {metrics.memberTransactions.length === 0 ? (
-              <div className="py-4">
-                <EmptyState
-                  icon={<Wallet className="w-5 h-5" />}
-                  title="No Transactions"
-                  description="Your share and loan activity will appear here."
-                />
-              </div>
-            ) : (
-              <div className="divide-y divide-zinc-200/75 dark:divide-zinc-800">
-                {metrics.memberTransactions.map((entry) => {
-                  const isInflow = entry.direction === 'inflow';
-                  return (
-                    <div
-                      key={entry.id}
-                      className="py-3.5 flex items-center justify-between gap-3 text-sm"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span
-                          className={cn(
-                            'w-9 h-9 rounded-full flex items-center justify-center shrink-0',
-                            isInflow
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
-                              : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
-                          )}
-                          aria-hidden="true"
-                        >
-                          {isInflow ? (
-                            <ArrowDownLeft className="w-4 h-4" />
-                          ) : (
-                            <ArrowUpRight className="w-4 h-4" />
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="font-medium text-zinc-950 dark:text-zinc-100 truncate">
-                            {entry.description}
-                          </div>
-                          <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5 capitalize">
-                            {entry.type.replace('_', ' ')} · {formatDate(entry.date)}
-                            {entry.referenceNo ? ` · Ref: ${entry.referenceNo}` : ''}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <span
-                          className={cn(
-                            'font-mono font-semibold tabular-nums',
-                            isInflow
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-rose-700 dark:text-rose-400'
-                          )}
-                        >
-                          {isInflow ? '+' : '-'}
-                          {maskMoney(entry.amount)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
       </div>
+
+      {/* Member financial transactions tab: filters, totals, and CSV/JSON export */}
+      <MemberTransactionsPanel
+        entries={metrics.memberTransactions}
+        currency={currency}
+        memberName={memberProfile?.fullName}
+        organizationName={settings.organizationName}
+        className={cn(
+          mobileSection !== 'all' && mobileSection !== 'history' && 'hidden lg:block'
+        )}
+      />
 
       {/* Focused Add Shares Bottom Sheet / Modal (Dec 15–31) */}
       <Modal
