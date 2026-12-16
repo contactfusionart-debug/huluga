@@ -488,3 +488,107 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- ==============================================================================
+-- MONEY INTEGRITY: structured splits, constraints and tie-out checks
+-- ==============================================================================
+-- Reporting must never have to parse a human-readable description to find the
+-- interest part of a repayment: store the split as data alongside the prose.
+alter table public.fund_entries
+  add column if not exists category text,
+  add column if not exists principal_portion numeric(14,2),
+  add column if not exists interest_portion numeric(14,2);
+
+comment on column public.fund_entries.interest_portion is
+  'Interest component of a loan repayment. Authoritative source for dividend revenue.';
+
+-- A row may never allocate more money than it actually moved.
+alter table public.fund_entries
+  drop constraint if exists fund_entries_split_within_amount;
+alter table public.fund_entries
+  add constraint fund_entries_split_within_amount check (
+    coalesce(principal_portion, 0) >= 0
+    and coalesce(interest_portion, 0) >= 0
+    and coalesce(principal_portion, 0) + coalesce(interest_portion, 0) <= amount + 0.005
+  );
+
+alter table public.loan_payments
+  drop constraint if exists loan_payments_split_within_amount;
+alter table public.loan_payments
+  add constraint loan_payments_split_within_amount check (
+    interest_portion >= 0
+    and principal_portion >= 0
+    and interest_portion + principal_portion <= amount + 0.005
+  );
+
+create index if not exists idx_fund_entries_member on public.fund_entries (member_id);
+create index if not exists idx_fund_entries_date on public.fund_entries (date desc);
+create index if not exists idx_fund_entries_reference on public.fund_entries (reference_no);
+create index if not exists idx_loan_payments_loan on public.loan_payments (loan_id);
+
+-- Loan tie-out: stored loan balances vs the payment ledger.
+-- Both drift columns must be 0.00 for the books to be trustworthy.
+create or replace view public.v_loan_reconciliation as
+select
+  l.id as loan_id,
+  l.borrower_name,
+  l.status,
+  l.principal_amount,
+  l.principal_paid,
+  coalesce(sum(p.principal_portion), 0)::numeric(14,2) as payments_principal,
+  l.interest_paid,
+  coalesce(sum(p.interest_portion), 0)::numeric(14,2) as payments_interest,
+  round(l.principal_paid - coalesce(sum(p.principal_portion), 0), 2) as principal_drift,
+  round(l.interest_paid - coalesce(sum(p.interest_portion), 0), 2) as interest_drift
+from public.loans l
+left join public.loan_payments p on p.loan_id = l.id
+group by l.id, l.borrower_name, l.status, l.principal_amount, l.principal_paid, l.interest_paid;
+
+-- Keep the view subject to the caller's RLS (members must not see each other's loans).
+alter view public.v_loan_reconciliation set (security_invoker = true);
+revoke all on public.v_loan_reconciliation from public, anon;
+grant select on public.v_loan_reconciliation to authenticated;
+
+-- Cash tie-out (treasurer only): every peso collected on loans should appear in
+-- the ledger as a repayment inflow.
+create or replace function public.treasury_cash_reconciliation()
+returns table (
+  total_inflows numeric,
+  total_outflows numeric,
+  cash_on_hand numeric,
+  payments_recorded numeric,
+  repayments_in_ledger numeric,
+  ledger_drift numeric
+)
+language plpgsql
+security definer
+set search_path = public
+stable
+as 
+begin
+  if not public.is_treasurer() then
+    raise exception 'Only the treasurer can view cooperative reconciliation';
+  end if;
+
+  return query
+  with totals as (
+    select
+      coalesce((select sum(amount) from public.fund_entries where direction = 'inflow'), 0) as inflows,
+      coalesce((select sum(amount) from public.fund_entries where direction = 'outflow'), 0) as outflows,
+      coalesce((select sum(amount) from public.loan_payments), 0) as paid,
+      coalesce((select sum(amount) from public.fund_entries
+                where type = 'loan_repayment' and direction = 'inflow'), 0) as repaid
+  )
+  select
+    round(inflows, 2),
+    round(outflows, 2),
+    round(inflows - outflows, 2),
+    round(paid, 2),
+    round(repaid, 2),
+    round(repaid - paid, 2)
+  from totals;
+end;
+;
+
+revoke all on function public.treasury_cash_reconciliation() from public, anon;
+grant execute on function public.treasury_cash_reconciliation() to authenticated;

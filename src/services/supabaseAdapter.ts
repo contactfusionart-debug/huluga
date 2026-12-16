@@ -123,6 +123,9 @@ interface DbFundEntry {
   description: string;
   date: string;
   reference_no?: string | null;
+  category?: string | null;
+  principal_portion?: number | null;
+  interest_portion?: number | null;
 }
 
 interface DbShareRequest {
@@ -312,6 +315,11 @@ function mapFundEntryFromDb(row: DbFundEntry): FundEntry {
     description: row.description,
     date: row.date,
     referenceNo: row.reference_no || undefined,
+    category: row.category || undefined,
+    principalPortion:
+      row.principal_portion != null ? Number(row.principal_portion) : undefined,
+    interestPortion:
+      row.interest_portion != null ? Number(row.interest_portion) : undefined,
   };
 }
 
@@ -565,6 +573,9 @@ export class SupabaseAdapter implements DatabaseAdapter {
       description: entry.description,
       date: entry.date,
       reference_no: entry.referenceNo || null,
+      category: entry.category ?? null,
+      principal_portion: entry.principalPortion ?? null,
+      interest_portion: entry.interestPortion ?? null,
     };
 
     const { data, error } = await client
@@ -1073,6 +1084,9 @@ export class SupabaseAdapter implements DatabaseAdapter {
         description: `Loan repayment: ${loan.borrowerName} (Principal: ₱${payment.principalPortion}, Interest: ₱${payment.interestPortion})`,
         date: payment.paymentDate,
         referenceNo: payment.referenceNo || `PAY-${newPayment.id.slice(-4).toUpperCase()}`,
+        category: 'loan_repayment',
+        principalPortion: payment.principalPortion,
+        interestPortion: payment.interestPortion,
       });
     } catch (fundErr) {
       await client.from('loans').update(prevLoanState).eq('id', loan.id);

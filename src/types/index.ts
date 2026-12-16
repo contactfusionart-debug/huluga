@@ -38,6 +38,13 @@ export interface FundEntry {
   description: string;
   date: string;
   referenceNo?: string;
+  /**
+   * Structured money split for repayment/adjustment rows. Optional for legacy
+   * entries that only carried the split inside `description`.
+   */
+  category?: string;
+  principalPortion?: number;
+  interestPortion?: number;
 }
 
 export type ShareRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';

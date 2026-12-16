@@ -1,4 +1,5 @@
 import type { Loan, LoanPayment, LoanSummary, PaymentAllocation } from '../types';
+import { addMoney, fromCentavos, percentOf, roundMoney, subtractMoney, toCentavos } from '../utils/money';
 
 /**
  * Default monthly interest rate (5.0%)
@@ -103,16 +104,15 @@ export function calculateLoanSummary(
     : asOfDate;
 
   const monthsElapsed = calculateMonthsElapsed(loan.startDate, effectiveAsOf);
-  const totalInterestPaid = Math.round((loan.interestPaid || 0) * 100) / 100;
-  const principalPaid = Math.round((loan.principalPaid || 0) * 100) / 100;
+  const totalInterestPaid = roundMoney(loan.interestPaid || 0);
+  const principalPaid = roundMoney(loan.principalPaid || 0);
 
   const remainingPrincipal = loan.status === 'paid'
     ? 0
-    : Math.max(0, Math.round((principalAmount - principalPaid) * 100) / 100);
+    : Math.max(0, subtractMoney(principalAmount, principalPaid));
 
   // Monthly interest is always generated based on the current updated principal balance
-  const monthlyInterestAmount =
-    Math.round(remainingPrincipal * (monthlyInterestRate / 100) * 100) / 100;
+  const monthlyInterestAmount = percentOf(remainingPrincipal, monthlyInterestRate);
 
   let totalInterestIncurred: number;
   const loanPayments = payments?.filter((p) => p.loanId === loan.id && p.principalPortion > 0);
@@ -129,16 +129,16 @@ export function calculateLoanSummary(
         calculateMonthsElapsed(loan.startDate, parseLocalDate(p.paymentDate))
       );
       const segMonths = Math.max(0, monthsAtPayment - prevMonths);
-      const segRate = Math.round(runningPrincipal * (monthlyInterestRate / 100) * 100) / 100;
-      accrued += segMonths * segRate;
-      runningPrincipal = Math.max(0, Math.round((runningPrincipal - p.principalPortion) * 100) / 100);
+      const segRate = percentOf(runningPrincipal, monthlyInterestRate);
+      accrued = addMoney(accrued, segMonths * segRate);
+      runningPrincipal = Math.max(0, subtractMoney(runningPrincipal, p.principalPortion));
       prevMonths = monthsAtPayment;
     }
 
     const tailMonths = Math.max(0, monthsElapsed - prevMonths);
-    const tailRate = Math.round(runningPrincipal * (monthlyInterestRate / 100) * 100) / 100;
-    accrued += tailMonths * tailRate;
-    totalInterestIncurred = Math.round(accrued * 100) / 100;
+    const tailRate = percentOf(runningPrincipal, monthlyInterestRate);
+    accrued = addMoney(accrued, tailMonths * tailRate);
+    totalInterestIncurred = roundMoney(accrued);
   } else if (principalPaid > 0 && loan.lastPaymentDate) {
     // Once principal has been paid down, prior interest was settled at lastPaymentDate;
     // subsequent months accrue at the new monthly interest based on remainingPrincipal.
@@ -147,21 +147,22 @@ export function calculateLoanSummary(
       parseLocalDate(loan.lastPaymentDate)
     );
     const newMonths = Math.max(0, monthsElapsed - monthsAtLastPayment);
-    totalInterestIncurred =
-      Math.round((totalInterestPaid + newMonths * monthlyInterestAmount) * 100) / 100;
+    totalInterestIncurred = addMoney(
+      totalInterestPaid,
+      newMonths * monthlyInterestAmount
+    );
   } else {
-    const originalMonthlyInterest =
-      Math.round(principalAmount * (monthlyInterestRate / 100) * 100) / 100;
-    totalInterestIncurred = Math.round(monthsElapsed * originalMonthlyInterest * 100) / 100;
+    const originalMonthlyInterest = percentOf(principalAmount, monthlyInterestRate);
+    totalInterestIncurred = roundMoney(monthsElapsed * originalMonthlyInterest);
   }
 
   const unpaidInterest = loan.status === 'paid'
     ? 0
-    : Math.max(0, Math.round((totalInterestIncurred - totalInterestPaid) * 100) / 100);
+    : Math.max(0, subtractMoney(totalInterestIncurred, totalInterestPaid));
 
   const totalPayoffAmount = loan.status === 'paid'
     ? 0
-    : Math.round((remainingPrincipal + unpaidInterest) * 100) / 100;
+    : addMoney(remainingPrincipal, unpaidInterest);
 
   const isFullyPaid = loan.status === 'paid' || (remainingPrincipal === 0 && unpaidInterest === 0);
 
@@ -198,26 +199,25 @@ export function allocatePayment(
     };
   }
 
-  const safePayment = Math.round(paymentAmount * 100) / 100;
-  const safeUnpaidInterest = Math.max(0, Math.round(unpaidInterest * 100) / 100);
-  const safeRemainingPrincipal = Math.max(0, Math.round(remainingPrincipal * 100) / 100);
+  // Work in integer centavos so every centavo of the payment is accounted for
+  // across the three buckets (interest + principal + excess === payment).
+  const paymentCents = Math.max(0, toCentavos(paymentAmount));
+  const interestCents = Math.max(0, toCentavos(unpaidInterest));
+  const principalCents = Math.max(0, toCentavos(remainingPrincipal));
 
   // 1. Cover unpaid interest first
-  const interestPortion = Math.min(safePayment, safeUnpaidInterest);
+  const interestPortionCents = Math.min(paymentCents, interestCents);
 
   // 2. Cover principal with any remaining payment
-  const remainingAfterInterest = Math.round((safePayment - interestPortion) * 100) / 100;
-  const principalPortion = Math.min(remainingAfterInterest, safeRemainingPrincipal);
+  const remainingAfterInterestCents = paymentCents - interestPortionCents;
+  const principalPortionCents = Math.min(remainingAfterInterestCents, principalCents);
 
   // 3. Excess beyond total payoff
-  const excessAmount = Math.max(
-    0,
-    Math.round((remainingAfterInterest - principalPortion) * 100) / 100
-  );
+  const excessCents = remainingAfterInterestCents - principalPortionCents;
 
   return {
-    interestPortion,
-    principalPortion,
-    excessAmount,
+    interestPortion: fromCentavos(interestPortionCents),
+    principalPortion: fromCentavos(principalPortionCents),
+    excessAmount: fromCentavos(excessCents),
   };
 }

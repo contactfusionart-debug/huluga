@@ -334,3 +334,135 @@ describe('dividendEngine - 1-Year Cycle Dividend & Fee Distribution', () => {
     expect(summary.dividendPerShare).toBe(675); // 2700 / 4 shares
   });
 });
+
+describe('dividendEngine - allocation integrity', () => {
+  const settings: AppSettings = {
+    organizationName: 'Huluga',
+    currencySymbol: '₱',
+    defaultMonthlyInterestRate: 10,
+    shareValue: 5000,
+    cycleYear: 2026,
+    treasurerFeePercent: 0,
+    customDividendFees: [],
+  };
+
+  function memberAt(id: string, name: string, shares: number): { member: UserProfile; entry: FundEntry } {
+    const member: UserProfile = {
+      id,
+      username: id,
+      fullName: name,
+      role: 'member',
+      joinedDate: '2026-01-01',
+      status: 'active',
+    };
+    const entry: FundEntry = {
+      id: `contrib-${id}`,
+      type: 'contribution',
+      amount: shares * 5000,
+      sharesCount: shares,
+      direction: 'inflow',
+      memberId: id,
+      memberName: name,
+      recordedBy: 'treasurer',
+      description: `${shares} shares`,
+      date: '2026-01-01',
+    };
+    return { member, entry };
+  }
+
+  it('member dividends add back to the distributable amount when it does not divide evenly', () => {
+    // ₱1,000 net across 3 equal shares = 333.333... each: old per-row rounding lost a centavo.
+    const built = [
+      memberAt('a', 'Ana Reyes', 1),
+      memberAt('b', 'Ben Cruz', 1),
+      memberAt('c', 'Cara Lim', 1),
+    ];
+
+    const summary = calculateDividendSummary({
+      members: built.map((b) => b.member),
+      fundEntries: [
+        ...built.map((b) => b.entry),
+        {
+          id: 'repay-1',
+          type: 'loan_repayment',
+          amount: 1000,
+          direction: 'inflow',
+          recordedBy: 'treasurer',
+          description: 'Loan repayment: Ana Reyes (Principal: ₱0, Interest: ₱1,000)',
+          date: '2026-11-01',
+        },
+      ],
+      loans: [],
+      settings,
+    });
+
+    const allocated = summary.memberRows.reduce((sum, row) => sum + row.dividendEarned, 0);
+    expect(summary.netDistributableRevenue).toBe(1000);
+    expect(Math.round(allocated * 100)).toBe(100000);
+    expect(summary.memberRows.map((r) => r.dividendEarned).sort()).toEqual([333.33, 333.33, 333.34]);
+  });
+
+  it('matches the live cooperative numbers (₱4,500 over 20 shares)', () => {
+    const built = [
+      memberAt('juan', 'Juan Dela Cruz', 6),
+      memberAt('marco', 'Marco Diaz', 4),
+      memberAt('ana', 'Ana Reyes', 4),
+      memberAt('liza', 'Liza Tan', 4),
+      memberAt('carlo', 'Carlo Uy', 1),
+      memberAt('rosa', 'Rosa Lim', 1),
+    ];
+
+    const summary = calculateDividendSummary({
+      members: built.map((b) => b.member),
+      fundEntries: [
+        ...built.map((b) => b.entry),
+        {
+          id: 'repay-1',
+          type: 'loan_repayment',
+          amount: 5000,
+          direction: 'inflow',
+          recordedBy: 'treasurer',
+          description: 'Loan repayment: Juan Dela Cruz (Principal: ₱0, Interest: ₱5,000)',
+          date: '2026-11-01',
+        },
+      ],
+      loans: [],
+      settings: { ...settings, treasurerFeePercent: 10 },
+    });
+
+    expect(summary.netDistributableRevenue).toBe(4500);
+    expect(summary.dividendPerShare).toBe(225);
+    expect(summary.memberRows.find((r) => r.memberId === 'juan')?.dividendEarned).toBe(1350);
+    expect(summary.memberRows.reduce((sum, r) => sum + r.dividendEarned, 0)).toBe(4500);
+  });
+
+  it('prefers the structured interest_portion column over parsing the description', () => {
+    const built = [memberAt('a', 'Ana Reyes', 1)];
+
+    const summary = calculateDividendSummary({
+      members: built.map((b) => b.member),
+      fundEntries: [
+        built[0].entry,
+        {
+          id: 'repay-1',
+          type: 'loan_repayment',
+          amount: 1200,
+          direction: 'inflow',
+          recordedBy: 'treasurer',
+          // Description deliberately mentions a different interest figure (e.g. a typo
+          // by the treasurer); the stored split must win.
+          description: 'Loan repayment (Interest: ₱999)',
+          date: '2026-11-01',
+          principalPortion: 1000,
+          interestPortion: 200,
+        },
+      ],
+      loans: [],
+      settings,
+    });
+
+    expect(summary.loanInterestRevenue).toBe(200);
+    expect(summary.grossInterestRevenue).toBe(200);
+    expect(summary.netDistributableRevenue).toBe(200);
+  });
+});

@@ -18,6 +18,7 @@ import { useToast } from '../context/ToastContext';
 import { calculateLoanSummary } from '../services/interestEngine';
 import { getPaymentAlerts } from '../utils/paymentAlerts';
 import { PaymentAlertsBanner } from '../components/loans/PaymentAlertsBanner';
+import { BooksHealthBanner } from '../components/dashboard/BooksHealthBanner';
 import { PendingShareRequestsPanel } from '../components/funds/PendingShareRequestsPanel';
 import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
 import { AddFundModal } from '../components/funds/AddFundModal';
@@ -39,6 +40,8 @@ import { EmptyState } from '../components/common/EmptyState';
 import { PageHeader } from '../components/common/PageHeader';
 import { MemberDashboard } from '../components/dashboard/MemberDashboard';
 import { cn } from '../utils/cn';
+import { addMoney, multiplyMoney, roundMoney, subtractMoney, sumMoney } from '../utils/money';
+import { reconcileBooks } from '../utils/reconciliation';
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -81,69 +84,64 @@ export const DashboardPage: React.FC = () => {
   const orgName = settings.organizationName || 'Huluga Community Fund';
 
   const treasurerMetrics = useMemo(() => {
-    const totalInflows = fundEntries
-      .filter((e) => e.direction === 'inflow')
-      .reduce((sum, e) => sum + e.amount, 0);
-
-    const totalOutflows = fundEntries
-      .filter((e) => e.direction === 'outflow')
-      .reduce((sum, e) => sum + e.amount, 0);
-
-    const netLiquidFundPool = totalInflows - totalOutflows;
-
-    const contributions = fundEntries.filter((e) => e.type === 'contribution');
-    const paidShareCapital = contributions.reduce((sum, e) => sum + (e.amount || 0), 0);
-    const paidTotalShares =
-      Math.round(
-        contributions.reduce(
-          (sum, e) => sum + (e.sharesCount ?? calculateShares(e.amount || 0, shareValue)),
-          0
-        ) * 100
-      ) / 100;
-
-    const activeLoans = loans.filter((l) => l.status === 'active');
-    const activeLoansPrincipal = activeLoans.reduce(
-      (sum, l) => sum + Math.max(0, l.principalAmount - (l.principalPaid || 0)),
-      0
+    const totalInflows = sumMoney(
+      fundEntries.filter((e) => e.direction === 'inflow').map((e) => e.amount)
     );
 
-    const totalUnpaidAccruedInterest = activeLoans.reduce((sum, l) => {
-      const summary = calculateLoanSummary(l);
-      return sum + summary.unpaidInterest;
-    }, 0);
+    const totalOutflows = sumMoney(
+      fundEntries.filter((e) => e.direction === 'outflow').map((e) => e.amount)
+    );
+
+    const netLiquidFundPool = subtractMoney(totalInflows, totalOutflows);
+
+    const contributions = fundEntries.filter((e) => e.type === 'contribution');
+    const paidShareCapital = sumMoney(contributions.map((e) => e.amount || 0));
+    const paidTotalShares = roundMoney(
+      contributions.reduce(
+        (sum, e) => sum + (e.sharesCount ?? calculateShares(e.amount || 0, shareValue)),
+        0
+      )
+    );
+
+    const activeLoans = loans.filter((l) => l.status === 'active');
+    const activeLoansPrincipal = sumMoney(
+      activeLoans.map((l) => Math.max(0, subtractMoney(l.principalAmount, l.principalPaid || 0)))
+    );
+
+    const totalUnpaidAccruedInterest = sumMoney(
+      activeLoans.map((l) => calculateLoanSummary(l).unpaidInterest)
+    );
 
     const pendingApps = applications.filter((a) => a.status === 'pending');
     const pendingShareReqs = shareRequests.filter((r) => r.status === 'pending');
     const pendingCommittedReqs = pendingShareReqs.filter((r) => r.requestType === 'committed');
-    const pendingCommittedShares =
-      Math.round(pendingCommittedReqs.reduce((sum, r) => sum + r.sharesCount, 0) * 100) / 100;
-    const pendingCommittedCapital =
-      Math.round(
-        pendingCommittedReqs.reduce((sum, r) => sum + r.sharesCount * r.perShareValue, 0) * 100
-      ) / 100;
+    const pendingCommittedShares = roundMoney(
+      pendingCommittedReqs.reduce((sum, r) => sum + r.sharesCount, 0)
+    );
+    const pendingCommittedCapital = sumMoney(
+      pendingCommittedReqs.map((r) => multiplyMoney(r.sharesCount, r.perShareValue))
+    );
 
     const recentLedgerEntries = [...fundEntries]
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 6);
 
     const liquidPositive = Math.max(0, netLiquidFundPool);
-    const totalAssets = liquidPositive + activeLoansPrincipal + totalUnpaidAccruedInterest;
+    const totalAssets = addMoney(liquidPositive, activeLoansPrincipal, totalUnpaidAccruedInterest);
     const liquidPct = totalAssets > 0 ? Math.round((liquidPositive / totalAssets) * 100) : 0;
     const deployedPct = totalAssets > 0 ? Math.round((activeLoansPrincipal / totalAssets) * 100) : 0;
     const interestPct = totalAssets > 0 ? Math.max(0, 100 - liquidPct - deployedPct) : 0;
 
     // Committed share capital is unpaid receivable (NOT cash on hand until settled)
     const committedMembers = members.filter((m) => (m.committedShares || 0) > 0);
-    const totalCommittedShares =
-      Math.round(committedMembers.reduce((sum, m) => sum + (m.committedShares || 0), 0) * 100) /
-      100;
-    const totalCommittedCapital =
-      Math.round(
-        committedMembers.reduce(
-          (sum, m) => sum + (m.committedCapital || (m.committedShares || 0) * shareValue),
-          0
-        ) * 100
-      ) / 100;
+    const totalCommittedShares = roundMoney(
+      committedMembers.reduce((sum, m) => sum + (m.committedShares || 0), 0)
+    );
+    const totalCommittedCapital = sumMoney(
+      committedMembers.map((m) =>
+        m.committedCapital || multiplyMoney(m.committedShares || 0, shareValue)
+      )
+    );
 
     const totalApprovalsCount = pendingApps.length + pendingShareReqs.length;
 
@@ -173,6 +171,18 @@ export const DashboardPage: React.FC = () => {
       totalMembersCount: members.length,
     };
   }, [fundEntries, shareRequests, loans, applications, members, shareValue]);
+
+  const booksHealth = useMemo(
+    () =>
+      reconcileBooks({
+        fundEntries,
+        loans,
+        members,
+        shareRequests,
+        settings,
+      }),
+    [fundEntries, loans, members, shareRequests, settings]
+  );
 
   const handleCopyTreasuryReport = async () => {
     const today = formatDate(toISODateString(new Date()));
@@ -254,6 +264,8 @@ export const DashboardPage: React.FC = () => {
       />
 
       <div className="space-y-5 sm:space-y-6" data-testid="treasurer-dashboard">
+        <BooksHealthBanner result={booksHealth} currency={currency} />
+
         {/* Hero Treasury Wallet Card + Mobile-First Quick Actions + 2x2 Reporting Grid */}
         <section
           aria-label="Treasury summary"

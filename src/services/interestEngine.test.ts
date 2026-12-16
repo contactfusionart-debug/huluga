@@ -404,3 +404,29 @@ describe('formatters', () => {
     });
   });
 });
+
+describe('allocatePayment centavo conservation', () => {
+  it('always splits the payment exactly across interest, principal and excess', () => {
+    const cases: Array<[number, number, number]> = [
+      [1000, 333.33, 10000],
+      [999.99, 0.01, 5000],
+      [1234.56, 1234.55, 10000],
+      [10000, 0, 0],
+      [0.01, 0.01, 0],
+      [7777.77, 7777.76, 7777.77],
+      [5000, 10000, 20000],
+    ];
+
+    for (const [payment, unpaidInterest, remainingPrincipal] of cases) {
+      const allocation = allocatePayment(payment, unpaidInterest, remainingPrincipal);
+      const partsInCents =
+        Math.round(allocation.interestPortion * 100) +
+        Math.round(allocation.principalPortion * 100) +
+        Math.round(allocation.excessAmount * 100);
+      expect(partsInCents).toBe(Math.round(payment * 100));
+      expect(allocation.interestPortion).toBeGreaterThanOrEqual(0);
+      expect(allocation.principalPortion).toBeGreaterThanOrEqual(0);
+      expect(allocation.excessAmount).toBeGreaterThanOrEqual(0);
+    }
+  });
+});

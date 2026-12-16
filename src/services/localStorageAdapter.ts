@@ -622,6 +622,9 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       description: `Loan repayment: ${loan.borrowerName} (Principal: ₱${payment.principalPortion}, Interest: ₱${payment.interestPortion})`,
       date: payment.paymentDate,
       referenceNo: payment.referenceNo || `PAY-${newPayment.id.slice(-4).toUpperCase()}`,
+      category: 'loan_repayment',
+      principalPortion: payment.principalPortion,
+      interestPortion: payment.interestPortion,
     });
 
     return newPayment;

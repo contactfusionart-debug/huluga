@@ -7,10 +7,11 @@ import type {
   MemberDividendRow,
 } from '../types';
 import { DEFAULT_SHARE_VALUE, calculateShares } from '../utils/formatters';
+import { allocateProportionally, roundMoney, sumMoney } from '../utils/money';
 import { calculateLoanSummary } from './interestEngine';
 
 function roundCents(val: number): number {
-  return Math.round(val * 100) / 100;
+  return roundMoney(val);
 }
 
 export interface CalculateDividendInput {
@@ -31,15 +32,20 @@ const SHARE_INTEREST_RE = /(committed|share interest|advance interest)/i;
 const LOAN_INTEREST_RE = /interest\s*[:=]?\s*[₱P]?\s*([\d,]+(?:\.\d{1,2})?)/i;
 
 function getLedgerLoanInterest(fundEntries: FundEntry[]): number {
-  return roundCents(
+  return sumMoney(
     fundEntries
       .filter((e) => e.type === 'loan_repayment' && e.direction === 'inflow')
-      .reduce((sum, e) => {
+      .map((e) => {
+        // Preferred: the interest split recorded as a real column.
+        if (typeof e.interestPortion === 'number' && Number.isFinite(e.interestPortion)) {
+          return e.interestPortion;
+        }
+        // Legacy rows only carried the split inside the description text.
         const match = (e.description || '').match(LOAN_INTEREST_RE);
-        if (!match) return sum;
+        if (!match) return 0;
         const parsed = Number(match[1].replace(/,/g, ''));
-        return sum + (Number.isFinite(parsed) ? parsed : 0);
-      }, 0)
+        return Number.isFinite(parsed) ? parsed : 0;
+      })
   );
 }
 
@@ -117,9 +123,7 @@ export function calculateDividendSummary({
             member.fullName &&
             e.memberName.trim().toLowerCase() === member.fullName.trim().toLowerCase()))
     );
-    const capitalContributed = roundCents(
-      memberContribs.reduce((sum, e) => sum + (e.amount || 0), 0)
-    );
+    const capitalContributed = sumMoney(memberContribs.map((e) => e.amount || 0));
     const shares = roundCents(
       memberContribs.reduce(
         (sum, e) => sum + (e.sharesCount ?? calculateShares(e.amount || 0, shareValue)),
@@ -134,12 +138,18 @@ export function calculateDividendSummary({
   const dividendPerShare =
     totalShares > 0 ? roundCents(netDistributableRevenue / totalShares) : 0;
 
+  // Split the distributable revenue across members by share weight using largest
+  // remainder, so the member rows always add back to the exact net revenue.
+  const dividendAllocations = allocateProportionally(
+    netDistributableRevenue,
+    memberStats.map((m) => m.shares)
+  );
+
   const memberRows: MemberDividendRow[] = memberStats.map(
-    ({ member, capitalContributed, shares }) => {
+    ({ member, capitalContributed, shares }, index) => {
       const ownershipPercent =
         totalShares > 0 ? roundCents((shares / totalShares) * 100) : 0;
-      const rawDividendEarned =
-        totalShares > 0 ? roundCents(netDistributableRevenue * (shares / totalShares)) : 0;
+      const rawDividendEarned = dividendAllocations[index] ?? 0;
 
       // Subtract any already-applied year-end debt deductions for this cycleYear
       const dedPrefix = `DIV-DED-${cycleYear}`;
