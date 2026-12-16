@@ -6,6 +6,7 @@ import {
   isSupabaseConfigured,
   getSharedSupabaseClient,
 } from '../services/supabaseAdapter';
+import { loadOwnProfile } from '../services/ownProfile';
 import { toISODateString } from '../utils/formatters';
 
 export const ACTIVE_USER_STORAGE_KEY = 'huluga_active_user';
@@ -129,11 +130,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
 
     const hydrateSupabaseSession = async (userId: string, fallbackEmail?: string, meta?: Record<string, any>) => {
       try {
-        const { data: profileData } = await client
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .maybeSingle();
+        const profileData = await loadOwnProfile(client, userId);
 
         if (!active) return;
 
@@ -323,11 +320,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
               }
             } else if (data.user) {
               // Fetch user profile from Supabase profiles table
-              const { data: profileData } = await client
-                .from('profiles')
-                .select('*')
-                .eq('id', data.user.id)
-                .single();
+              const profileData = await loadOwnProfile(client, data.user.id);
 
               if (profileData) {
                 if (profileData.status === 'suspended') {

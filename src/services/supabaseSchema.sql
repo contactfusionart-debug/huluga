@@ -667,3 +667,4 @@ grant execute on function public.treasury_cash_reconciliation() to authenticated
 
 -- Share request edit/void and the one-transaction loan voids live in
 -- src/services/migrations/2026-12-16-edit-void-audit.sql. Run that file next.
+-- Then run 2026-12-16-ensure-own-profile.sql from the same folder.
