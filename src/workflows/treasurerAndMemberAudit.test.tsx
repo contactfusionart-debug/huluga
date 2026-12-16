@@ -114,6 +114,10 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     const fundPoolStat = await screen.findByTestId('stat-fund-pool');
     expect(fundPoolStat.textContent).toContain('₱');
     expect(fundPoolStat.textContent).not.toContain('â‚±');
+
+    // Seeded books must satisfy every reconciliation invariant.
+    const booksBanner = await screen.findByTestId('books-health-banner');
+    expect(booksBanner.textContent).toContain('Books reconcile');
   });
 
   it('Member/Borrower & Treasurer: member submits Dec 15–31 share request, treasurer is notified and approves after payment verification', async () => {
