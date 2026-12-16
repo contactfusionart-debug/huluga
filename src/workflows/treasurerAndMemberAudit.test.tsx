@@ -59,7 +59,8 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
 
       expect(await screen.findByTestId('member-transactions-section')).toBeDefined();
       expect(screen.getByText('Financial Transactions')).toBeDefined();
-      expect(screen.getByTestId('member-transactions-list')).toBeDefined();
+      // The section renders before the ledger loads, so wait for the rows.
+      expect(await screen.findByTestId('member-transactions-list')).toBeDefined();
       expect(
         screen.getAllByTestId(/^member-transaction-fund-/).length
       ).toBeGreaterThan(0);
