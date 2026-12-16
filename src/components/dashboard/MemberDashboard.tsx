@@ -23,6 +23,7 @@ import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { calculateLoanSummary } from '../../services/interestEngine';
 import { calculateDividendSummary } from '../../services/dividendEngine';
+import { calculateShareInterest } from '../../services/shareInterestEngine';
 import { getMemberCreditSummary } from '../../utils/creditLimit';
 import { getPaymentAlerts, getLoanDueInfo } from '../../utils/paymentAlerts';
 import { getShareEnrollmentWindowStatus } from '../../utils/shareWindow';
@@ -212,6 +213,9 @@ export const MemberDashboard: React.FC = () => {
       loans,
       settings,
     });
+    const shareInterest = memberProfile
+      ? calculateShareInterest({ member: memberProfile, fundEntries, monthlyRate, shareValue })
+      : null;
     const myDividendRow = dividendSummary.memberRows.find(
       (row) =>
         row.memberId === memberProfile?.id ||
@@ -236,8 +240,11 @@ export const MemberDashboard: React.FC = () => {
       pendingSharesTotal,
       ownershipPercent: myDividendRow?.ownershipPercent ?? 0,
       estimatedDividend: myDividendRow?.dividendEarned ?? 0,
+      dividendRow: myDividendRow,
+      dividendDate: dividendSummary.cycleEnd,
+      shareInterest,
     };
-  }, [fundEntries, shareRequests, loans, applications, members, memberProfile, shareValue, settings]);
+  }, [fundEntries, shareRequests, loans, applications, members, memberProfile, shareValue, monthlyRate, settings]);
 
   const parsedSharesToAdd = useMemo(() => {
     const num = Number(sharesToAdd);
@@ -572,6 +579,59 @@ export const MemberDashboard: React.FC = () => {
                       )}
                     </strong>
                   </span>
+                </div>
+              )}
+
+              {metrics.shareInterest &&
+                (metrics.shareInterest.activeShares > 0 || metrics.shareInterest.owed > 0) && (
+                  <div
+                    data-testid="member-share-interest"
+                    className={cn(
+                      'mt-2 text-xs font-medium',
+                      metrics.shareInterest.owed > 0
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-zinc-600 dark:text-zinc-400'
+                    )}
+                  >
+                    {metrics.shareInterest.owed > 0 ? (
+                      <>
+                        Share interest to pay: {maskMoney(metrics.shareInterest.owed)} (due{' '}
+                        {formatDate(metrics.shareInterest.oldestUnpaidDate || '')}).
+                        {metrics.shareInterest.overdue > 0 &&
+                          metrics.shareInterest.activeShares > 0 &&
+                          ' Unpaid months earn no dividend points. Paying by December 15 earns half back.'}
+                      </>
+                    ) : (
+                      <>
+                        Share interest is up to date.
+                        {metrics.shareInterest.nextDueDate && (
+                          <>
+                            {' '}
+                            Next: {maskMoney(metrics.shareInterest.nextDueAmount)} on{' '}
+                            {formatDate(metrics.shareInterest.nextDueDate)}.
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
+              {metrics.estimatedDividend > 0 && metrics.dividendRow && (
+                <div
+                  data-testid="member-net-dividend"
+                  className="mt-1 text-xs text-zinc-600 dark:text-zinc-400"
+                >
+                  Estimated payout on {formatDate(metrics.dividendDate)}:{' '}
+                  <strong className="font-mono">{maskMoney(metrics.dividendRow.netPayout)}</strong>
+                  {metrics.dividendRow.loanDeduction > 0 && (
+                    <> after {maskMoney(metrics.dividendRow.loanDeduction)} loan deduction</>
+                  )}
+                  <div data-testid="member-dividend-points">
+                    Dividend points: {metrics.dividendRow.points}
+                    {metrics.dividendRow.lostPoints > 0 && (
+                      <> ({metrics.dividendRow.lostPoints} lost to late or unpaid interest)</>
+                    )}
+                  </div>
                 </div>
               )}
 

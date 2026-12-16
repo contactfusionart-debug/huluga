@@ -27,8 +27,10 @@ import type {
 import type { DatabaseAdapter } from '../services/databaseAdapter';
 import { localStorageAdapter } from '../services/localStorageAdapter';
 import { supabaseAdapter, isSupabaseConfigured } from '../services/supabaseAdapter';
+import { SHARE_LEDGER_CATEGORY, describeWithNote } from '../services/shareInterestEngine';
 import { AuthContext } from './AuthContext';
-import { generateMemberCredentials, formatCurrency } from '../utils/formatters';
+import { generateMemberCredentials, formatCurrency, toISODateString } from '../utils/formatters';
+import { PENDING_INTEREST_NOTE, validatePaymentDate } from '../utils/shareEntry';
 import { getMemberCreditSummary } from '../utils/creditLimit';
 import { getEligibleCoMakers, MAX_CO_MAKER_LOANS } from '../utils/coMaker';
 import { isShareEnrollmentWindowOpen } from '../utils/shareWindow';
@@ -96,7 +98,9 @@ export interface DataContextValue {
   reviewShareRequest?: (
     id: string,
     action: 'approved' | 'rejected',
-    reviewNotes?: string
+    reviewNotes?: string,
+    /** Day the member actually paid (YYYY-MM-DD). Today when omitted. */
+    paymentDate?: string
   ) => Promise<ShareRequest>;
   /** Correct a share request's reference or notes. Shares and amount are immutable. */
   updateShareRequest?: (
@@ -109,7 +113,8 @@ export interface DataContextValue {
     memberId: string,
     sharesToSettle?: number,
     referenceNo?: string,
-    notes?: string
+    notes?: string,
+    paymentDate?: string
   ) => Promise<FundEntry>;
   addCommittedSharesForMember?: (input: {
     memberId: string;
@@ -117,6 +122,8 @@ export interface DataContextValue {
     paidNow: boolean;
     referenceNo?: string;
     notes?: string;
+    /** Day the shares were committed and the first interest paid. Today when omitted. */
+    paymentDate?: string;
   }) => Promise<ShareRequest>;
   createLoanApplication: (
     app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
@@ -531,7 +538,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     async (
       id: string,
       action: 'approved' | 'rejected',
-      reviewNotes?: string
+      reviewNotes?: string,
+      paymentDate?: string
     ): Promise<ShareRequest> => {
       setError(null);
       try {
@@ -544,7 +552,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           id,
           action,
           reviewerName,
-          reviewNotes
+          reviewNotes,
+          paymentDate
         );
         await refreshData();
         return result;
@@ -622,7 +631,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       memberId: string,
       sharesToSettle?: number,
       referenceNo?: string,
-      notes?: string
+      notes?: string,
+      paymentDate?: string
     ): Promise<FundEntry> => {
       setError(null);
       try {
@@ -637,6 +647,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           recordedBy,
           referenceNo,
           notes,
+          paymentDate,
         });
         await refreshData();
         return result;
@@ -656,6 +667,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       paidNow: boolean;
       referenceNo?: string;
       notes?: string;
+      paymentDate?: string;
     }): Promise<ShareRequest> => {
       setError(null);
       try {
@@ -680,6 +692,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           recordedBy,
           referenceNo: input.referenceNo,
           notes: input.notes,
+          paymentDate: input.paymentDate,
         });
         await refreshData();
         return result;
@@ -1210,7 +1223,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         const shareValue = settings.shareValue || 2000;
         const sharesCount = Math.max(0, Number(input.sharesCount) || 0);
         const capitalAmount = Math.round(sharesCount * shareValue * 100) / 100;
-        const joinedDate = input.joinedDate || new Date().toISOString().split('T')[0];
+        const joinedDate = input.joinedDate || toISODateString(new Date());
+        const dateError = validatePaymentDate(joinedDate);
+        if (dateError) throw new Error(dateError);
 
         const firstName = input.firstName.trim();
         const lastName = input.lastName.trim();
@@ -1290,9 +1305,12 @@ export const DataProvider: React.FC<DataProviderProps> = ({
                 memberId: created.id,
                 memberName: created.fullName,
                 recordedBy: currentUser?.id || currentUser?.fullName || 'Treasurer',
-                description:
-                  input.notes?.trim() ||
+                category: SHARE_LEDGER_CATEGORY.advanceInterest,
+                sharesCount,
+                description: describeWithNote(
                   `Advance interest for committed shares (${sharesCount} ${sharesCount === 1 ? 'share' : 'shares'} @ ${interestRate}%)`,
+                  input.notes
+                ),
                 date: joinedDate,
               });
             }
@@ -1303,9 +1321,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
               sharesCount,
               paidNow: false,
               recordedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
-              notes:
-                input.notes?.trim() ||
-                'Pending advance interest payment (to be paid later)',
+              notes: input.notes?.trim() || PENDING_INTEREST_NOTE,
+              paymentDate: joinedDate,
             });
           }
         }

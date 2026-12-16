@@ -24,6 +24,16 @@ import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Modal } from '../components/common/Modal';
 import { EmptyState } from '../components/common/EmptyState';
+import { RecordShareInterestModal } from '../components/funds/RecordShareInterestModal';
+import { PaymentDateField } from '../components/common/PaymentDateField';
+import { SegmentedChoice } from '../components/common/SegmentedChoice';
+import {
+  PAYMENT_METHODS,
+  getSettlementDateError,
+  paymentMethodNote,
+  validatePaymentDate,
+  type PaymentMethod,
+} from '../utils/shareEntry';
 import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
 import { MemberDetailModal } from '../components/members/MemberDetailModal';
 import { getInitials } from '../components/members/MemberCard';
@@ -36,6 +46,12 @@ import {
   DEFAULT_SHARE_VALUE,
   toISODateString,
 } from '../utils/formatters';
+import {
+  calculateShareInterest,
+  isShareInterestEntry,
+  isShareSettlementEntry,
+  type ShareInterestAccount,
+} from '../services/shareInterestEngine';
 import type { FundEntry, ShareRequest, UserProfile } from '../types';
 import { cn } from '../utils/cn';
 
@@ -50,6 +66,7 @@ interface MemberCommittedRow {
   pendingAdvanceInterest: number;
   pendingRequests: ShareRequest[];
   monthlyInterestDue: number;
+  interest: ShareInterestAccount;
   interestPaidTotal: number;
   interestPaidThisMonth: number;
   interestPaymentsCount: number;
@@ -58,13 +75,10 @@ interface MemberCommittedRow {
   settledShares: number;
   paidUpShares: number;
   paidUpCapital: number;
-  interestStatus: 'paid_this_month' | 'due_this_month' | 'pending_advance' | 'settled';
+  interestStatus: 'interest_paid' | 'interest_due' | 'pending_advance' | 'settled';
   capitalStatus: 'unpaid' | 'partially_settled' | 'pending_activation' | 'fully_settled';
   settlementPercent: number;
 }
-
-const COMMITTED_INTEREST_RE = /(committed|share interest|advance interest)/i;
-const COMMITTED_SETTLEMENT_RE = /committed share.*settl/i;
 
 function matchesMember(
   entryMemberId: string | undefined,
@@ -111,7 +125,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 export const CommittedSharesPage: React.FC = () => {
-  const { currentUser, isTreasurer } = useAuth();
+  const { isTreasurer } = useAuth();
   const {
     members,
     fundEntries,
@@ -119,7 +133,6 @@ export const CommittedSharesPage: React.FC = () => {
     settings,
     reviewShareRequest,
     settleCommittedShares,
-    addFundEntry,
   } = useData();
   const { showToast } = useToast();
 
@@ -142,20 +155,18 @@ export const CommittedSharesPage: React.FC = () => {
     req: ShareRequest;
     action: 'approved' | 'rejected';
   } | null>(null);
+  const [pendingPaymentDate, setPendingPaymentDate] = useState(() => toISODateString(new Date()));
   const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
 
-  // Record Monthly Interest modal (2-step with final confirmation)
+  // Record Monthly Interest modal
   const [interestModalRow, setInterestModalRow] = useState<MemberCommittedRow | null>(null);
-  const [interestAmountInput, setInterestAmountInput] = useState('');
-  const [interestRefInput, setInterestRefInput] = useState('');
-  const [interestDateInput, setInterestDateInput] = useState(() => toISODateString(new Date()));
-  const [interestConfirmStep, setInterestConfirmStep] = useState(false);
-  const [isRecordingInterest, setIsRecordingInterest] = useState(false);
 
   // Settle Committed Capital modal (2-step with final confirmation)
   const [settleModalRow, setSettleModalRow] = useState<MemberCommittedRow | null>(null);
   const [settleSharesInput, setSettleSharesInput] = useState('');
   const [settleRefInput, setSettleRefInput] = useState('');
+  const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash');
+  const [settleDateInput, setSettleDateInput] = useState(() => toISODateString(new Date()));
   const [settleConfirmStep, setSettleConfirmStep] = useState(false);
   const [isSettling, setIsSettling] = useState(false);
 
@@ -170,10 +181,7 @@ export const CommittedSharesPage: React.FC = () => {
   const committedHistoryEntries = useMemo(() => {
     return fundEntries
       .filter((e) => {
-        if (e.direction !== 'inflow') return false;
-        if (e.type === 'deposit' && COMMITTED_INTEREST_RE.test(e.description || '')) return true;
-        if (e.type === 'contribution' && COMMITTED_SETTLEMENT_RE.test(e.description || '')) return true;
-        return false;
+        return isShareInterestEntry(e) || isShareSettlementEntry(e);
       })
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }, [fundEntries]);
@@ -211,9 +219,7 @@ export const CommittedSharesPage: React.FC = () => {
       const interestEntries = fundEntries
         .filter(
           (e) =>
-            e.type === 'deposit' &&
-            e.direction === 'inflow' &&
-            COMMITTED_INTEREST_RE.test(e.description || '') &&
+            isShareInterestEntry(e) &&
             matchesMember(e.memberId, e.memberName, member)
         )
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -231,9 +237,7 @@ export const CommittedSharesPage: React.FC = () => {
       // Settled committed capital contributions
       const settledEntries = fundEntries.filter(
         (e) =>
-          e.type === 'contribution' &&
-          e.direction === 'inflow' &&
-          COMMITTED_SETTLEMENT_RE.test(e.description || '') &&
+          isShareSettlementEntry(e) &&
           matchesMember(e.memberId, e.memberName, member)
       );
       const settledCapital =
@@ -271,17 +275,16 @@ export const CommittedSharesPage: React.FC = () => {
           ) * 100
         ) / 100;
 
+      const interest = calculateShareInterest({ member, fundEntries, monthlyRate, shareValue });
       const monthlyInterestDue =
-        activeCapital > 0
-          ? Math.round(activeCapital * (monthlyRate / 100) * 100) / 100
-          : 0;
+        interest.monthlyInterest ||
+        (activeCapital > 0 ? Math.round(activeCapital * (monthlyRate / 100) * 100) / 100 : 0);
 
       let interestStatus: MemberCommittedRow['interestStatus'];
-      if (activeShares > 0) {
-        interestStatus =
-          interestPaidThisMonth >= monthlyInterestDue && monthlyInterestDue > 0
-            ? 'paid_this_month'
-            : 'due_this_month';
+      if (interest.owed > 0) {
+        interestStatus = 'interest_due';
+      } else if (activeShares > 0) {
+        interestStatus = 'interest_paid';
       } else if (pendingShares > 0) {
         interestStatus = 'pending_advance';
       } else {
@@ -314,6 +317,7 @@ export const CommittedSharesPage: React.FC = () => {
         pendingAdvanceInterest,
         pendingRequests: memberPendingReqs,
         monthlyInterestDue,
+        interest,
         interestPaidTotal,
         interestPaidThisMonth,
         interestPaymentsCount: interestEntries.length,
@@ -330,9 +334,9 @@ export const CommittedSharesPage: React.FC = () => {
 
     // Sort: Interest Due first, then Pending Advance, then Active Paid, then Settled
     const priority: Record<MemberCommittedRow['interestStatus'], number> = {
-      due_this_month: 0,
+      interest_due: 0,
       pending_advance: 1,
-      paid_this_month: 2,
+      interest_paid: 2,
       settled: 3,
     };
     return rows.sort((a, b) => {
@@ -378,7 +382,9 @@ export const CommittedSharesPage: React.FC = () => {
         ) * 100
       ) / 100;
 
-    const interestDueCount = memberRows.filter((r) => r.interestStatus === 'due_this_month').length;
+    const interestOwed =
+      Math.round(memberRows.reduce((s, r) => s + r.interest.owed, 0) * 100) / 100;
+    const interestDueCount = memberRows.filter((r) => r.interestStatus === 'interest_due').length;
     const settledCount = memberRows.filter((r) => r.settledCapital > 0).length;
     const pendingMembersCount = memberRows.filter((r) => r.pendingShares > 0).length;
 
@@ -397,6 +403,7 @@ export const CommittedSharesPage: React.FC = () => {
       pendingCapital,
       pendingAdvanceInterest,
       interestDueCount,
+      interestOwed,
       settledCount,
     };
   }, [memberRows, pendingCommittedRequests, shareValue]);
@@ -406,7 +413,7 @@ export const CommittedSharesPage: React.FC = () => {
     return memberRows.filter((row) => {
       if (filter === 'active' && row.activeShares <= 0) return false;
       if (filter === 'pending' && row.pendingShares <= 0) return false;
-      if (filter === 'interest_due' && row.interestStatus !== 'due_this_month') return false;
+      if (filter === 'interest_due' && row.interestStatus !== 'interest_due') return false;
       if (filter === 'settled' && row.settledCapital <= 0) return false;
       if (!q) return true;
       return (
@@ -445,9 +452,9 @@ export const CommittedSharesPage: React.FC = () => {
             `${formatShares(row.activeShares)} active (${formatCurrency(row.activeCapital, currency)} unpaid)`
           );
           parts.push(
-            row.interestStatus === 'paid_this_month'
-              ? `Interest: PAID (${formatCurrency(row.interestPaidThisMonth, currency)} this mo)`
-              : `Interest: DUE (${formatCurrency(row.monthlyInterestDue, currency)}/mo)`
+            row.interestStatus === 'interest_paid'
+              ? `Interest: PAID${row.interest.nextDueDate ? ` (next ${formatCurrency(row.interest.nextDueAmount, currency)} on ${formatDate(row.interest.nextDueDate)})` : ''}`
+              : `Interest: OWES ${formatCurrency(row.interest.owed, currency)} since ${formatDate(row.interest.oldestUnpaidDate || '')}`
           );
         }
         if (row.pendingShares > 0) {
@@ -476,10 +483,10 @@ export const CommittedSharesPage: React.FC = () => {
     let message: string;
     if (row.pendingShares > 0 && row.activeShares === 0) {
       message = `Hi ${row.member.fullName}, friendly reminder from ${orgName}: your ${formatShares(row.pendingShares)} committed share request (${formatCurrency(row.pendingCapital, currency)}) is in Pending Payment status. Please settle the ${formatCurrency(row.pendingAdvanceInterest, currency)} (${formatPercent(monthlyRate)}) advance interest so we can activate your committed shares. Thank you!`;
-    } else if (row.interestStatus === 'due_this_month') {
-      message = `Hi ${row.member.fullName}, friendly reminder from ${orgName}: your monthly share interest of ${formatCurrency(row.monthlyInterestDue, currency)} (${formatPercent(monthlyRate)}) for your ${formatShares(row.activeShares)} committed shares (${formatCurrency(row.activeCapital, currency)} unpaid capital) is due this month. Please send your payment reference once settled. Thank you!`;
+    } else if (row.interestStatus === 'interest_due') {
+      message = `Hi ${row.member.fullName}, friendly reminder from ${orgName}: your committed share interest of ${formatCurrency(row.interest.owed, currency)} has been due since ${formatDate(row.interest.oldestUnpaidDate || '')} (${formatCurrency(row.monthlyInterestDue, currency)} per month, ${formatPercent(monthlyRate)} of your ${formatCurrency(row.activeCapital, currency)} unpaid shares).${row.interest.overdue > 0 ? ' Unpaid months earn no dividend points; paying by December 15 earns half back.' : ''} Please send your payment reference once settled. Thank you!`;
     } else {
-      message = `Hi ${row.member.fullName}, update from ${orgName}: you currently hold ${formatShares(row.activeShares)} active committed shares (${formatCurrency(row.activeCapital, currency)} unpaid capital). Your monthly interest (${formatCurrency(row.monthlyInterestDue, currency)}) is up to date for this month. Let us know anytime you'd like to settle your committed capital into paid-up shares. Thank you!`;
+      message = `Hi ${row.member.fullName}, update from ${orgName}: you currently hold ${formatShares(row.activeShares)} active committed shares (${formatCurrency(row.activeCapital, currency)} unpaid capital). Your monthly interest (${formatCurrency(row.monthlyInterestDue, currency)}) is up to date${row.interest.nextDueDate ? `; the next payment is due on ${formatDate(row.interest.nextDueDate)}` : ''}. Let us know anytime you'd like to settle your committed capital into paid-up shares. Thank you!`;
     }
 
     const ok = await copyToClipboard(message);
@@ -514,7 +521,8 @@ export const CommittedSharesPage: React.FC = () => {
         action,
         action === 'approved'
           ? 'Advance interest verified & activated by treasurer'
-          : 'Advance interest not paid / cancelled'
+          : 'Advance interest not paid / cancelled',
+        action === 'approved' ? pendingPaymentDate : undefined
       );
       showToast(
         action === 'approved'
@@ -530,53 +538,12 @@ export const CommittedSharesPage: React.FC = () => {
     }
   };
 
-  const openInterestModal = (row: MemberCommittedRow) => {
-    setInterestModalRow(row);
-    setInterestAmountInput(String(row.monthlyInterestDue));
-    setInterestRefInput('');
-    setInterestDateInput(toISODateString(new Date()));
-    setInterestConfirmStep(false);
-  };
-
-  const handleConfirmRecordInterest = async () => {
-    if (!interestModalRow) return;
-    const parsedAmount = Math.round(parseFloat(interestAmountInput) * 100) / 100;
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      showToast('Please enter a valid interest amount greater than 0.', 'error');
-      setInterestConfirmStep(false);
-      return;
-    }
-
-    setIsRecordingInterest(true);
-    try {
-      await addFundEntry({
-        type: 'deposit',
-        amount: parsedAmount,
-        direction: 'inflow',
-        memberId: interestModalRow.member.id,
-        memberName: interestModalRow.member.fullName,
-        recordedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
-        referenceNo: interestRefInput.trim() || undefined,
-        description: `Monthly share interest (${formatShares(interestModalRow.activeShares)} committed @ ${formatPercent(monthlyRate)})`,
-        date: interestDateInput || toISODateString(new Date()),
-      });
-      showToast(
-        `Recorded ${formatCurrency(parsedAmount, currency)} monthly share interest for ${interestModalRow.member.fullName}.`,
-        'success'
-      );
-      setInterestModalRow(null);
-      setInterestConfirmStep(false);
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to record monthly share interest.', 'error');
-    } finally {
-      setIsRecordingInterest(false);
-    }
-  };
-
   const openSettleModal = (row: MemberCommittedRow) => {
     setSettleModalRow(row);
     setSettleSharesInput(String(row.activeShares));
     setSettleRefInput('');
+    setSettleMethod('cash');
+    setSettleDateInput(toISODateString(new Date()));
     setSettleConfirmStep(false);
   };
 
@@ -599,6 +566,16 @@ export const CommittedSharesPage: React.FC = () => {
     );
   }, [settleModalRow, effectiveSettleShares]);
 
+  const settleDateError = settleModalRow
+    ? getSettlementDateError({
+        member: settleModalRow.member,
+        fundEntries,
+        shares: effectiveSettleShares,
+        date: settleDateInput,
+        shareValue,
+      })
+    : null;
+
   const handleConfirmSettlement = async () => {
     if (!settleModalRow || !settleCommittedShares || effectiveSettleShares <= 0) return;
     setIsSettling(true);
@@ -606,7 +583,9 @@ export const CommittedSharesPage: React.FC = () => {
       await settleCommittedShares(
         settleModalRow.member.id,
         effectiveSettleShares,
-        settleRefInput.trim() || undefined
+        settleRefInput.trim() || undefined,
+        paymentMethodNote(settleMethod),
+        settleDateInput
       );
       showToast(
         `Settled ${formatShares(effectiveSettleShares)} (${formatCurrency(settleCashAmount, currency)}) into Paid-Up Capital for ${settleModalRow.member.fullName}.`,
@@ -631,13 +610,13 @@ export const CommittedSharesPage: React.FC = () => {
 
   const renderInterestBadge = (row: MemberCommittedRow) => {
     switch (row.interestStatus) {
-      case 'paid_this_month':
+      case 'interest_paid':
         return (
           <Badge variant="emerald" size="sm" dot>
             Interest Paid
           </Badge>
         );
-      case 'due_this_month':
+      case 'interest_due':
         return (
           <Badge variant="rose" size="sm" dot>
             Interest Due
@@ -656,6 +635,27 @@ export const CommittedSharesPage: React.FC = () => {
           </Badge>
         );
     }
+  };
+
+  const renderInterestDetail = (row: MemberCommittedRow) => {
+    const { owed, overdue, oldestUnpaidDate, nextDueDate, nextDueAmount } = row.interest;
+    if (owed > 0) {
+      return (
+        <div
+          className="text-[11px] font-medium text-rose-700 dark:text-rose-400"
+          data-testid={`committed-interest-owed-${row.member.id}`}
+        >
+          Owes {formatCurrency(owed, currency)} since {formatDate(oldestUnpaidDate || '')}
+          {overdue > 0 && row.activeShares > 0 ? ' · losing dividend points' : ''}
+        </div>
+      );
+    }
+    if (!nextDueDate) return null;
+    return (
+      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+        Next: {formatCurrency(nextDueAmount, currency)} on {formatDate(nextDueDate)}
+      </div>
+    );
   };
 
   const renderCapitalBadge = (row: MemberCommittedRow) => {
@@ -789,9 +789,14 @@ export const CommittedSharesPage: React.FC = () => {
             {formatCurrency(kpis.expectedMonthlyInterest, currency)}
             <span className="text-xs font-normal text-zinc-500 ml-1">/mo</span>
           </div>
-          <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-            Paid this mo: {formatCurrency(kpis.collectedThisMonth, currency)}
-            {kpis.interestDueCount > 0 ? ` · ${kpis.interestDueCount} due` : ''}
+          <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+            <div>Paid this mo: {formatCurrency(kpis.collectedThisMonth, currency)}</div>
+            {kpis.interestOwed > 0 && (
+              <div className="text-rose-700 dark:text-rose-400">
+                Owed: {formatCurrency(kpis.interestOwed, currency)} ({kpis.interestDueCount}{' '}
+                {kpis.interestDueCount === 1 ? 'member' : 'members'})
+              </div>
+            )}
           </div>
         </div>
 
@@ -904,7 +909,10 @@ export const CommittedSharesPage: React.FC = () => {
                             variant="primary"
                             size="sm"
                             isLoading={isBusy}
-                            onClick={() => setPendingConfirm({ req, action: 'approved' })}
+                            onClick={() => {
+                              setPendingPaymentDate(toISODateString(new Date()));
+                              setPendingConfirm({ req, action: 'approved' });
+                            }}
                             data-testid={`committed-pending-activate-${req.id}`}
                             icon={<Check className="w-3.5 h-3.5" />}
                           >
@@ -1084,6 +1092,7 @@ export const CommittedSharesPage: React.FC = () => {
                                 <>No active interest</>
                               )}
                             </div>
+                            {renderInterestDetail(row)}
                             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
                               Total paid: {formatCurrency(row.interestPaidTotal, currency)}
                               {row.lastInterestPaidDate
@@ -1123,17 +1132,19 @@ export const CommittedSharesPage: React.FC = () => {
                         {/* Actions */}
                         <td className="py-3.5 px-4 align-top text-right">
                           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {isTreasurer && (row.activeShares > 0 || row.interest.owed > 0) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setInterestModalRow(row)}
+                                data-testid={`committed-record-interest-btn-${row.member.id}`}
+                                icon={<Banknote className="w-3.5 h-3.5" />}
+                              >
+                                Log Interest
+                              </Button>
+                            )}
                             {isTreasurer && row.activeShares > 0 && (
                               <>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => openInterestModal(row)}
-                                  data-testid={`committed-record-interest-btn-${row.member.id}`}
-                                  icon={<Banknote className="w-3.5 h-3.5" />}
-                                >
-                                  Log Interest
-                                </Button>
                                 <Button
                                   variant="primary"
                                   size="sm"
@@ -1230,6 +1241,7 @@ export const CommittedSharesPage: React.FC = () => {
                           currency
                         )}
                       </div>
+                      {renderInterestDetail(row)}
                       <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
                         Paid total: {formatCurrency(row.interestPaidTotal, currency)}
                       </div>
@@ -1246,17 +1258,19 @@ export const CommittedSharesPage: React.FC = () => {
                   )}
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {isTreasurer && (row.activeShares > 0 || row.interest.owed > 0) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => setInterestModalRow(row)}
+                        icon={<Banknote className="w-3.5 h-3.5" />}
+                      >
+                        Log Interest
+                      </Button>
+                    )}
                     {isTreasurer && row.activeShares > 0 && (
                       <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => openInterestModal(row)}
-                          icon={<Banknote className="w-3.5 h-3.5" />}
-                        >
-                          Log Interest
-                        </Button>
                         <Button
                           variant="primary"
                           size="sm"
@@ -1378,6 +1392,10 @@ export const CommittedSharesPage: React.FC = () => {
                 variant={pendingConfirm.action === 'approved' ? 'primary' : 'danger'}
                 size="sm"
                 isLoading={processingRequestId === pendingConfirm.req.id}
+                disabled={
+                  pendingConfirm.action === 'approved' &&
+                  Boolean(validatePaymentDate(pendingPaymentDate))
+                }
                 onClick={handleConfirmPendingRequest}
                 data-testid="committed-pending-confirm-btn"
               >
@@ -1439,192 +1457,27 @@ export const CommittedSharesPage: React.FC = () => {
                   </span>
                 </div>
               </div>
+
+              {action === 'approved' && (
+                <PaymentDateField
+                  id="committed-pending-date"
+                  label="Date the interest was paid"
+                  value={pendingPaymentDate}
+                  onChange={setPendingPaymentDate}
+                  error={validatePaymentDate(pendingPaymentDate)}
+                  hint="Monthly interest is counted from this day."
+                />
+              )}
             </div>
           );
         })()}
       </Modal>
 
-      {/* 2. Record Monthly Share Interest Modal (2-step with Final Confirmation) */}
-      <Modal
-        isOpen={Boolean(interestModalRow)}
-        onClose={() => {
-          if (!isRecordingInterest) {
-            setInterestModalRow(null);
-            setInterestConfirmStep(false);
-          }
-        }}
-        title={
-          interestConfirmStep
-            ? 'Confirm Monthly Share Interest Payment'
-            : 'Record Monthly Share Interest'
-        }
-        description={
-          interestModalRow
-            ? `${interestModalRow.member.fullName} · ${formatShares(interestModalRow.activeShares)} committed (${formatCurrency(interestModalRow.activeCapital, currency)})`
-            : undefined
-        }
-        size="sm"
-        footer={
-          interestModalRow ? (
-            <div className="flex items-center justify-end gap-2 w-full">
-              {interestConfirmStep ? (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isRecordingInterest}
-                    onClick={() => setInterestConfirmStep(false)}
-                    data-testid="committed-interest-back-btn"
-                  >
-                    Go Back
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    isLoading={isRecordingInterest}
-                    onClick={handleConfirmRecordInterest}
-                    data-testid="committed-interest-confirm-btn"
-                  >
-                    Confirm &amp; Record Payment
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setInterestModalRow(null)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      const val = parseFloat(interestAmountInput);
-                      if (!Number.isFinite(val) || val <= 0) {
-                        showToast('Enter a valid amount greater than 0.', 'error');
-                        return;
-                      }
-                      setInterestConfirmStep(true);
-                    }}
-                    data-testid="committed-interest-review-btn"
-                  >
-                    Review &amp; Confirm
-                  </Button>
-                </>
-              )}
-            </div>
-          ) : undefined
-        }
-      >
-        {interestModalRow && (
-          <div className="space-y-4" data-testid="committed-record-interest-modal">
-            {interestConfirmStep ? (
-              <>
-                <div className="flex items-start gap-2.5 p-3 rounded-xl border bg-amber-50/80 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200 text-xs">
-                  <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                  <span>
-                    Verify that you received{' '}
-                    <strong>{formatCurrency(parseFloat(interestAmountInput) || 0, currency)}</strong>{' '}
-                    from {interestModalRow.member.fullName}. This will record a treasury deposit inflow.
-                  </span>
-                </div>
-                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Member</span>
-                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                      {interestModalRow.member.fullName}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Interest Amount</span>
-                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                      {formatCurrency(parseFloat(interestAmountInput) || 0, currency)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Payment Date</span>
-                    <span className="font-mono text-zinc-900 dark:text-zinc-100">
-                      {formatDate(interestDateInput)}
-                    </span>
-                  </div>
-                  {interestRefInput.trim() && (
-                    <div className="flex justify-between">
-                      <span className="text-zinc-500">Reference #</span>
-                      <span className="font-mono text-zinc-900 dark:text-zinc-100">
-                        {interestRefInput.trim()}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="space-y-3">
-                <div>
-                  <label
-                    htmlFor="committed-interest-amount"
-                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Interest Amount ({currency})
-                  </label>
-                  <input
-                    id="committed-interest-amount"
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    value={interestAmountInput}
-                    onChange={(e) => setInterestAmountInput(e.target.value)}
-                    data-testid="committed-interest-amount-input"
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
-                  />
-                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Standard monthly rate ({formatPercent(monthlyRate)}):{' '}
-                    <span className="font-mono font-semibold">
-                      {formatCurrency(interestModalRow.monthlyInterestDue, currency)}
-                    </span>
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label
-                      htmlFor="committed-interest-date"
-                      className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-                    >
-                      Date Paid
-                    </label>
-                    <input
-                      id="committed-interest-date"
-                      type="date"
-                      value={interestDateInput}
-                      onChange={(e) => setInterestDateInput(e.target.value)}
-                      className="w-full px-3 py-2 text-sm font-mono rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="committed-interest-ref"
-                      className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-                    >
-                      Ref # (optional)
-                    </label>
-                    <input
-                      id="committed-interest-ref"
-                      type="text"
-                      value={interestRefInput}
-                      onChange={(e) => setInterestRefInput(e.target.value)}
-                      placeholder="Cash or GCash #"
-                      data-testid="committed-interest-ref-input"
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
+      {/* 2. Record Monthly Share Interest */}
+      <RecordShareInterestModal
+        member={interestModalRow?.member ?? null}
+        onClose={() => setInterestModalRow(null)}
+      />
 
       {/* 3. Settle Committed Capital Modal (2-step with Final Confirmation) */}
       <Modal
@@ -1682,7 +1535,7 @@ export const CommittedSharesPage: React.FC = () => {
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={effectiveSettleShares <= 0}
+                    disabled={effectiveSettleShares <= 0 || Boolean(settleDateError)}
                     onClick={() => setSettleConfirmStep(true)}
                     data-testid="committed-settle-review-btn"
                   >
@@ -1724,6 +1577,12 @@ export const CommittedSharesPage: React.FC = () => {
                     <span className="text-zinc-500">Remaining Committed</span>
                     <span className="font-mono text-zinc-900 dark:text-zinc-100">
                       {formatShares(Math.max(0, Math.round((settleModalRow.activeShares - effectiveSettleShares) * 100) / 100))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-zinc-500">Date Paid</span>
+                    <span className="font-mono text-zinc-900 dark:text-zinc-100">
+                      {formatDate(settleDateInput)} · {paymentMethodNote(settleMethod)}
                     </span>
                   </div>
                   {settleRefInput.trim() && (
@@ -1781,6 +1640,22 @@ export const CommittedSharesPage: React.FC = () => {
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
                   />
                 </div>
+
+                <SegmentedChoice
+                  label="Paid by"
+                  name="committed-settle-method"
+                  value={settleMethod}
+                  onChange={setSettleMethod}
+                  options={PAYMENT_METHODS.map((m) => ({ value: m.value, label: m.label }))}
+                />
+
+                <PaymentDateField
+                  id="committed-settle-date"
+                  label="Date paid"
+                  value={settleDateInput}
+                  onChange={setSettleDateInput}
+                  error={settleDateError}
+                />
 
                 <div>
                   <label

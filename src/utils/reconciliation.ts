@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { calculateLoanSummary } from '../services/interestEngine';
 import { DEFAULT_SHARE_VALUE } from './formatters';
+import { calculateShareInterest } from '../services/shareInterestEngine';
 import { roundMoney, subtractMoney, sumMoney } from './money';
 
 export type ReconciliationSeverity = 'error' | 'warning';
@@ -121,7 +122,8 @@ export function reconcileBooks({
   const duplicateReferences = new Set<string>();
   for (const entry of fundEntries) {
     const reference = (entry.referenceNo || '').trim().toUpperCase();
-    if (!reference) continue;
+    // Dividend rows share one reference per cycle by design.
+    if (!reference || /^DIV-(DED|PAY)-/.test(reference)) continue;
     const previous = seenReferences.get(reference);
     if (previous && previous.type === entry.type) {
       duplicateReferences.add(reference);
@@ -223,6 +225,25 @@ export function reconcileBooks({
     });
   }
 
+  // The monthly interest is worked out from the ledger, so it must agree with the
+  // committed shares kept on the member's profile.
+  const monthlyRate = settings.defaultMonthlyInterestRate ?? 10;
+  const commitmentLedgerGaps = members.flatMap((m) => {
+    const account = calculateShareInterest({ member: m, fundEntries, monthlyRate, shareValue });
+    const onProfile = m.committedCapital || (m.committedShares || 0) * shareValue;
+    return Math.abs(account.activeCapital - onProfile) > 1
+      ? [`${m.fullName}: ledger ₱${account.activeCapital} vs profile ₱${onProfile}`]
+      : [];
+  });
+  if (commitmentLedgerGaps.length > 0) {
+    issues.push({
+      id: 'commitment-ledger-gap',
+      severity: 'warning',
+      title: `${commitmentLedgerGaps.length} member ${commitmentLedgerGaps.length === 1 ? 'commitment does' : 'commitments do'} not match the ledger`,
+      detail: commitmentLedgerGaps.slice(0, 3).join('; '),
+    });
+  }
+
   const invalidShareRequests = shareRequests.filter((r) => {
     if (!Number.isFinite(r.sharesCount) || r.sharesCount <= 0) return true;
 
@@ -264,7 +285,7 @@ export function reconcileBooks({
   }
 
   // --- Dividends ----------------------------------------------------------
-  if (dividendSummary && dividendSummary.totalShares > 0) {
+  if (dividendSummary && dividendSummary.totalPoints > 0) {
     const hasDeductions = fundEntries.some(
       (e) =>
         e.type === 'adjustment' &&

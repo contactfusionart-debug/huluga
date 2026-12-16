@@ -14,6 +14,7 @@ import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { calculateLoanSummary } from '../../services/interestEngine';
 import { calculateDividendSummary } from '../../services/dividendEngine';
+import { calculateShareInterest } from '../../services/shareInterestEngine';
 import {
   formatCurrency,
   formatDate,
@@ -137,6 +138,13 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
         r.memberName.trim().toLowerCase() === member.fullName.trim().toLowerCase()
     );
 
+    const shareInterest = calculateShareInterest({
+      member,
+      fundEntries,
+      monthlyRate: settings.defaultMonthlyInterestRate ?? 10,
+      shareValue,
+    });
+
     const isGoodStanding = activeLoans.length === 0 && totalPayoff <= 0;
 
     return {
@@ -152,7 +160,13 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
       totalUnpaidInterest,
       totalPayoff,
       ownershipPercent: dividendRow?.ownershipPercent ?? 0,
+      dividendPoints: dividendRow?.points ?? 0,
+      dividendPercent: dividendRow?.dividendPercent ?? 0,
       estimatedDividend: dividendRow?.dividendEarned ?? 0,
+      loanDeduction: dividendRow?.loanDeduction ?? 0,
+      netPayout: dividendRow?.netPayout ?? 0,
+      dividendDate: dividendSummary.cycleEnd,
+      shareInterest,
       estimatedYearEndReturn: dividendRow?.totalYearEndReturn ?? paidShareCapital,
       isGoodStanding,
     };
@@ -175,8 +189,21 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
             `- Committed Share Capital (Unpaid · Not On Hand): ${formatCurrency(statement.committedCapital, currency)} (${formatShares(statement.committedShares)})`,
           ]
         : []),
+      ...(statement.committedShares > 0 || statement.shareInterest.owed > 0
+        ? [
+            `- Committed Share Interest Owed: ${formatCurrency(statement.shareInterest.owed, currency)}`,
+            ...(statement.shareInterest.nextDueDate
+              ? [
+                  `- Next Share Interest: ${formatCurrency(statement.shareInterest.nextDueAmount, currency)} on ${formatDate(statement.shareInterest.nextDueDate)}`,
+                ]
+              : []),
+          ]
+        : []),
       `- Pool Ownership: ${statement.ownershipPercent.toFixed(1)}%`,
-      `- Est. Year-End Dividend: ${formatCurrency(statement.estimatedDividend, currency)}`,
+      `- Dividend Points: ${statement.dividendPoints} (${statement.dividendPercent.toFixed(1)}% of all points)`,
+      `- Est. Dividend (${formatDate(statement.dividendDate)}): ${formatCurrency(statement.estimatedDividend, currency)}`,
+      `- Less Unpaid Loan: ${formatCurrency(statement.loanDeduction, currency)}`,
+      `- Est. Net Payout: ${formatCurrency(statement.netPayout, currency)}`,
       ``,
       `LOAN STANDING`,
       `- Active Loans: ${statement.activeLoans.length}`,
@@ -308,10 +335,35 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
                   </dd>
                 </div>
               )}
+              {(statement.committedShares > 0 || statement.shareInterest.owed > 0) && (
+                <div className="flex justify-between gap-3" data-testid="statement-share-interest">
+                  <dt className="text-zinc-500 dark:text-zinc-400">Share Interest</dt>
+                  <dd
+                    className={cn(
+                      'font-mono font-medium text-right',
+                      statement.shareInterest.owed > 0
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-zinc-900 dark:text-zinc-100'
+                    )}
+                  >
+                    {statement.shareInterest.owed > 0
+                      ? `${formatCurrency(statement.shareInterest.owed, currency)} owed`
+                      : statement.shareInterest.nextDueDate
+                        ? `Paid · next ${formatDate(statement.shareInterest.nextDueDate)}`
+                        : 'Paid'}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-zinc-500 dark:text-zinc-400">Pool Ownership</dt>
                 <dd className="font-mono font-medium text-zinc-900 dark:text-zinc-100">
                   {statement.ownershipPercent.toFixed(1)}%
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-zinc-500 dark:text-zinc-400">Dividend Points</dt>
+                <dd className="font-mono font-medium text-zinc-900 dark:text-zinc-100">
+                  {statement.dividendPoints} ({statement.dividendPercent.toFixed(1)}%)
                 </dd>
               </div>
               <div className="flex justify-between">
@@ -320,6 +372,14 @@ export const MemberStatementModal: React.FC<MemberStatementModalProps> = ({
                   {formatCurrency(statement.estimatedDividend, currency)}
                 </dd>
               </div>
+              {statement.loanDeduction > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-zinc-500 dark:text-zinc-400">Est. Net Payout (after loan)</dt>
+                  <dd className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                    {formatCurrency(statement.netPayout, currency)}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
 

@@ -284,6 +284,7 @@ export interface AppSettings {
   treasuryReservePercent?: number;
   /** Max percentage of total fund pool any single borrower may hold (0 = disabled). */
   maxPoolConcentrationPercent?: number;
+  /** No longer used: the cycle now follows the date (December 16 to December 15). */
   cycleYear?: number;
   treasurerFeePercent?: number;
   customDividendFees?: DividendFee[];
@@ -296,15 +297,37 @@ export interface MemberDividendRow {
   memberName: string;
   username: string;
   capitalContributed: number;
+  /** Paid shares plus committed shares. */
   shares: number;
+  paidShares: number;
+  committedShares: number;
+  /** Dividend points: 1 per share per month, less for late or unpaid share interest. */
+  points: number;
+  /** Points missed because monthly share interest was late or unpaid. */
+  lostPoints: number;
+  /** The member's part of all points, which is their part of the dividend. */
+  dividendPercent: number;
+  shareInterestOverdue: number;
   ownershipPercent: number;
   dividendEarned: number;
   totalYearEndReturn: number;
   unpaidDebtBalance?: number;
+  /** Loan amount taken from the dividend, recorded or still to be recorded. */
+  loanDeduction: number;
+  /** Part of `loanDeduction` not recorded yet. */
+  loanToDeduct: number;
+  /** Dividend less the unpaid loan: what the member receives on December 15. */
+  netPayout: number;
+  paidOut: number;
+  remainingPayout: number;
 }
 
 export interface DividendSummary {
   cycleYear: number;
+  cycleStart: string;
+  cycleEnd: string;
+  /** True from December 15 of the cycle year on. */
+  isPayoutOpen: boolean;
   loanInterestRevenue?: number;
   shareInterestRevenue?: number;
   grossInterestRevenue: number;
@@ -320,6 +343,11 @@ export interface DividendSummary {
   totalFees: number;
   netDistributableRevenue: number;
   totalShares: number;
+  totalPoints: number;
+  lostPoints: number;
+  /** Months of the cycle that have started, 12 once it is finished. */
+  monthsCounted: number;
+  /** Dividend of one share that earned every point so far. */
   dividendPerShare: number;
   memberRows: MemberDividendRow[];
 }

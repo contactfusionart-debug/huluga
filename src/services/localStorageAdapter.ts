@@ -22,9 +22,16 @@ import type {
   AppSettings,
 } from '../types';
 import type { DatabaseAdapter } from './databaseAdapter';
+import {
+  PENDING_INTEREST_NOTE,
+  getSettlementDateError,
+  noteAfterPayment,
+  validatePaymentDate,
+} from '../utils/shareEntry';
 import { getInitialMockData } from './mockData';
 import { calculateLoanSummary, parseLocalDate } from './interestEngine';
 import { toISODateString } from '../utils/formatters';
+import { SHARE_LEDGER_CATEGORY, describeWithNote } from './shareInterestEngine';
 import {
   appendFundEntryAuditEvent,
   getRestoreBlockReason,
@@ -399,6 +406,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     interestRate?: number;
     referenceNo?: string;
     notes?: string;
+    requestedDate?: string;
   }): Promise<ShareRequest> {
     const sharesCount = Math.round(Number(input.sharesCount) * 100) / 100;
     if (!Number.isFinite(sharesCount) || sharesCount <= 0 || sharesCount > 500) {
@@ -433,7 +441,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       status: 'pending',
       referenceNo: input.referenceNo?.trim() || undefined,
       notes: input.notes?.trim() || undefined,
-      requestedDate: toISODateString(new Date()),
+      requestedDate: input.requestedDate || toISODateString(new Date()),
     };
     requests.unshift(newReq);
     this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify(requests));
@@ -459,7 +467,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     id: string,
     action: 'approved' | 'rejected',
     reviewerName: string,
-    reviewNotes?: string
+    reviewNotes?: string,
+    paymentDate: string = toISODateString(new Date())
   ): Promise<ShareRequest> {
     const requests = await this.getShareRequests();
     const req = requests.find((r) => r.id === id);
@@ -469,6 +478,9 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     }
 
     if (action === 'approved') {
+      const dateError = validatePaymentDate(paymentDate);
+      if (dateError) throw new Error(dateError);
+
       if (req.requestType === 'committed') {
         const committedCapitalAdd = Math.round(req.sharesCount * req.perShareValue * 100) / 100;
         const profiles = await this.getProfiles();
@@ -494,10 +506,13 @@ export class LocalStorageAdapter implements DatabaseAdapter {
           memberId: req.memberId,
           memberName: req.memberName,
           recordedBy: reviewerName,
-          description:
-            req.notes?.trim() ||
+          category: SHARE_LEDGER_CATEGORY.advanceInterest,
+          sharesCount: req.sharesCount,
+          description: describeWithNote(
             `Advance interest for committed shares (${req.sharesCount} ${req.sharesCount === 1 ? 'share' : 'shares'} @ ${rateLabel}%)`,
-          date: toISODateString(new Date()),
+            noteAfterPayment(req.notes)
+          ),
+          date: paymentDate,
           referenceNo: req.referenceNo,
         });
         req.fundEntryId = entry.id;
@@ -513,7 +528,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
           description:
             req.notes?.trim() ||
             `Verified share contribution (${req.sharesCount} ${req.sharesCount === 1 ? 'share' : 'shares'} @ ₱${req.perShareValue}/share)`,
-          date: toISODateString(new Date()),
+          date: paymentDate,
           referenceNo: req.referenceNo,
         });
         req.fundEntryId = entry.id;
@@ -598,7 +613,9 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     recordedBy: string;
     referenceNo?: string;
     notes?: string;
+    paymentDate?: string;
   }): Promise<FundEntry> {
+    const paymentDate = input.paymentDate || toISODateString(new Date());
     const profiles = await this.getProfiles();
     const profile = profiles.find((p) => p.id === input.memberId);
     if (!profile) throw new Error('Member profile not found.');
@@ -617,6 +634,14 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     if (!Number.isFinite(settleShares) || settleShares <= 0 || settleShares > currentShares) {
       throw new Error(`Shares to settle must be greater than 0 and at most ${currentShares}.`);
     }
+    const dateError = getSettlementDateError({
+      member: profile,
+      fundEntries: (await this.getFundEntries()).filter((e) => !e.voided),
+      shares: settleShares,
+      date: paymentDate,
+      shareValue,
+    });
+    if (dateError) throw new Error(dateError);
 
     let settleCapital: number;
     if (settleShares >= currentShares) {
@@ -642,10 +667,12 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       memberId: profile.id,
       memberName: profile.fullName,
       recordedBy: input.recordedBy || 'Treasurer',
-      description:
-        input.notes?.trim() ||
+      category: SHARE_LEDGER_CATEGORY.settlement,
+      description: describeWithNote(
         `Committed share capital settled (${settleShares} ${settleShares === 1 ? 'share' : 'shares'} converted to paid-up capital)`,
-      date: toISODateString(new Date()),
+        input.notes
+      ),
+      date: paymentDate,
       referenceNo: input.referenceNo?.trim() || undefined,
     });
   }
@@ -658,7 +685,11 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     recordedBy: string;
     referenceNo?: string;
     notes?: string;
+    paymentDate?: string;
   }): Promise<ShareRequest> {
+    const paymentDate = input.paymentDate || toISODateString(new Date());
+    const dateError = validatePaymentDate(paymentDate);
+    if (dateError) throw new Error(dateError);
     const settings = await this.getSettings();
     const perShareValue = settings.shareValue || 2000;
     const interestRate = settings.defaultMonthlyInterestRate ?? 10.0;
@@ -675,7 +706,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
         input.notes?.trim() ||
         (input.paidNow
           ? undefined
-          : 'Pending advance interest payment (to be paid later)'),
+          : PENDING_INTEREST_NOTE),
+      requestedDate: paymentDate,
     });
 
     if (input.paidNow) {
@@ -683,7 +715,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
         createdReq.id,
         'approved',
         input.recordedBy || 'Treasurer',
-        'Advance interest paid upfront'
+        'Advance interest paid upfront',
+        paymentDate
       );
     }
 

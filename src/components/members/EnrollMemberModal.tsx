@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { UserPlus, Minus, Plus, AlertCircle, KeyRound } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
+import { PaymentDateField } from '../common/PaymentDateField';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -9,7 +10,9 @@ import {
   formatPercent,
   DEFAULT_SHARE_VALUE,
   generateMemberCredentials,
+  toISODateString,
 } from '../../utils/formatters';
+import { validatePaymentDate } from '../../utils/shareEntry';
 import { cn } from '../../utils/cn';
 
 /** What the member hands over on enrollment day. */
@@ -26,7 +29,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
 
   const currency = settings?.currencySymbol || '₱';
   const shareValue = settings?.shareValue || DEFAULT_SHARE_VALUE;
-  const monthlyRate = settings?.defaultMonthlyInterestRate ?? 5.0;
+  const monthlyRate = settings?.defaultMonthlyInterestRate ?? 10.0;
   const defaultLoanLimit = settings?.memberLoanLimit ?? 50000;
 
   const [firstName, setFirstName] = useState('');
@@ -38,6 +41,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
   const [creditLimit, setCreditLimit] = useState<string>('');
   const [paymentToday, setPaymentToday] = useState<PaymentToday>('full');
   const [notes, setNotes] = useState('');
+  const [joinedDate, setJoinedDate] = useState(() => toISODateString(new Date()));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,6 +102,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
     setCreditLimit('');
     setPaymentToday('full');
     setNotes('');
+    setJoinedDate(toISODateString(new Date()));
     setError(null);
   };
 
@@ -114,6 +119,12 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
 
     if (!firstName.trim() || !lastName.trim()) {
       setError('First name and last name are required.');
+      return;
+    }
+
+    const dateError = validatePaymentDate(joinedDate);
+    if (dateError) {
+      setError(dateError);
       return;
     }
 
@@ -139,6 +150,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
             ? parsedCreditLimit
             : undefined,
         notes: notes.trim() || undefined,
+        joinedDate,
       });
 
       showToast(
@@ -163,7 +175,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
       isOpen={isOpen}
       onClose={handleClose}
       title="Enroll New Member"
-      description="Add the member's details, their shares, and what they are paying today."
+      description="Add the member's details, their shares, and what they are paying."
       size="lg"
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
@@ -365,7 +377,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
 
           <fieldset>
             <legend className="mb-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              What is the member paying today?
+              What is the member paying?
             </legend>
             <div className="rounded-lg border border-zinc-300 dark:border-zinc-700 divide-y divide-zinc-200 dark:divide-zinc-700 overflow-hidden">
               {paymentOptions.map((option) => {
@@ -406,6 +418,15 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
               })}
             </div>
           </fieldset>
+
+          <PaymentDateField
+            id="enroll-date"
+            label={paymentToday === 'none' ? 'Date joined' : 'Date joined and paid'}
+            value={joinedDate}
+            onChange={setJoinedDate}
+            error={validatePaymentDate(joinedDate)}
+            testId="enroll-date-input"
+          />
         </div>
 
         {/* Optional details */}

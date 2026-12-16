@@ -450,7 +450,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
         });
 
         if (error) {
-          return { success: false, error: error.message };
+          // The database refuses a username the treasurer has already enrolled.
+          const isReserved = /database error saving new user|reserved for an enrolled/i.test(error.message);
+          return {
+            success: false,
+            error: isReserved
+              ? 'This username belongs to an enrolled member. If it is yours, sign in with the password your treasurer gave you.'
+              : error.message,
+          };
         }
 
         if (!data.session) {

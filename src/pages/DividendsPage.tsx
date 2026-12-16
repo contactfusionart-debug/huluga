@@ -9,18 +9,27 @@ import {
   Save,
   Calendar,
   Coins,
+  HandCoins,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { calculateDividendSummary } from '../services/dividendEngine';
 import { calculateLoanSummary, allocatePayment } from '../services/interestEngine';
+import { SHARE_LEDGER_CATEGORY } from '../services/shareInterestEngine';
+import {
+  dividendDeductionReference,
+  dividendPayoutReference,
+  getCycleYearForDate,
+  getDividendCycle,
+} from '../utils/dividendCycle';
+import { subtractMoney, sumMoney } from '../utils/money';
 import {
   formatCurrency,
+  formatDate,
   formatPercent,
   formatShares,
   toISODateString,
-  DEFAULT_SHARE_VALUE,
 } from '../utils/formatters';
 import { StatCard } from '../components/common/StatCard';
 import { ProgressBar } from '../components/common/ProgressBar';
@@ -32,15 +41,20 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '.
 import { EmptyState } from '../components/common/EmptyState';
 import type { DividendFee, MemberDividendRow } from '../types';
 
+const trimShares = (n: number) => String(Math.round(n * 100) / 100);
+
+/** Days after December 15 during which an unfinished payout still opens first. */
+const PAYOUT_FOLLOW_UP_DAYS = 31;
+
 export const DividendsPage: React.FC = () => {
   const { currentUser, isTreasurer } = useAuth();
   const { members, fundEntries, loans, settings, updateSettings, recordPayment, addFundEntry } = useData();
   const { showToast } = useToast();
 
   const currency = settings?.currencySymbol || '₱';
-  const shareValue = settings?.shareValue || DEFAULT_SHARE_VALUE;
 
-  const [cycleYear, setCycleYear] = useState<number>(settings?.cycleYear ?? 2026);
+  // null = not chosen yet, so the page picks the cycle that needs attention.
+  const [chosenYear, setChosenYear] = useState<number | null>(null);
   const [treasurerFeePercent, setTreasurerFeePercent] = useState<number>(
     settings?.treasurerFeePercent ?? 10
   );
@@ -58,20 +72,53 @@ export const DividendsPage: React.FC = () => {
   const [deductAmount, setDeductAmount] = useState<string>('');
   const [isDeducting, setIsDeducting] = useState(false);
 
+  // December 15 payout modal state
+  const [payoutRow, setPayoutRow] = useState<MemberDividendRow | null>(null);
+  const [isPayingOut, setIsPayingOut] = useState(false);
+
   useEffect(() => {
-    setCycleYear(settings?.cycleYear ?? 2026);
     setTreasurerFeePercent(settings?.treasurerFeePercent ?? 10);
   }, [settings]);
 
+  const currentCycleYear = getCycleYearForDate(new Date());
+
+  const availableYears = useMemo(() => {
+    const years = fundEntries.map((e) => getCycleYearForDate(e.date)).filter(Number.isFinite);
+    const first = Math.min(currentCycleYear, ...years);
+    return Array.from({ length: currentCycleYear - first + 1 }, (_, i) => currentCycleYear - i);
+  }, [fundEntries, currentCycleYear]);
+
+  const defaultYear = useMemo(() => {
+    const previous = currentCycleYear - 1;
+    const daysSinceEnd =
+      (Date.now() - new Date(`${getDividendCycle(previous).endDate}T00:00:00`).getTime()) / 86400000;
+    if (daysSinceEnd > PAYOUT_FOLLOW_UP_DAYS) return currentCycleYear;
+    const summary = calculateDividendSummary({
+      members,
+      fundEntries,
+      loans,
+      settings,
+      cycleYear: previous,
+    });
+    return summary.memberRows.some((r) => r.remainingPayout > 0 || r.loanToDeduct > 0)
+      ? previous
+      : currentCycleYear;
+  }, [members, fundEntries, loans, settings, currentCycleYear]);
+
+  const cycleYear = chosenYear ?? defaultYear;
+
   const dividendSummary = useMemo(
+    () => calculateDividendSummary({ members, fundEntries, loans, settings, cycleYear }),
+    [members, fundEntries, loans, settings, cycleYear]
+  );
+
+  const cashOnHand = useMemo(
     () =>
-      calculateDividendSummary({
-        members,
-        fundEntries,
-        loans,
-        settings,
-      }),
-    [members, fundEntries, loans, settings]
+      subtractMoney(
+        sumMoney(fundEntries.filter((e) => e.direction === 'inflow').map((e) => e.amount)),
+        sumMoney(fundEntries.filter((e) => e.direction === 'outflow').map((e) => e.amount))
+      ),
+    [fundEntries]
   );
 
   const handleSaveFeePolicy = async (e: React.FormEvent) => {
@@ -79,23 +126,17 @@ export const DividendsPage: React.FC = () => {
     if (!isTreasurer) return;
 
     const cleanPercent = Number(treasurerFeePercent);
-    const cleanYear = Number(cycleYear);
     if (isNaN(cleanPercent) || cleanPercent < 0 || cleanPercent > 100) {
       showToast('Treasurer handling fee must be between 0% and 100%.', 'error');
-      return;
-    }
-    if (isNaN(cleanYear) || cleanYear < 2000 || cleanYear > 2100) {
-      showToast('Please enter a valid cycle year.', 'error');
       return;
     }
 
     setIsSavingPolicy(true);
     try {
       await updateSettings({
-        cycleYear: cleanYear,
         treasurerFeePercent: cleanPercent,
       });
-      showToast('Annual cycle & treasurer fee updated.', 'success');
+      showToast('Treasurer fee updated.', 'success');
     } catch (err: any) {
       showToast(err?.message || 'Failed to update dividend policy.', 'error');
     } finally {
@@ -211,7 +252,7 @@ export const DividendsPage: React.FC = () => {
     if (firstLoan) {
       setSelectedLoanId(firstLoan.id);
       const summary = calculateLoanSummary(firstLoan);
-      const suggested = Math.round(Math.min(summary.totalPayoffAmount, row.totalYearEndReturn) * 100) / 100;
+      const suggested = Math.round(Math.min(summary.totalPayoffAmount, row.loanToDeduct) * 100) / 100;
       setDeductAmount(suggested > 0 ? String(suggested) : '');
     } else {
       setSelectedLoanId('');
@@ -235,6 +276,7 @@ export const DividendsPage: React.FC = () => {
     }
 
     setIsDeducting(true);
+    setChosenYear(cycleYear);
     try {
       const { loan, summary } = activeSelectedLoan;
       const allocation = allocatePayment(
@@ -247,7 +289,7 @@ export const DividendsPage: React.FC = () => {
         ? `Co-Maker (${coMakerDividendRow?.memberName || loan.coMakerName}) Profit Share Only`
         : `Borrower (${deductMemberRow.memberName}) Year-End Share`;
       const todayDate = toISODateString(new Date());
-      const refNo = `DIV-DED-${cycleYear}-${isCoMaker ? 'COMAKER' : 'BORROWER'}`;
+      const refNo = `${dividendDeductionReference(cycleYear)}-${isCoMaker ? 'COMAKER' : 'BORROWER'}`;
 
       await recordPayment({
         loanId: loan.id,
@@ -291,6 +333,47 @@ export const DividendsPage: React.FC = () => {
     }
   };
 
+  const handleConfirmPayout = async () => {
+    if (!payoutRow) return;
+    const amount = payoutRow.remainingPayout;
+    if (amount <= 0 || amount > cashOnHand) return;
+
+    setIsPayingOut(true);
+    setChosenYear(cycleYear);
+    try {
+      // A later top-up gets its own number so it is easy to tell apart in the ledger.
+      const prefix = dividendPayoutReference(cycleYear);
+      const earlier = fundEntries.filter(
+        (e) => e.memberId === payoutRow.memberId && e.referenceNo?.startsWith(prefix)
+      ).length;
+      await addFundEntry({
+        type: 'adjustment',
+        category: SHARE_LEDGER_CATEGORY.dividendPayout,
+        amount,
+        direction: 'outflow',
+        memberId: payoutRow.memberId,
+        memberName: payoutRow.memberName,
+        recordedBy: currentUser?.fullName || currentUser?.id || 'Treasurer',
+        description: `Dividend payout ${cycleYear} (${formatShares(payoutRow.shares)})`,
+        date: toISODateString(new Date()),
+        referenceNo: earlier > 0 ? `${prefix}-${earlier + 1}` : prefix,
+      });
+      showToast(
+        `Recorded ${formatCurrency(amount, currency)} dividend payout for ${payoutRow.memberName}.`,
+        'success'
+      );
+      setPayoutRow(null);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to record the dividend payout.', 'error');
+    } finally {
+      setIsPayingOut(false);
+    }
+  };
+
+  const totalPaidOut = sumMoney(dividendSummary.memberRows.map((r) => r.paidOut));
+  const totalToPay = sumMoney(dividendSummary.memberRows.map((r) => r.remainingPayout));
+  const canSeeLoan = (row: MemberDividendRow) => isTreasurer || row.memberId === currentUser?.id;
+
   return (
     <div className="space-y-6" data-testid="dividends-page">
       {/* Header */}
@@ -301,13 +384,30 @@ export const DividendsPage: React.FC = () => {
               Year-End Dividend Distribution
             </h1>
             <Badge variant="indigo" size="sm" dot className="font-mono">
-              {dividendSummary.cycleYear} 1-Year Cycle
+              {dividendSummary.cycleYear} Cycle
             </Badge>
           </div>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Annual loan &amp; committed share interest revenue divided across all paid-up member shares ({formatCurrency(shareValue, currency)}/share), less treasurer handling and operational fees.
+            Interest earned from {formatDate(dividendSummary.cycleStart)} to {formatDate(dividendSummary.cycleEnd)}, less fees, shared by points. Distributed every December 15.
           </p>
         </div>
+        <label className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 shrink-0">
+          <Calendar className="w-4 h-4 text-zinc-400" aria-hidden="true" />
+          Dividend cycle
+          <select
+            value={cycleYear}
+            onChange={(e) => setChosenYear(Number(e.target.value))}
+            data-testid="dividend-cycle-select"
+            className="px-3 py-2 text-sm font-mono rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
+          >
+            {availableYears.map((year) => (
+              <option key={year} value={year}>
+                {year}
+                {year === currentCycleYear ? ' (current)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {/* Top 4 Summary StatCards */}
@@ -342,7 +442,7 @@ export const DividendsPage: React.FC = () => {
         <StatCard
           title="Dividend Per Share"
           value={formatCurrency(dividendSummary.dividendPerShare, currency)}
-          subtitle={`Across ${formatShares(dividendSummary.totalShares)}`}
+          subtitle={`Per share with full points (${dividendSummary.monthsCounted} of 12 months)`}
           icon={<PieChart className="w-4 h-4" />}
         />
       </div>
@@ -357,7 +457,7 @@ export const DividendsPage: React.FC = () => {
             How Your Dividend Is Computed
           </span>
           <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-            ({formatCurrency(dividendSummary.grossInterestRevenue, currency)} − {formatCurrency(dividendSummary.totalFees, currency)}) ÷ {formatShares(dividendSummary.totalShares)} = {formatCurrency(dividendSummary.dividendPerShare, currency)}/share
+            ({formatCurrency(dividendSummary.grossInterestRevenue, currency)} − {formatCurrency(dividendSummary.totalFees, currency)}) ÷ {trimShares(dividendSummary.totalPoints)} points
           </span>
         </div>
         <ProgressBar
@@ -369,45 +469,43 @@ export const DividendsPage: React.FC = () => {
           variant="emerald"
           size="md"
         />
+        <ol className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400 list-decimal list-inside">
+          <li>
+            Every share can earn 1 point a month, starting the month it was bought or committed.
+          </li>
+          <li>
+            Paid shares always earn the point. Committed shares earn 1 when the monthly interest is paid within 7 days of its due date, ½ when paid later, and 0 while unpaid.
+          </li>
+          <li>
+            Total interest earned, less the treasurer fee and other fees, is divided by everyone&apos;s points.
+          </li>
+          <li>The member&apos;s own unpaid loan is taken out. What is left is the net payout.</li>
+        </ol>
+        {dividendSummary.lostPoints > 0 && (
+          <p
+            className="text-xs font-medium text-amber-800 dark:text-amber-300"
+            data-testid="dividend-lost-note"
+          >
+            {trimShares(dividendSummary.lostPoints)} points were lost to late or unpaid monthly interest. Their part of the dividend goes to everyone by points.{dividendSummary.isPayoutOpen ? '' : ' Paying a missed month by December 15 earns half of it back.'}
+          </p>
+        )}
       </div>
 
       {/* Fee & Deduction Configuration */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Treasurer Handling Fee & Cycle Year */}
+        {/* Left: Treasurer Handling Fee */}
         <Card className="lg:col-span-1">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Percent className="w-4 h-4 text-zinc-500" />
-              Handling Fee & Cycle
+              Treasurer Fee
             </CardTitle>
             <CardDescription>
-              Set the 1-year cycle and treasurer handling fee deducted from gross interest revenue.
+              Taken from the total interest before it is shared.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSaveFeePolicy} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="cycle-year-input"
-                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-                >
-                  Cycle Year
-                </label>
-                <div className="relative">
-                  <Calendar className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
-                  <input
-                    id="cycle-year-input"
-                    type="number"
-                    min="2000"
-                    max="2100"
-                    value={cycleYear}
-                    disabled={!isTreasurer || isSavingPolicy}
-                    onChange={(e) => setCycleYear(parseInt(e.target.value, 10) || 2026)}
-                    className="w-full pl-9 pr-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 disabled:opacity-60"
-                  />
-                </div>
-              </div>
-
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label
@@ -608,7 +706,11 @@ export const DividendsPage: React.FC = () => {
             Shareholder Year-End Payout Breakdown
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Proportional distribution of {formatCurrency(dividendSummary.netDistributableRevenue, currency)} net interest revenue across {formatShares(dividendSummary.totalShares)}.
+            {formatCurrency(dividendSummary.netDistributableRevenue, currency)} shared across {trimShares(dividendSummary.totalPoints)} points.
+            {isTreasurer &&
+              (dividendSummary.isPayoutOpen
+                ? ` Still to pay: ${formatCurrency(totalToPay, currency)} · Paid out: ${formatCurrency(totalPaidOut, currency)}.`
+                : ` Estimate so far; payouts open on ${formatDate(dividendSummary.cycleEnd)}.`)}
           </p>
         </div>
 
@@ -623,12 +725,11 @@ export const DividendsPage: React.FC = () => {
             <TableHeader>
               <TableRow>
                 <TableHead>Shareholder</TableHead>
-                <TableHead className="text-right">Shares Held</TableHead>
-                <TableHead className="text-right">Ownership %</TableHead>
-                <TableHead className="text-right">Capital Equity</TableHead>
-                <TableHead className="text-right">Dividend Earned</TableHead>
-                <TableHead className="text-right">Year-End Return</TableHead>
-                <TableHead className="text-right">Unpaid Debt</TableHead>
+                <TableHead className="text-right">Shares</TableHead>
+                <TableHead className="text-right">Points</TableHead>
+                <TableHead className="text-right">Dividend</TableHead>
+                <TableHead className="text-right">Less Loan</TableHead>
+                <TableHead className="text-right">Net Payout</TableHead>
                 {isTreasurer && <TableHead className="text-right">Action</TableHead>}
               </TableRow>
             </TableHeader>
@@ -636,6 +737,7 @@ export const DividendsPage: React.FC = () => {
               {dividendSummary.memberRows.map((row) => {
                 const isMe = currentUser?.id === row.memberId;
                 const unpaidDebt = row.unpaidDebtBalance ?? 0;
+                const showLoan = canSeeLoan(row);
                 return (
                   <TableRow
                     key={row.memberId}
@@ -653,46 +755,96 @@ export const DividendsPage: React.FC = () => {
                           </Badge>
                         )}
                       </div>
-                      <span className="text-xs font-mono text-zinc-400">@{row.username}</span>
+                      {row.username && (
+                        <span className="text-xs font-mono text-zinc-400">@{row.username}</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
-                      {formatShares(row.shares)}
+                      <div>{formatShares(row.shares)}</div>
+                      {row.committedShares > 0 && (
+                        <div className="text-[11px] font-sans font-normal text-zinc-500 dark:text-zinc-400">
+                          {trimShares(row.paidShares)} paid · {trimShares(row.committedShares)} committed
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
-                      {formatPercent(row.ownershipPercent)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
-                      {formatCurrency(row.capitalContributed, currency)}
+                      <div className="font-medium text-zinc-900 dark:text-zinc-100" data-testid={`dividend-points-${row.memberId}`}>
+                        {trimShares(row.points)}
+                      </div>
+                      <div className="text-[11px]">{formatPercent(row.dividendPercent)}</div>
+                      {row.lostPoints > 0 && (
+                        <div
+                          className="text-[11px] font-sans font-medium text-amber-700 dark:text-amber-400"
+                          data-testid={`dividend-lost-${row.memberId}`}
+                        >
+                          {trimShares(row.lostPoints)} lost · interest late or unpaid
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
-                      +{formatCurrency(row.dividendEarned, currency)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums font-bold text-zinc-900 dark:text-zinc-50">
-                      {formatCurrency(row.totalYearEndReturn, currency)}
+                      {formatCurrency(row.dividendEarned, currency)}
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
-                      {unpaidDebt > 0 ? (
-                        <span className="font-semibold text-rose-600 dark:text-rose-400">
-                          {formatCurrency(unpaidDebt, currency)}
+                      {showLoan && row.loanDeduction > 0 ? (
+                        <span className="whitespace-nowrap font-semibold text-rose-600 dark:text-rose-400">
+                          -{formatCurrency(row.loanDeduction, currency)}
                         </span>
                       ) : (
-                        <span className="text-zinc-400">—</span>
+                        <span className="text-zinc-400">{showLoan ? '—' : 'Private'}</span>
+                      )}
+                      {showLoan && unpaidDebt > row.loanToDeduct && (
+                        <div className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400">
+                          Loan balance {formatCurrency(unpaidDebt, currency)}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      className="text-right font-mono tabular-nums font-bold text-zinc-900 dark:text-zinc-50"
+                      data-testid={`dividend-net-${row.memberId}`}
+                    >
+                      {showLoan ? (
+                        formatCurrency(row.netPayout, currency)
+                      ) : (
+                        <span className="font-normal text-zinc-400">Private</span>
+                      )}
+                      {showLoan && row.paidOut > 0 && (
+                        <div className="text-[11px] font-sans font-medium text-emerald-700 dark:text-emerald-400">
+                          Paid {formatCurrency(row.paidOut, currency)}
+                        </div>
                       )}
                     </TableCell>
                     {isTreasurer && (
                       <TableCell className="text-right">
-                        {unpaidDebt > 0 ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openDeductModal(row)}
-                            data-testid={`deduct-debt-btn-${row.memberId}`}
-                          >
-                            Deduct Debt
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-zinc-400">—</span>
-                        )}
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          {unpaidDebt > 0 && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openDeductModal(row)}
+                              data-testid={`deduct-debt-btn-${row.memberId}`}
+                            >
+                              Deduct Loan
+                            </Button>
+                          )}
+                          {dividendSummary.isPayoutOpen && row.remainingPayout > 0 && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={row.loanToDeduct > 0}
+                              title={row.loanToDeduct > 0 ? 'Deduct the unpaid loan first' : undefined}
+                              onClick={() => setPayoutRow(row)}
+                              data-testid={`pay-dividend-btn-${row.memberId}`}
+                              icon={<HandCoins className="w-3.5 h-3.5" />}
+                            >
+                              Pay Out
+                            </Button>
+                          )}
+                          {dividendSummary.isPayoutOpen && row.paidOut > 0 && row.remainingPayout <= 0 && (
+                            <Badge variant="emerald" size="sm" dot>
+                              Paid Out
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                     )}
                   </TableRow>
@@ -702,6 +854,75 @@ export const DividendsPage: React.FC = () => {
           </Table>
         )}
       </section>
+
+      {/* December 15 Dividend Payout Modal */}
+      <Modal
+        isOpen={Boolean(payoutRow)}
+        onClose={() => !isPayingOut && setPayoutRow(null)}
+        title="Record Dividend Payout"
+        description="Records that the member has received this money and takes it out of cash on hand."
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2 w-full">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPayoutRow(null)}
+              disabled={isPayingOut}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleConfirmPayout}
+              isLoading={isPayingOut}
+              disabled={!payoutRow || payoutRow.remainingPayout > cashOnHand}
+              data-testid="confirm-dividend-payout-btn"
+            >
+              Confirm Payout
+            </Button>
+          </div>
+        }
+      >
+        {payoutRow && (
+          <div className="space-y-3 text-sm" data-testid="dividend-payout-modal">
+            <dl className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 space-y-1.5 text-xs">
+              {[
+                ['Member', payoutRow.memberName],
+                ['Shares', formatShares(payoutRow.shares)],
+                ['Points', `${trimShares(payoutRow.points)} (${formatPercent(payoutRow.dividendPercent)})`],
+                ['Dividend', formatCurrency(payoutRow.dividendEarned, currency)],
+                ['Less loan', `-${formatCurrency(payoutRow.loanDeduction, currency)}`],
+                ...(payoutRow.paidOut > 0
+                  ? [['Already paid', `-${formatCurrency(payoutRow.paidOut, currency)}`]]
+                  : []),
+              ].map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4">
+                  <dt className="text-zinc-500">{label}</dt>
+                  <dd className="font-medium text-zinc-900 dark:text-zinc-100 text-right">{value}</dd>
+                </div>
+              ))}
+              <div className="flex justify-between gap-4 border-t border-zinc-200 dark:border-zinc-800 pt-1.5">
+                <dt className="font-semibold text-zinc-900 dark:text-zinc-100">Amount to hand over</dt>
+                <dd className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(payoutRow.remainingPayout, currency)}
+                </dd>
+              </div>
+            </dl>
+            <p
+              className={
+                payoutRow.remainingPayout > cashOnHand
+                  ? 'text-xs font-medium text-rose-700 dark:text-rose-400'
+                  : 'text-xs text-zinc-500 dark:text-zinc-400'
+              }
+            >
+              Cash on hand: {formatCurrency(cashOnHand, currency)}
+              {payoutRow.remainingPayout > cashOnHand && '. This is not enough for the payout.'}
+            </p>
+          </div>
+        )}
+      </Modal>
 
       {/* Year-End Unpaid Debt Deduction Modal */}
       <Modal
@@ -782,7 +1003,7 @@ export const DividendsPage: React.FC = () => {
                   onChange={() => {
                     setDeductionSource('borrower_share');
                     const max = Math.round(
-                      Math.min(activeSelectedLoan.summary.totalPayoffAmount, deductMemberRow.totalYearEndReturn) * 100
+                      Math.min(activeSelectedLoan.summary.totalPayoffAmount, deductMemberRow.loanToDeduct) * 100
                     ) / 100;
                     setDeductAmount(max > 0 ? String(max) : '');
                   }}

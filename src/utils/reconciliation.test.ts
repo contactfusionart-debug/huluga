@@ -53,6 +53,12 @@ function member(partial: Partial<UserProfile>): UserProfile {
 function dividend(partial: Partial<DividendSummary>): DividendSummary {
   return {
     cycleYear: 2026,
+    cycleStart: '2025-12-16',
+    cycleEnd: '2026-12-15',
+    isPayoutOpen: false,
+    loanInterestRevenue: 5000,
+    shareInterestRevenue: 0,
+    lostPoints: 0,
     grossInterestRevenue: 5000,
     treasurerFeePercent: 10,
     treasurerFeeAmount: 500,
@@ -60,6 +66,8 @@ function dividend(partial: Partial<DividendSummary>): DividendSummary {
     totalFees: 500,
     netDistributableRevenue: 4500,
     totalShares: 20,
+    totalPoints: 240,
+    monthsCounted: 12,
     dividendPerShare: 225,
     memberRows: [],
     ...partial,
@@ -278,6 +286,17 @@ describe('reconcileBooks', () => {
       ownershipPercent: 50,
       dividendEarned: amount,
       totalYearEndReturn: amount,
+      paidShares: 1,
+      committedShares: 0,
+      points: 120,
+      lostPoints: 0,
+      dividendPercent: 50,
+      shareInterestOverdue: 0,
+      loanDeduction: 0,
+      loanToDeduct: 0,
+      netPayout: amount,
+      paidOut: 0,
+      remainingPayout: amount,
     });
 
     const result = reconcileBooks({
@@ -302,6 +321,17 @@ describe('reconcileBooks', () => {
       ownershipPercent: 50,
       dividendEarned: amount,
       totalYearEndReturn: amount,
+      paidShares: 1,
+      committedShares: 0,
+      points: 120,
+      lostPoints: 0,
+      dividendPercent: 50,
+      shareInterestOverdue: 0,
+      loanDeduction: 0,
+      loanToDeduct: 0,
+      netPayout: amount,
+      paidOut: 0,
+      remainingPayout: amount,
     });
 
     const result = reconcileBooks({
@@ -313,5 +343,37 @@ describe('reconcileBooks', () => {
     });
 
     expect(result.issues.map((i) => i.id)).not.toContain('dividend-allocation');
+  });
+
+  it('warns when a commitment on the profile does not match the ledger', () => {
+    const advance = entry({ memberId: 'm1',
+      type: 'deposit',
+      amount: 2000,
+      category: 'share_interest_advance',
+      sharesCount: 4,
+      description: 'Advance interest for committed shares (4 shares @ 10%)',
+    });
+    const run = (committedShares: number) =>
+      reconcileBooks({
+        fundEntries: [advance],
+        loans: [],
+        members: [member({ committedShares, committedCapital: committedShares * 5000 })],
+        settings,
+      }).issues.map((i) => i.id);
+
+    expect(run(4)).not.toContain('commitment-ledger-gap');
+    expect(run(2)).toContain('commitment-ledger-gap');
+  });
+
+  it('allows every member to share the same dividend payout reference', () => {
+    const pay = (memberId: string) =>
+      entry({ type: 'adjustment', direction: 'outflow', amount: 100, memberId, referenceNo: 'DIV-PAY-2026' });
+    const result = reconcileBooks({
+      fundEntries: [entry({ amount: 5000 }), pay('m1'), pay('m2')],
+      loans: [],
+      members: [],
+      settings,
+    });
+    expect(result.issues.some((i) => /reference/i.test(i.title))).toBe(false);
   });
 });

@@ -62,7 +62,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-6 bg-zinc-950/50 transition-opacity duration-150"
+      className="fixed inset-0 z-50 !m-0 flex items-end sm:items-center justify-center p-2 sm:p-6 bg-zinc-950/50 transition-opacity duration-150"
       onClick={onClose}
       data-testid="modal-backdrop"
       role="presentation"

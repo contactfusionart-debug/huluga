@@ -58,7 +58,9 @@ export interface DatabaseAdapter {
     id: string,
     action: 'approved' | 'rejected',
     reviewerName: string,
-    reviewNotes?: string
+    reviewNotes?: string,
+    /** Day the member actually paid (YYYY-MM-DD). Today when omitted. */
+    paymentDate?: string
   ): Promise<ShareRequest>;
   /** Correct the reference or notes with a recorded reason. Shares and amount are immutable. */
   updateShareRequest?(id: string, input: ShareRequestEditInput): Promise<ShareRequest>;
@@ -70,6 +72,8 @@ export interface DatabaseAdapter {
     recordedBy: string;
     referenceNo?: string;
     notes?: string;
+    /** Day the member actually paid (YYYY-MM-DD). Today when omitted. */
+    paymentDate?: string;
   }): Promise<FundEntry>;
   treasurerAddCommittedShares?(input: {
     memberId: string;
@@ -79,6 +83,8 @@ export interface DatabaseAdapter {
     recordedBy: string;
     referenceNo?: string;
     notes?: string;
+    /** Day the shares were committed and the first interest paid. Today when omitted. */
+    paymentDate?: string;
   }): Promise<ShareRequest>;
 
   // Loan applications

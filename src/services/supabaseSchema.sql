@@ -421,68 +421,81 @@ grant execute on function public.respond_co_maker_request(uuid, text, text) to a
 -- The first user to register in the system is automatically made a 'treasurer',
 -- while subsequent users are ALWAYS registered as standard 'member's.
 create or replace function public.handle_new_user()
-returns trigger as $$
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
 declare
-  is_first boolean;
-  assigned_role text;
-  username_val text;
-  full_name_val text;
+  v_username text;
+  v_full_name text;
+  v_role text;
+  v_enrolled public.profiles;
 begin
-  username_val := coalesce(
-    new.raw_user_meta_data->>'username',
-    split_part(new.email, '@', 1),
+  v_username := coalesce(
+    nullif(trim(new.raw_user_meta_data->>'username'), ''),
+    nullif(split_part(new.email, '@', 1), ''),
     'user_' || substr(new.id::text, 1, 8)
   );
 
-  -- Link & migrate pre-enrolled profile when member activates real Supabase Auth
-  update public.profiles
-  set id = new.id,
-      generated_password = null
-  where lower(username) = lower(trim(username_val))
-    and not exists (select 1 from auth.users u where u.id = public.profiles.id);
+  -- A profile the treasurer enrolled that has no login yet.
+  select p.* into v_enrolled
+  from public.profiles p
+  where lower(p.username) = lower(v_username)
+    and not exists (select 1 from auth.users u where u.id = p.id)
+  limit 1
+  for update;
 
   if found then
-    return new;
+    -- Only the person holding the password the treasurer gave out may take it over.
+    if v_enrolled.generated_password is not null
+      and coalesce(new.encrypted_password, '') <> ''
+      and new.encrypted_password
+        = extensions.crypt(v_enrolled.generated_password, new.encrypted_password)
+    then
+      update public.profiles
+      set id = new.id,
+          generated_password = null
+      where id = v_enrolled.id;
+      return new;
+    end if;
+
+    -- The registration form always sends a username: stop it, so a stranger can
+    -- neither open the member's records nor block the member's own first sign-in.
+    if coalesce(trim(new.raw_user_meta_data->>'username'), '') <> '' then
+      raise exception 'This username is reserved for an enrolled member.';
+    end if;
   end if;
 
-  select count(*) = 0 into is_first from public.profiles;
-
-  if is_first then
-    assigned_role := 'treasurer';
-  else
-    assigned_role := 'member';
-  end if;
-
-  full_name_val := coalesce(
-    new.raw_user_meta_data->>'full_name',
-    new.raw_user_meta_data->>'name',
-    username_val
+  v_full_name := coalesce(
+    nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
+    nullif(trim(new.raw_user_meta_data->>'name'), ''),
+    v_username
   );
 
+  if exists (select 1 from public.profiles where lower(username) = lower(v_username)) then
+    v_username := v_username || '_' || substr(new.id::text, 1, 8);
+  end if;
+
+  v_role := case when exists (select 1 from public.profiles) then 'member' else 'treasurer' end;
+
   insert into public.profiles (
-    id,
-    username,
-    full_name,
-    role,
-    avatar_url,
-    phone_number,
-    joined_date,
-    status
+    id, username, full_name, role, avatar_url, phone_number, joined_date, status
   ) values (
     new.id,
-    username_val,
-    full_name_val,
-    assigned_role,
+    v_username,
+    v_full_name,
+    v_role,
     new.raw_user_meta_data->>'avatar_url',
     new.raw_user_meta_data->>'phone_number',
-    current_date,
+    (now() at time zone 'Asia/Manila')::date,
     'active'
   )
   on conflict (id) do nothing;
 
   return new;
 end;
-$$ language plpgsql security definer set search_path = public;
+$function$;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created

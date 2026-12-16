@@ -20,6 +20,7 @@ import { StatCard } from '../components/common/StatCard';
 import { Button } from '../components/common/Button';
 import { Badge } from '../components/common/Badge';
 import { calculateLoanSummary } from '../services/interestEngine';
+import { isShareInterestEntry } from '../services/shareInterestEngine';
 import { calculateCreditScore } from '../utils/creditScore';
 import { convertToCSV, downloadFile } from '../utils/exportUtils';
 import { formatCurrency } from '../utils/formatters';
@@ -50,10 +51,7 @@ export const AnalyticsPage: React.FC = () => {
         totalInflow += e.amount;
         if (e.type === 'contribution') capitalContributed += e.amount;
         else if (e.type === 'loan_repayment') repaymentsInflow += e.amount;
-        else if (
-          e.type === 'deposit' &&
-          /(committed|share interest|advance interest)/i.test(e.description || '')
-        ) {
+        else if (isShareInterestEntry(e)) {
           shareInterestDeposits += e.amount;
         } else otherInflows += e.amount;
       } else {

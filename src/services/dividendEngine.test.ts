@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { calculateDividendSummary } from './dividendEngine';
+import {
+  calculateDividendSummary as computeDividends,
+  type CalculateDividendInput,
+} from './dividendEngine';
 import type { UserProfile, FundEntry, Loan, AppSettings } from '../types';
+
+// These cases all describe the 2026 cycle (December 16, 2025 to December 15, 2026).
+const calculateDividendSummary = (input: CalculateDividendInput) =>
+  computeDividends({ cycleYear: 2026, asOf: '2026-12-31', ...input });
 
 describe('dividendEngine - 1-Year Cycle Dividend & Fee Distribution', () => {
   const members: UserProfile[] = [

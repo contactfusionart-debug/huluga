@@ -11,6 +11,7 @@ import {
   calculateShares,
   formatShares,
 } from '../../utils/formatters';
+import { isShareInterestEntry } from '../../services/shareInterestEngine';
 import type { FundEntry, Loan, UserProfile } from '../../types';
 import { cn } from '../../utils/cn';
 
@@ -75,12 +76,7 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
   );
   const totalRepayments = repaymentsFromFunds > 0 ? repaymentsFromFunds : repaymentsFromLoans;
   const shareInterestInflows = entries
-    .filter(
-      (e) =>
-        e.type === 'deposit' &&
-        e.direction === 'inflow' &&
-        /(committed|share interest|advance interest)/i.test(e.description || '')
-    )
+    .filter(isShareInterestEntry)
     .reduce((sum, e) => sum + e.amount, 0);
   const otherDepositsInflows = entries
     .filter(
@@ -88,7 +84,7 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
         e.direction === 'inflow' &&
         e.type !== 'contribution' &&
         e.type !== 'loan_repayment' &&
-        !(e.type === 'deposit' && /(committed|share interest|advance interest)/i.test(e.description || ''))
+        !isShareInterestEntry(e)
     )
     .reduce((sum, e) => sum + e.amount, 0);
   const loanDisbursementsOutflow = entries

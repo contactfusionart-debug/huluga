@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Check, X, BellRing, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
-import { formatCurrency, formatDate, formatShares } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatShares, toISODateString } from '../../utils/formatters';
+import { validatePaymentDate } from '../../utils/shareEntry';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
 import { Modal } from '../common/Modal';
+import { PaymentDateField } from '../common/PaymentDateField';
 import type { ShareRequest } from '../../types';
 import { cn } from '../../utils/cn';
 
@@ -26,6 +28,8 @@ export const PendingShareRequestsPanel: React.FC<PendingShareRequestsPanelProps>
     action: 'approved' | 'rejected';
   } | null>(null);
 
+  const [paymentDate, setPaymentDate] = useState(() => toISODateString(new Date()));
+
   const currency = settings.currencySymbol || '₱';
   const pendingRequests = shareRequests.filter((r) => r.status === 'pending');
 
@@ -41,7 +45,8 @@ export const PendingShareRequestsPanel: React.FC<PendingShareRequestsPanelProps>
       await reviewShareRequest(
         req.id,
         action,
-        action === 'approved' ? 'Payment verified by treasurer' : 'Payment not verified'
+        action === 'approved' ? 'Payment verified by treasurer' : 'Payment not verified',
+        action === 'approved' ? paymentDate : undefined
       );
       if (action === 'approved') {
         showToast(
@@ -157,7 +162,10 @@ export const PendingShareRequestsPanel: React.FC<PendingShareRequestsPanelProps>
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => setPendingConfirm({ req, action: 'approved' })}
+                    onClick={() => {
+                      setPaymentDate(toISODateString(new Date()));
+                      setPendingConfirm({ req, action: 'approved' });
+                    }}
                     isLoading={isBusy}
                     data-testid={`approve-share-request-${req.id}`}
                     icon={<Check className="w-3.5 h-3.5" />}
@@ -202,6 +210,9 @@ export const PendingShareRequestsPanel: React.FC<PendingShareRequestsPanelProps>
               variant={pendingConfirm.action === 'approved' ? 'primary' : 'danger'}
               size="sm"
               isLoading={processingId === pendingConfirm.req.id}
+              disabled={
+                pendingConfirm.action === 'approved' && Boolean(validatePaymentDate(paymentDate))
+              }
               onClick={handleConfirmReview}
               data-testid="confirm-share-review-btn"
               icon={
@@ -280,6 +291,21 @@ export const PendingShareRequestsPanel: React.FC<PendingShareRequestsPanelProps>
               </div>
             )}
           </div>
+
+          {pendingConfirm.action === 'approved' && (
+            <PaymentDateField
+              id="share-review-date"
+              label="Date paid"
+              value={paymentDate}
+              onChange={setPaymentDate}
+              error={validatePaymentDate(paymentDate)}
+              hint={
+                pendingConfirm.req.requestType === 'committed'
+                  ? 'Monthly interest is counted from this day.'
+                  : undefined
+              }
+            />
+          )}
         </div>
       )}
     </Modal>

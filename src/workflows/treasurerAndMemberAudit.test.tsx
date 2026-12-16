@@ -471,10 +471,11 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     const membersView = render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/members']} />);
     fireEvent.click(await screen.findByTestId(`inspect-member-btn-${memberJuan.id}`));
     fireEvent.click(await screen.findByTestId('open-settle-committed-btn'));
-    fireEvent.change(screen.getByTestId('settle-committed-ref-input'), {
+    fireEvent.change(await screen.findByTestId('quick-capital-ref-input'), {
       target: { value: 'CASH-SETTLE-10K' },
     });
-    fireEvent.click(screen.getByTestId('confirm-settle-committed-btn'));
+    expect(screen.getByTestId('quick-capital-cash-total').textContent).toContain('+₱10,000.00');
+    fireEvent.submit(screen.getByTestId('quick-capital-form'));
 
     await waitFor(() => {
       expect(screen.queryByTestId('member-committed-shares-panel')).toBeNull();
@@ -504,11 +505,10 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     render(<App initialUser={treasurer} useMemoryRouter initialEntries={['/members']} />);
     fireEvent.click(await screen.findByTestId(`inspect-member-btn-${memberJuan.id}`));
     fireEvent.click(await screen.findByTestId('open-add-committed-shares-btn'));
-    fireEvent.change(screen.getByTestId('add-committed-shares-input'), {
+    fireEvent.change(await screen.findByTestId('quick-capital-shares-input'), {
       target: { value: '4' },
     });
-    fireEvent.click(screen.getByTestId('add-committed-mode-pending'));
-    fireEvent.click(screen.getByTestId('submit-add-committed-shares-btn'));
+    fireEvent.submit(screen.getByTestId('quick-capital-form'));
 
     // Stays in Pending Payment status; NOT active committedShares and NOT cash on hand yet
     const pendingPanel = await screen.findByTestId('member-pending-committed-panel');

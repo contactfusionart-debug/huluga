@@ -589,6 +589,21 @@ function mapAnnouncementFromDb(row: DbAnnouncement): Announcement {
   };
 }
 
+/** The server dates an entry today by itself, so a date is sent only for past payments. */
+function backdateParam(date?: string): { p_date?: string } {
+  return date && date !== toISODateString(new Date()) ? { p_date: date } : {};
+}
+
+function shareRpcError(
+  error: { code?: string; message?: string },
+  date?: string
+): string | undefined {
+  if (error.code === 'PGRST202' && backdateParam(date).p_date) {
+    return 'The database needs its latest update before it can accept a past date. Nothing was saved.';
+  }
+  return error.message;
+}
+
 export class SupabaseAdapter implements DatabaseAdapter {
   private client: SupabaseClient | null = null;
   private config: SupabaseConfig;
@@ -1003,15 +1018,17 @@ export class SupabaseAdapter implements DatabaseAdapter {
     id: string,
     action: 'approved' | 'rejected',
     _reviewerName: string,
-    reviewNotes?: string
+    reviewNotes?: string,
+    paymentDate?: string
   ): Promise<ShareRequest> {
     const client = this.getClient();
     const { data, error } = await client.rpc('treasurer_review_share_request', {
       p_request_id: id,
       p_action: action,
       p_review_notes: reviewNotes?.trim() || null,
+      ...backdateParam(paymentDate),
     });
-    if (error) throw new Error(error.message || 'Failed to review share request.');
+    if (error) throw new Error(shareRpcError(error, paymentDate) || 'Failed to review share request.');
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error('Failed to review share request.');
     return mapShareRequestFromDb(row as DbShareRequest);
@@ -1047,6 +1064,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
     recordedBy: string;
     referenceNo?: string;
     notes?: string;
+    paymentDate?: string;
   }): Promise<FundEntry> {
     const client = this.getClient();
     const { data, error } = await client.rpc('treasurer_settle_committed_shares', {
@@ -1054,8 +1072,9 @@ export class SupabaseAdapter implements DatabaseAdapter {
       p_shares_to_settle: input.sharesToSettle ?? null,
       p_reference_no: input.referenceNo?.trim() || null,
       p_notes: input.notes?.trim() || null,
+      ...backdateParam(input.paymentDate),
     });
-    if (error) throw new Error(error.message || 'Failed to settle committed shares.');
+    if (error) throw new Error(shareRpcError(error, input.paymentDate) || 'Failed to settle committed shares.');
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error('Failed to record committed share settlement.');
     return mapFundEntryFromDb(row as DbFundEntry);
@@ -1069,6 +1088,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
     recordedBy: string;
     referenceNo?: string;
     notes?: string;
+    paymentDate?: string;
   }): Promise<ShareRequest> {
     const client = this.getClient();
     const { data, error } = await client.rpc('treasurer_create_committed_share_request', {
@@ -1077,8 +1097,9 @@ export class SupabaseAdapter implements DatabaseAdapter {
       p_paid_now: Boolean(input.paidNow),
       p_reference_no: input.referenceNo?.trim() || null,
       p_notes: input.notes?.trim() || null,
+      ...backdateParam(input.paymentDate),
     });
-    if (error) throw new Error(error.message || 'Failed to add committed shares for member.');
+    if (error) throw new Error(shareRpcError(error, input.paymentDate) || 'Failed to add committed shares for member.');
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error('Failed to record committed share commitment.');
     return mapShareRequestFromDb(row as DbShareRequest);
