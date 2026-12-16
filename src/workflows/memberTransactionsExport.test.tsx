@@ -9,6 +9,7 @@ import {
   buildTransactionsCsv,
   buildTransactionsJson,
   getTransactionTypeLabel,
+  toTransactionExportRows,
 } from '../utils/transactionExport';
 import {
   buildMemberDataSnapshot,
@@ -70,14 +71,24 @@ describe('member transaction export utilities', () => {
     expect(csv.indexOf('Share capital contribution')).toBeLessThan(csv.indexOf('Loan repayment'));
   });
 
-  it('builds a JSON export with matching totals', () => {
+  it('builds a JSON export with member-perspective totals', () => {
     const parsed = JSON.parse(buildTransactionsJson(ENTRIES, { memberName: 'Juan Dela Cruz' }));
     expect(parsed.exportType).toBe('huluga-transactions');
     expect(parsed.transactionCount).toBe(3);
-    expect(parsed.totals.inflow).toBe(7200);
-    expect(parsed.totals.outflow).toBe(20000);
-    expect(parsed.totals.net).toBe(-12800);
+    // Member received the ₱20,000 loan; paid ₱5,000 capital + ₱2,200 repayment.
+    expect(parsed.totals.inflow).toBe(20000);
+    expect(parsed.totals.outflow).toBe(7200);
+    expect(parsed.totals.net).toBe(12800);
     expect(parsed.memberName).toBe('Juan Dela Cruz');
+    expect(parsed.transactions[0]['Fund Flow']).toBe('Inflow');
+    expect(parsed.transactions[0]['Member Flow']).toBe('Outflow');
+  });
+
+  it('keeps the fund ledger direction alongside the member-facing flow', () => {
+    const rows = toTransactionExportRows(ENTRIES);
+    const disbursement = rows.find((row) => row.Type === 'Loan disbursement');
+    expect(disbursement?.['Fund Flow']).toBe('Outflow');
+    expect(disbursement?.['Member Flow']).toBe('Inflow');
   });
 
   it('creates filesystem-safe filenames', () => {
@@ -210,9 +221,14 @@ describe('MemberTransactionsPanel', () => {
     renderPanel();
     expect(screen.getByTestId('member-transactions-section')).toBeDefined();
     expect(screen.getByText('Financial Transactions')).toBeDefined();
-    expect(screen.getByTestId('member-transaction-totals').textContent).toContain('₱7,200.00');
     expect(screen.getByTestId('member-transaction-totals').textContent).toContain('₱20,000.00');
+    expect(screen.getByTestId('member-transaction-totals').textContent).toContain('₱7,200.00');
     expect(screen.getAllByTestId(/^member-transaction-fe-/)).toHaveLength(3);
+
+    // Member-facing signs: loan proceeds arrive (+), capital/repayments leave (-).
+    expect(screen.getByTestId('member-transaction-fe-2').textContent).toContain('+₱20,000.00');
+    expect(screen.getByTestId('member-transaction-fe-1').textContent).toContain('-₱5,000.00');
+    expect(screen.getByTestId('member-transaction-fe-3').textContent).toContain('-₱2,200.00');
   });
 
   it('filters to repayments and exports only the visible rows as CSV', async () => {
@@ -242,7 +258,8 @@ describe('MemberTransactionsPanel', () => {
     const blob = blobs[0];
     const parsed = JSON.parse(await blob.text());
     expect(parsed.transactionCount).toBe(1);
-    expect(parsed.totals.inflow).toBe(5000);
+    expect(parsed.totals.outflow).toBe(5000);
+    expect(parsed.totals.inflow).toBe(0);
     expect(parsed.transactions[0].Type).toBe('Share contribution');
   });
 });

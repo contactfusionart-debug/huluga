@@ -19,6 +19,7 @@ import {
   buildTransactionFileName,
   buildTransactionsCsv,
   buildTransactionsJson,
+  getMemberFlow,
   getTransactionTypeLabel,
 } from '../../utils/transactionExport';
 import { downloadFile } from '../../utils/exportUtils';
@@ -79,10 +80,10 @@ export const MemberTransactionsPanel: React.FC<MemberTransactionsPanelProps> = (
 
   const totals = useMemo(() => {
     const inflow = visibleEntries
-      .filter((entry) => entry.direction === 'inflow')
+      .filter((entry) => getMemberFlow(entry) === 'inflow')
       .reduce((sum, entry) => sum + (entry.amount || 0), 0);
     const outflow = visibleEntries
-      .filter((entry) => entry.direction === 'outflow')
+      .filter((entry) => getMemberFlow(entry) === 'outflow')
       .reduce((sum, entry) => sum + (entry.amount || 0), 0);
     return {
       inflow: Math.round(inflow * 100) / 100,
@@ -242,7 +243,7 @@ export const MemberTransactionsPanel: React.FC<MemberTransactionsPanelProps> = (
             data-testid="member-transactions-list"
           >
             {visibleEntries.map((entry) => {
-              const isInflow = entry.direction === 'inflow';
+              const isInflow = getMemberFlow(entry) === 'inflow';
               return (
                 <div
                   key={entry.id}
@@ -299,8 +300,9 @@ export const MemberTransactionsPanel: React.FC<MemberTransactionsPanelProps> = (
         )}
 
         <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-          Showing {visibleEntries.length} of {entries.length} records. Exports include the rows
-          visible under the current filter.
+          Money in is loan proceeds released to you; money out covers share capital, advance
+          interest, and loan repayments you paid. Showing {visibleEntries.length} of{' '}
+          {entries.length} records — exports include the rows visible under the current filter.
         </p>
       </CardContent>
     </Card>

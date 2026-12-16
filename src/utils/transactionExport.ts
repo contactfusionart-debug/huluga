@@ -17,6 +17,24 @@ export function getTransactionTypeLabel(type: FundEntry['type'] | string): strin
 }
 
 /**
+ * Fund ledger entries record money from the cooperative's point of view: a loan
+ * disbursement leaves the fund but lands in the member's hands. Member-facing
+ * statements need the opposite sign for those rows.
+ */
+export function getMemberFlow(entry: FundEntry): 'inflow' | 'outflow' {
+  switch (entry.type) {
+    case 'loan_disbursement':
+      return 'inflow'; // member received the proceeds
+    case 'contribution':
+    case 'deposit':
+    case 'loan_repayment':
+      return 'outflow'; // member paid into the cooperative
+    default:
+      return entry.direction;
+  }
+}
+
+/**
  * Flattens ledger entries into spreadsheet-friendly rows, oldest first, so the
  * export reads like a statement. Amounts stay numeric so Excel can total them.
  */
@@ -29,6 +47,7 @@ export function toTransactionExportRows(entries: FundEntry[]): Array<Record<stri
       Description: entry.description || '',
       Reference: entry.referenceNo || '',
       'Fund Flow': entry.direction === 'inflow' ? 'Inflow' : 'Outflow',
+      'Member Flow': getMemberFlow(entry) === 'inflow' ? 'Inflow' : 'Outflow',
       Amount: Math.round((entry.amount || 0) * 100) / 100,
       Shares: typeof entry.sharesCount === 'number' ? entry.sharesCount : '',
       Member: entry.memberName || '',
@@ -49,10 +68,10 @@ export interface TransactionExportMeta {
 export function buildTransactionsJson(entries: FundEntry[], meta: TransactionExportMeta = {}): string {
   const rows = toTransactionExportRows(entries);
   const inflow = rows
-    .filter((row) => row['Fund Flow'] === 'Inflow')
+    .filter((row) => row['Member Flow'] === 'Inflow')
     .reduce((sum, row) => sum + Number(row.Amount || 0), 0);
   const outflow = rows
-    .filter((row) => row['Fund Flow'] === 'Outflow')
+    .filter((row) => row['Member Flow'] === 'Outflow')
     .reduce((sum, row) => sum + Number(row.Amount || 0), 0);
 
   return JSON.stringify(
