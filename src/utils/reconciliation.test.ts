@@ -189,6 +189,85 @@ describe('reconcileBooks', () => {
     expect(result.issues.map((i) => i.id)).toContain('member-commitment-mismatch');
   });
 
+  it('accepts a committed share request whose amount is the advance interest', () => {
+    const result = reconcileBooks({
+      fundEntries: [entry({ amount: 5000 })],
+      loans: [],
+      members: [member({ committedShares: 4, committedCapital: 20000 })],
+      shareRequests: [
+        {
+          id: 'sr-committed',
+          memberId: 'm1',
+          memberName: 'Juan Dela Cruz',
+          sharesCount: 4,
+          perShareValue: 5000,
+          amount: 2000,
+          requestType: 'committed',
+          advanceInterestRate: 10,
+          advanceInterestAmount: 2000,
+          status: 'pending',
+          requestedDate: '2026-12-15',
+        },
+      ],
+      settings,
+    });
+
+    expect(result.issues.map((i) => i.id)).not.toContain('share-request-invalid');
+    expect(result.ok).toBe(true);
+  });
+
+  it('warns when a committed request advance interest is miscalculated', () => {
+    const result = reconcileBooks({
+      fundEntries: [entry({ amount: 5000 })],
+      loans: [],
+      members: [member({ committedShares: 4, committedCapital: 20000 })],
+      shareRequests: [
+        {
+          id: 'sr-committed-bad',
+          memberId: 'm1',
+          memberName: 'Juan Dela Cruz',
+          sharesCount: 4,
+          perShareValue: 5000,
+          amount: 500,
+          requestType: 'committed',
+          advanceInterestRate: 10,
+          advanceInterestAmount: 500,
+          status: 'pending',
+          requestedDate: '2026-12-15',
+        },
+      ],
+      settings,
+    });
+
+    const issue = result.issues.find((i) => i.id === 'share-request-invalid');
+    expect(issue?.severity).toBe('warning');
+    expect(issue?.detail).toContain('advance');
+  });
+
+  it('warns when a paid share request does not match shares × price', () => {
+    const result = reconcileBooks({
+      fundEntries: [entry({ amount: 5000 })],
+      loans: [],
+      members: [],
+      shareRequests: [
+        {
+          id: 'sr-paid',
+          memberId: 'm1',
+          memberName: 'Juan Dela Cruz',
+          sharesCount: 2,
+          perShareValue: 5000,
+          amount: 4000,
+          requestType: 'paid',
+          status: 'pending',
+          requestedDate: '2026-12-15',
+        },
+      ],
+      settings,
+    });
+
+    expect(result.issues.map((i) => i.id)).toContain('share-request-invalid');
+  });
+
   it('errors when member dividends do not add up to the distributable amount', () => {
     const row = (amount: number) => ({
       memberId: `m-${amount}`,

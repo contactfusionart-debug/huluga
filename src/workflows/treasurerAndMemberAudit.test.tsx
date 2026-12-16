@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../App';
 import { AuthProvider } from '../context/AuthContext';
@@ -402,6 +402,13 @@ describe('End-to-End Treasurer & Member/Borrower Audit Suite', () => {
     expect(panel.textContent).toContain('10% Adv. Interest');
     expect(panel.textContent).toContain('₱1,000.00');
     expect(panel.textContent).toContain('GCASH-ADV-1000');
+
+    // A pending committed request stores advance interest (not capital) in `amount`;
+    // reconciliation must not flag it as a shares × price mismatch.
+    const books = await screen.findByTestId('books-health-banner');
+    fireEvent.click(within(books).getByRole('button', { name: /review/i }));
+    expect(books.textContent).not.toContain('shares × price');
+    expect(books.textContent).not.toContain('share request');
 
     fireEvent.click(screen.getByRole('button', { name: /verify & approve/i }));
     expect(await screen.findByTestId('share-review-confirm-modal')).toBeDefined();

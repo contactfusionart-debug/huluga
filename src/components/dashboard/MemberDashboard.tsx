@@ -895,12 +895,12 @@ export const MemberDashboard: React.FC = () => {
         ))}
       </div>
 
-      {/* Loans & Applications + Activity Feed */}
+      {/* Loans & Applications */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div
           className={cn(
-            'lg:col-span-6 space-y-5',
-            mobileSection === 'history' && 'hidden lg:block'
+            'lg:col-span-12 grid grid-cols-1 lg:grid-cols-2 gap-5 items-start',
+            mobileSection === 'history' && 'hidden lg:grid'
           )}
           data-testid="member-loans-section"
         >

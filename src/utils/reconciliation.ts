@@ -223,22 +223,42 @@ export function reconcileBooks({
     });
   }
 
-  const invalidShareRequests = shareRequests.filter(
-    (r) =>
-      !Number.isFinite(r.sharesCount) ||
-      r.sharesCount <= 0 ||
-      (Number.isFinite(r.perShareValue) &&
-        r.perShareValue > 0 &&
-        differs(r.sharesCount * r.perShareValue, r.amount))
-  );
+  const invalidShareRequests = shareRequests.filter((r) => {
+    if (!Number.isFinite(r.sharesCount) || r.sharesCount <= 0) return true;
+
+    // Committed-share requests store the 10% advance interest in `amount`,
+    // not the full capital value, so validate the advance interest formula.
+    if (r.requestType === 'committed') {
+      const capital = r.sharesCount * r.perShareValue;
+      const rate = r.advanceInterestRate ?? 0;
+      const advance =
+        r.advanceInterestAmount && r.advanceInterestAmount > 0
+          ? r.advanceInterestAmount
+          : r.amount;
+      if (!Number.isFinite(advance) || advance <= 0) return true;
+      // Legacy rows may omit the rate; only the positivity check applies then.
+      if (!(rate > 0)) return false;
+      return differs(roundMoney(capital * (rate / 100)), advance);
+    }
+
+    return (
+      Number.isFinite(r.perShareValue) &&
+      r.perShareValue > 0 &&
+      differs(r.sharesCount * r.perShareValue, r.amount)
+    );
+  });
   if (invalidShareRequests.length > 0) {
     issues.push({
       id: 'share-request-invalid',
       severity: 'warning',
-      title: `${invalidShareRequests.length} share ${invalidShareRequests.length === 1 ? 'request has' : 'requests have'} shares × price ≠ amount`,
+      title: `${invalidShareRequests.length} share ${invalidShareRequests.length === 1 ? 'request is' : 'requests are'} inconsistent`,
       detail: invalidShareRequests
         .slice(0, 3)
-        .map((r) => `${r.memberName}: ${r.sharesCount} × ₱${r.perShareValue} vs ₱${r.amount}`)
+        .map((r) =>
+          r.requestType === 'committed'
+            ? `${r.memberName}: ${r.sharesCount} × ₱${r.perShareValue} at ${r.advanceInterestRate ?? 0}% vs advance ₱${r.advanceInterestAmount ?? r.amount}`
+            : `${r.memberName}: ${r.sharesCount} × ₱${r.perShareValue} vs ₱${r.amount}`
+        )
         .join('; '),
     });
   }
