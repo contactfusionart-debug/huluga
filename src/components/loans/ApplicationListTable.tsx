@@ -227,7 +227,7 @@ export const ApplicationListTable: React.FC<ApplicationListTableProps> = ({
               <TableHead className="w-28">Applied Date</TableHead>
               <TableHead className="min-w-[140px]">Borrower</TableHead>
               <TableHead className="text-right">Amount</TableHead>
-              <TableHead className="text-right">Monthly 5% Int.</TableHead>
+              <TableHead className="text-right">Monthly Int.</TableHead>
               <TableHead className="min-w-[180px]">Purpose</TableHead>
               <TableHead className="w-32">Status</TableHead>
               <TableHead className="w-28 text-right">Actions</TableHead>
@@ -266,7 +266,7 @@ export const ApplicationListTable: React.FC<ApplicationListTableProps> = ({
                     {formatCurrency(app.requestedAmount)}
                   </TableCell>
 
-                  {/* Monthly 5% Interest */}
+                  {/* Monthly interest based on current settings */}
                   <TableCell className="text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                     {formatCurrency(monthlyInterest)}
                     <span className="text-[10px] text-zinc-400 font-sans ml-1">/mo</span>

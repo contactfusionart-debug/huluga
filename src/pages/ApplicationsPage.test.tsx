@@ -135,6 +135,9 @@ describe('Loan Application & Member Self-Service Feature', () => {
     it('calculates live 5% monthly interest preview as user types amount', async () => {
       renderApplicationsPage(mockMemberJuan);
 
+      // The queue header must not hardcode a rate (settings can be 10%/mo).
+      expect(await screen.findByText('Monthly Int.')).toBeDefined();
+
       const applyBtn = await screen.findByTestId('apply-for-loan-button');
       fireEvent.click(applyBtn);
 

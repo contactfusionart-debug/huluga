@@ -461,7 +461,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           })()}
         </div>
 
-        {/* Live 5% Monthly Interest Calculator Preview Card */}
+        {/* Live monthly interest calculator preview card */}
         <div
           className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-4 space-y-3"
           data-testid="interest-calculation-preview"
