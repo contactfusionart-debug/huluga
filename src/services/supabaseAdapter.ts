@@ -584,7 +584,29 @@ export class SupabaseAdapter implements DatabaseAdapter {
       .select()
       .single();
 
-    if (error) throw new Error(`Supabase addFundEntry failed: ${error.message}`);
+    if (error) {
+      // Databases created before the structured split columns existed still work:
+      // retry once without them so the app deploy never blocks the SQL migration.
+      const mentionsSplitColumns = /principal_portion|interest_portion|category/i.test(
+        error.message || ''
+      );
+      if (mentionsSplitColumns || error.code === 'PGRST204') {
+        const legacyRow: Record<string, unknown> = { ...row };
+        delete legacyRow.category;
+        delete legacyRow.principal_portion;
+        delete legacyRow.interest_portion;
+
+        const retry = await client
+          .from('fund_entries')
+          .insert(legacyRow)
+          .select()
+          .single();
+
+        if (!retry.error) return mapFundEntryFromDb(retry.data as DbFundEntry);
+        throw new Error(`Supabase addFundEntry failed: ${retry.error.message}`);
+      }
+      throw new Error(`Supabase addFundEntry failed: ${error.message}`);
+    }
     return mapFundEntryFromDb(data as DbFundEntry);
   }
 
