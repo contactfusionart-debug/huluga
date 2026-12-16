@@ -312,6 +312,32 @@ async function resolveProfileUuid(
   throw new Error(`Could not resolve a valid profile UUID for "${candidate || 'unknown'}".`);
 }
 
+/**
+ * recorded_by holds a profile id, but the ledger is read by people. Resolve the
+ * ids in one query so a row reads "by Maria Santos" instead of a bare UUID.
+ */
+async function resolveProfileLabels(
+  client: SupabaseClient,
+  ids: Array<string | null | undefined>
+): Promise<Map<string, string>> {
+  const unique = Array.from(
+    new Set(ids.filter((id): id is string => Boolean(id) && UUID_REGEX.test(id as string)))
+  );
+  if (unique.length === 0) return new Map();
+
+  const { data } = await client
+    .from('profiles')
+    .select('id, full_name, username')
+    .in('id', unique);
+
+  const labels = new Map<string, string>();
+  for (const row of (data ?? []) as Array<{ id: string; full_name?: string; username?: string }>) {
+    const label = row.full_name || row.username;
+    if (label) labels.set(row.id, label);
+  }
+  return labels;
+}
+
 function mapFundEntryFromDb(row: DbFundEntry): FundEntry {
   return {
     id: row.id,
@@ -583,7 +609,18 @@ export class SupabaseAdapter implements DatabaseAdapter {
       .order('date', { ascending: false });
 
     if (error) throw new Error(`Supabase getFundEntries failed: ${error.message}`);
-    return (data as DbFundEntry[]).map(mapFundEntryFromDb);
+    const entries = (data as DbFundEntry[]).map(mapFundEntryFromDb);
+    const labels = await resolveProfileLabels(
+      client,
+      entries.flatMap((entry) => [entry.recordedBy, entry.editedBy, entry.voidedBy])
+    );
+    if (labels.size === 0) return entries;
+    return entries.map((entry) => ({
+      ...entry,
+      recordedBy: labels.get(entry.recordedBy) ?? entry.recordedBy,
+      editedBy: entry.editedBy ? labels.get(entry.editedBy) ?? entry.editedBy : undefined,
+      voidedBy: entry.voidedBy ? labels.get(entry.voidedBy) ?? entry.voidedBy : undefined,
+    }));
   }
 
   async addFundEntry(entry: Omit<FundEntry, 'id'>): Promise<FundEntry> {

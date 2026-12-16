@@ -92,6 +92,89 @@ describe('SupabaseAdapter', () => {
       expect(entries[0].referenceNo).toBe('CAP-001');
     });
 
+    it('shows who recorded an entry by name, not by profile id', async () => {
+      const treasurerId = '3f7c1b90-6f2a-4d3c-9a11-2b6f0f7c1abc';
+      const mockEntries = [
+        {
+          id: 'fund-1',
+          type: 'contribution',
+          amount: '40000.00',
+          direction: 'inflow',
+          member_id: 'user-1',
+          member_name: 'Maria Santos',
+          recorded_by: treasurerId,
+          description: 'Capital contribution',
+          date: '2026-01-01',
+          reference_no: 'CAP-001',
+        },
+      ];
+
+      const mockClient: any = {
+        from: vi.fn((table: string) => {
+          if (table === 'profiles') {
+            return {
+              select: vi.fn().mockReturnValue({
+                in: vi.fn().mockResolvedValue({
+                  data: [{ id: treasurerId, full_name: 'Maria Santos', username: 'maria' }],
+                  error: null,
+                }),
+              }),
+            };
+          }
+          return {
+            select: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({ data: mockEntries, error: null }),
+            }),
+          };
+        }),
+      };
+
+      const adapter = new SupabaseAdapter(mockClient);
+      const entries = await adapter.getFundEntries();
+
+      expect(entries[0].recordedBy).toBe('Maria Santos');
+    });
+
+    it('keeps the raw id when the profile lookup comes back empty', async () => {
+      const treasurerId = '3f7c1b90-6f2a-4d3c-9a11-2b6f0f7c1abc';
+      const mockEntries = [
+        {
+          id: 'fund-1',
+          type: 'contribution',
+          amount: '40000.00',
+          direction: 'inflow',
+          member_id: 'user-1',
+          member_name: 'Maria Santos',
+          recorded_by: treasurerId,
+          description: 'Capital contribution',
+          date: '2026-01-01',
+          reference_no: 'CAP-001',
+        },
+      ];
+
+      const mockClient: any = {
+        from: vi.fn((table: string) => {
+          if (table === 'profiles') {
+            return {
+              select: vi.fn().mockReturnValue({
+                in: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            };
+          }
+          return {
+            select: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({ data: mockEntries, error: null }),
+            }),
+          };
+        }),
+      };
+
+      const adapter = new SupabaseAdapter(mockClient);
+      const entries = await adapter.getFundEntries();
+
+      expect(entries[0].recordedBy).toBe(treasurerId);
+    });
+
     it('maps loans and settings correctly', async () => {
       const mockLoans = [
         {
