@@ -23,6 +23,27 @@ export interface CalculateDividendInput {
 const SHARE_INTEREST_RE = /(committed|share interest|advance interest)/i;
 
 /**
+ * Matches the interest portion written into a loan repayment ledger description, e.g.
+ * "Loan repayment: Juan Dela Cruz (Principal: ₱10,000, Interest: ₱1,000)".
+ * Ledger entries are readable by every authenticated member, while the loans table is
+ * row-scoped to the borrower/co-maker, so the ledger is the cooperative-wide source.
+ */
+const LOAN_INTEREST_RE = /interest\s*[:=]?\s*[₱P]?\s*([\d,]+(?:\.\d{1,2})?)/i;
+
+function getLedgerLoanInterest(fundEntries: FundEntry[]): number {
+  return roundCents(
+    fundEntries
+      .filter((e) => e.type === 'loan_repayment' && e.direction === 'inflow')
+      .reduce((sum, e) => {
+        const match = (e.description || '').match(LOAN_INTEREST_RE);
+        if (!match) return sum;
+        const parsed = Number(match[1].replace(/,/g, ''));
+        return sum + (Number.isFinite(parsed) ? parsed : 0);
+      }, 0)
+  );
+}
+
+/**
  * Computes the 1-year cycle year-end dividend distribution:
  * 1. Gross Interest Revenue = loan interest collected + committed share interest deposits
  * 2. Deduct Treasurer Handling Fee (%) and any custom fees (fixed or %)
@@ -41,8 +62,15 @@ export function calculateDividendSummary({
   const treasurerFeePercent = settings.treasurerFeePercent ?? 10;
   const customFees = settings.customDividendFees ?? [];
 
-  const loanInterestRevenue = roundCents(
+  // Loan interest collected across the whole cooperative. The loans table is RLS-scoped
+  // (a member only sees their own/co-made loans), so summing it undercounts revenue for
+  // members. The fund ledger is visible to every authenticated member, so use the interest
+  // recorded there and fall back to the loans table for legacy entries without a breakdown.
+  const loanInterestFromLoans = roundCents(
     loans.reduce((sum, l) => sum + (l.interestPaid || 0), 0)
+  );
+  const loanInterestRevenue = roundCents(
+    Math.max(getLedgerLoanInterest(fundEntries), loanInterestFromLoans)
   );
   const shareInterestRevenue = roundCents(
     fundEntries

@@ -279,4 +279,58 @@ describe('dividendEngine - 1-Year Cycle Dividend & Fee Distribution', () => {
     expect(summary.netDistributableRevenue).toBe(1800);
     expect(summary.dividendPerShare).toBe(450); // 1800 / 4 paid shares
   });
+
+  it('reads cooperative-wide loan interest from the fund ledger when the loans list is member-scoped', () => {
+    const settings: AppSettings = {
+      organizationName: 'Huluga',
+      currencySymbol: '₱',
+      defaultMonthlyInterestRate: 10.0,
+      shareValue: 2000,
+      cycleYear: 2026,
+      treasurerFeePercent: 10,
+      customDividendFees: [],
+    };
+
+    const ledgerEntries: FundEntry[] = [
+      ...fundEntries,
+      {
+        id: 'f-repay-1',
+        type: 'loan_repayment',
+        amount: 2000,
+        direction: 'inflow',
+        memberId: 'user-2',
+        memberName: 'Juan Dela Cruz',
+        recordedBy: 'user-1',
+        description: 'Loan repayment: Juan Dela Cruz (Principal: ₱0.00, Interest: ₱2,000.00)',
+        date: '2026-11-15',
+      },
+      {
+        id: 'f-repay-2',
+        type: 'loan_repayment',
+        amount: 11000,
+        direction: 'inflow',
+        memberId: 'user-1',
+        memberName: 'Maria Santos',
+        recordedBy: 'user-1',
+        description: 'Loan repayment from Maria Santos (Principal ₱10,000 + Interest ₱1,000)',
+        date: '2026-11-10',
+      },
+    ];
+
+    // Member-scoped view: only Juan's loan (₱2,000 interest) is visible, but the ledger
+    // shows ₱3,000 of cooperative loan interest, which must be used instead.
+    const memberScopedLoans = loans;
+
+    const summary = calculateDividendSummary({
+      members,
+      fundEntries: ledgerEntries,
+      loans: memberScopedLoans,
+      settings,
+    });
+
+    expect(summary.loanInterestRevenue).toBe(3000);
+    expect(summary.grossInterestRevenue).toBe(3000);
+    expect(summary.netDistributableRevenue).toBe(2700); // 3000 - 10% fee
+    expect(summary.dividendPerShare).toBe(675); // 2700 / 4 shares
+  });
 });
