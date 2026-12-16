@@ -19,6 +19,7 @@ import { Button } from '../components/common/Button';
 import { Badge } from '../components/common/Badge';
 import { SupabaseConfigModal } from '../components/settings/SupabaseConfigModal';
 import { SqlScriptViewer } from '../components/settings/SqlScriptViewer';
+import editVoidUpdateSql from '../services/migrations/2026-12-16-edit-void-audit.sql?raw';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -541,6 +542,25 @@ export const SettingsPage: React.FC = () => {
             </p>
 
             <SqlScriptViewer />
+
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-1.5">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                Database update: edit, void and restore
+              </h3>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Already running Huluga? Run this once in the <strong>SQL Editor</strong> so
+                corrections can be saved with who, when and why. It leaves your existing records
+                unchanged and is safe to run again.
+              </p>
+            </div>
+
+            <SqlScriptViewer
+              sql={editVoidUpdateSql}
+              fileName="2026-12-16-edit-void-audit.sql"
+              copyLabel="Copy database update"
+              copyTestId="copy-db-update-button"
+              footerNote="Adds audit columns and the edit/void functions"
+            />
           </CardContent>
         </Card>
       </div>

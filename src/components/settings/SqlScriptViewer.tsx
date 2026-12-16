@@ -23,13 +23,26 @@ create table if not exists public.profiles (
 
 export interface SqlScriptViewerProps {
   className?: string;
+  /** Script to show. Defaults to the full setup schema. */
+  sql?: string;
+  fileName?: string;
+  copyLabel?: string;
+  copyTestId?: string;
+  footerNote?: string;
 }
 
-export const SqlScriptViewer: React.FC<SqlScriptViewerProps> = ({ className }) => {
+export const SqlScriptViewer: React.FC<SqlScriptViewerProps> = ({
+  className,
+  sql,
+  fileName = 'supabaseSchema.sql',
+  copyLabel = 'Copy SQL Setup Script',
+  copyTestId = 'copy-sql-button',
+  footerNote = 'Includes Tables, Foreign Keys, RLS Policies & Auto-Treasurer Trigger',
+}) => {
   const { showToast } = useToast();
   const [copied, setCopied] = useState(false);
 
-  const sqlContent = (schemaSql && typeof schemaSql === 'string' && schemaSql.trim().length > 0)
+  const sqlContent = sql?.trim() ? sql : (schemaSql && typeof schemaSql === 'string' && schemaSql.trim().length > 0)
     ? schemaSql
     : FALLBACK_SCHEMA;
 
@@ -74,7 +87,7 @@ export const SqlScriptViewer: React.FC<SqlScriptViewerProps> = ({ className }) =
           </div>
           <div className="flex items-center gap-2">
             <span className="font-mono text-xs font-semibold text-zinc-100">
-              supabaseSchema.sql
+              {fileName}
             </span>
             <Badge variant="emerald" size="sm" className="font-mono text-[10px]">
               PostgreSQL DDL
@@ -91,7 +104,7 @@ export const SqlScriptViewer: React.FC<SqlScriptViewerProps> = ({ className }) =
             variant="secondary"
             size="sm"
             onClick={handleCopy}
-            data-testid="copy-sql-button"
+            data-testid={copyTestId}
             className={cn(
               'font-mono text-xs border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 transition-colors',
               copied && 'bg-emerald-950/80 border-emerald-700 text-emerald-300'
@@ -104,7 +117,7 @@ export const SqlScriptViewer: React.FC<SqlScriptViewerProps> = ({ className }) =
               )
             }
           >
-            {copied ? 'Copied to Clipboard!' : 'Copy SQL Setup Script'}
+            {copied ? 'Copied to Clipboard!' : copyLabel}
           </Button>
         </div>
       </div>
@@ -117,7 +130,7 @@ export const SqlScriptViewer: React.FC<SqlScriptViewerProps> = ({ className }) =
         </div>
         <pre
           tabIndex={0}
-          aria-label="Supabase SQL Schema Script"
+          aria-label={`${fileName} script`}
           className="p-4 sm:p-5 text-xs font-mono tabular-nums leading-relaxed text-zinc-300 overflow-x-auto max-h-[380px] overflow-y-auto selection:bg-emerald-800 selection:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500"
         >
           <code>{sqlContent}</code>
@@ -126,7 +139,7 @@ export const SqlScriptViewer: React.FC<SqlScriptViewerProps> = ({ className }) =
 
       {/* Footer Info */}
       <div className="px-4 py-2 bg-zinc-900/70 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-400 font-mono">
-        <span>Includes Tables, Foreign Keys, RLS Policies &amp; Auto-Treasurer Trigger</span>
+        <span>{footerNote}</span>
         <span className="text-emerald-400">Ready to execute</span>
       </div>
     </div>

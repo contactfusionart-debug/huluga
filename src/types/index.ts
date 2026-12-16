@@ -16,6 +16,28 @@ export interface UserProfile {
   committedCapital?: number;
   creditLimit?: number;
   generatedPassword?: string;
+  editedAt?: string;
+  editedBy?: string;
+  editReason?: string;
+  suspendedAt?: string;
+  suspendedBy?: string;
+  suspendReason?: string;
+}
+
+export interface MemberEditInput {
+  firstName?: string;
+  lastName?: string;
+  fullName: string;
+  phoneNumber?: string;
+  address?: string;
+  reason: string;
+  editedBy: string;
+}
+
+export interface MemberStatusChangeInput {
+  status: 'active' | 'suspended';
+  reason: string;
+  changedBy: string;
 }
 
 export type FundEntryType =
@@ -57,6 +79,22 @@ export interface FundEntry {
   editedAt?: string;
   editedBy?: string;
   editReason?: string;
+  /**
+   * Append-only story of the row: every edit, void and restore, oldest first.
+   * `voided` is the current state; this keeps what happened before it.
+   */
+  auditTrail?: FundEntryAuditEvent[];
+}
+
+export type FundEntryAuditAction = 'edit' | 'void' | 'restore';
+
+export interface FundEntryAuditEvent {
+  action: FundEntryAuditAction;
+  /** ISO timestamp of the action. */
+  at: string;
+  /** Name of the person who did it. */
+  by: string;
+  reason: string;
 }
 
 export interface FundEntryEditInput {
@@ -70,6 +108,11 @@ export interface FundEntryEditInput {
 export interface FundEntryVoidInput {
   reason: string;
   voidedBy: string;
+}
+
+export interface FundEntryRestoreInput {
+  reason: string;
+  restoredBy: string;
 }
 
 export type ShareRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -105,6 +148,25 @@ export interface ShareRequest {
   reviewedAt?: string;
   reviewNotes?: string;
   fundEntryId?: string;
+  editedAt?: string;
+  editedBy?: string;
+  editReason?: string;
+  voided?: boolean;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+}
+
+export interface ShareRequestEditInput {
+  referenceNo?: string;
+  notes?: string;
+  reason: string;
+  editedBy: string;
+}
+
+export interface ShareRequestVoidInput {
+  reason: string;
+  voidedBy: string;
 }
 
 export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'disbursed' | 'cancelled';
@@ -154,6 +216,26 @@ export interface Loan {
   notes?: string;
   coMakerId?: string;
   coMakerName?: string;
+  editedAt?: string;
+  editedBy?: string;
+  editReason?: string;
+  voided?: boolean;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+}
+
+export interface LoanEditInput {
+  notes?: string;
+  monthlyInterestRate?: number;
+  startDate?: string;
+  reason: string;
+  editedBy: string;
+}
+
+export interface LoanVoidInput {
+  reason: string;
+  voidedBy: string;
 }
 
 export interface LoanPayment {
@@ -165,8 +247,22 @@ export interface LoanPayment {
   interestPortion: number;
   principalPortion: number;
   paymentDate: string;
+  /** When the row was entered; decides which payment is the newest. */
+  recordedAt?: string;
   referenceNo?: string;
   notes?: string;
+  editedAt?: string;
+  editedBy?: string;
+  editReason?: string;
+  voided?: boolean;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+}
+
+export interface LoanPaymentVoidInput {
+  reason: string;
+  voidedBy: string;
 }
 
 export interface DividendFee {

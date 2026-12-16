@@ -539,7 +539,36 @@ alter table public.fund_entries
   add column if not exists void_reason text,
   add column if not exists edited_at timestamptz,
   add column if not exists edited_by text,
-  add column if not exists edit_reason text;
+  add column if not exists edit_reason text,
+  add column if not exists audit_trail jsonb not null default '[]'::jsonb;
+
+-- Member profile edit / suspend audit columns
+alter table public.profiles
+  add column if not exists edited_at timestamptz,
+  add column if not exists edited_by text,
+  add column if not exists edit_reason text,
+  add column if not exists suspended_at timestamptz,
+  add column if not exists suspended_by text,
+  add column if not exists suspend_reason text;
+
+-- Loans & Loan Payments edit/void audit columns
+alter table public.loans
+  add column if not exists edited_at timestamptz,
+  add column if not exists edited_by text,
+  add column if not exists edit_reason text,
+  add column if not exists voided boolean not null default false,
+  add column if not exists voided_at timestamptz,
+  add column if not exists voided_by text,
+  add column if not exists void_reason text;
+
+alter table public.loan_payments
+  add column if not exists edited_at timestamptz,
+  add column if not exists edited_by text,
+  add column if not exists edit_reason text,
+  add column if not exists voided boolean not null default false,
+  add column if not exists voided_at timestamptz,
+  add column if not exists voided_by text,
+  add column if not exists void_reason text;
 
 comment on column public.fund_entries.voided is
   'Soft delete. Voided rows are excluded from every balance and export total.';
@@ -581,7 +610,8 @@ select
   round(l.principal_paid - coalesce(sum(p.principal_portion), 0), 2) as principal_drift,
   round(l.interest_paid - coalesce(sum(p.interest_portion), 0), 2) as interest_drift
 from public.loans l
-left join public.loan_payments p on p.loan_id = l.id
+left join public.loan_payments p on p.loan_id = l.id and not p.voided
+where not l.voided
 group by l.id, l.borrower_name, l.status, l.principal_amount, l.principal_paid, l.interest_paid;
 
 -- Keep the view subject to the caller's RLS (members must not see each other's loans).
@@ -604,7 +634,7 @@ language plpgsql
 security definer
 set search_path = public
 stable
-as 
+as $$
 begin
   if not public.is_treasurer() then
     raise exception 'Only the treasurer can view cooperative reconciliation';
@@ -615,7 +645,9 @@ begin
     select
       coalesce((select sum(amount) from public.fund_entries where not voided and direction = 'inflow'), 0) as inflows,
       coalesce((select sum(amount) from public.fund_entries where not voided and direction = 'outflow'), 0) as outflows,
-      coalesce((select sum(amount) from public.loan_payments), 0) as paid,
+      coalesce((select sum(p.amount) from public.loan_payments p
+                join public.loans l on l.id = p.loan_id
+                where not p.voided and not l.voided), 0) as paid,
       coalesce((select sum(amount) from public.fund_entries
                 where not voided and type = 'loan_repayment' and direction = 'inflow'), 0) as repaid
   )
@@ -628,7 +660,10 @@ begin
     round(repaid - paid, 2)
   from totals;
 end;
-;
+$$;
 
 revoke all on function public.treasury_cash_reconciliation() from public, anon;
 grant execute on function public.treasury_cash_reconciliation() to authenticated;
+
+-- Share request edit/void and the one-transaction loan voids live in
+-- src/services/migrations/2026-12-16-edit-void-audit.sql. Run that file next.

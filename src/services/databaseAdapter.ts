@@ -1,16 +1,24 @@
 import type {
   UserProfile,
   UserRole,
+  MemberEditInput,
+  MemberStatusChangeInput,
   FundEntry,
   FundEntryEditInput,
   FundEntryVoidInput,
+  FundEntryRestoreInput,
   ShareRequest,
+  ShareRequestEditInput,
+  ShareRequestVoidInput,
   Announcement,
   AnnouncementCategory,
   LoanApplication,
   ApplicationStatus,
   Loan,
+  LoanEditInput,
+  LoanVoidInput,
   LoanPayment,
+  LoanPaymentVoidInput,
   AppSettings,
   DisbursementOptions,
 } from '../types';
@@ -20,6 +28,8 @@ export interface DatabaseAdapter {
   getProfiles(): Promise<UserProfile[]>;
   createProfile(profile: UserProfile): Promise<UserProfile>;
   updateProfileRole(id: string, role: UserRole): Promise<UserProfile>;
+  updateMemberProfile?(id: string, input: MemberEditInput): Promise<UserProfile>;
+  updateMemberStatus?(id: string, input: MemberStatusChangeInput): Promise<UserProfile>;
 
   // Fund ledger
   getFundEntries(): Promise<FundEntry[]>;
@@ -28,6 +38,8 @@ export interface DatabaseAdapter {
   updateFundEntry?(id: string, input: FundEntryEditInput): Promise<FundEntry>;
   /** Soft delete: mark the row void with a recorded reason. Money is never erased. */
   voidFundEntry?(id: string, input: FundEntryVoidInput): Promise<FundEntry>;
+  /** Unvoid (restore) a voided row, keeping both the void and restore audit entries. */
+  restoreFundEntry?(id: string, input: FundEntryRestoreInput): Promise<FundEntry>;
 
   // Member share contribution requests (treasurer-verified)
   getShareRequests?(): Promise<ShareRequest[]>;
@@ -48,6 +60,10 @@ export interface DatabaseAdapter {
     reviewerName: string,
     reviewNotes?: string
   ): Promise<ShareRequest>;
+  /** Correct the reference or notes with a recorded reason. Shares and amount are immutable. */
+  updateShareRequest?(id: string, input: ShareRequestEditInput): Promise<ShareRequest>;
+  /** Void the request together with its ledger row and any committed shares it added. */
+  voidShareRequest?(id: string, input: ShareRequestVoidInput): Promise<ShareRequest>;
   settleCommittedShares?(input: {
     memberId: string;
     sharesToSettle?: number;
@@ -87,10 +103,13 @@ export interface DatabaseAdapter {
     recordedBy: string,
     options?: DisbursementOptions
   ): Promise<Loan>;
+  updateLoan?(id: string, input: LoanEditInput): Promise<Loan>;
+  voidLoan?(id: string, input: LoanVoidInput): Promise<Loan>;
 
   // Loan repayments
-  getPayments(loanId?: string): Promise<LoanPayment[]>;
+  getPayments(loanId?: string, options?: { includeVoided?: boolean }): Promise<LoanPayment[]>;
   recordPayment(payment: Omit<LoanPayment, 'id'>): Promise<LoanPayment>;
+  voidLoanPayment?(id: string, input: LoanPaymentVoidInput): Promise<LoanPayment>;
 
   // Settings
   getSettings(): Promise<AppSettings>;

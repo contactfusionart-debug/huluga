@@ -141,7 +141,7 @@ describe('Ledger edit and void safeguards', () => {
     fireEvent.click(await screen.findByTestId('void-entry-fund-5'));
 
     expect(await screen.findByTestId('void-block-reason')).toBeDefined();
-    expect(screen.getByText(/reverse the loan from the Loans workspace/i)).toBeDefined();
+    expect(screen.getByText(/void the loan from the Loans page/i)).toBeDefined();
     expect(screen.queryByTestId('submit-void-entry')).toBeNull();
   });
 

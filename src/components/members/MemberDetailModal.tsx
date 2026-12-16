@@ -10,6 +10,8 @@ import {
   Wallet,
   HandCoins,
   FileText,
+  Pencil,
+  UserX,
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Badge } from '../common/Badge';
@@ -25,6 +27,8 @@ import { CreditScoreBadge } from '../common/CreditScoreBadge';
 import type { ShareRequest, UserProfile, UserRole } from '../../types';
 import { getInitials } from './MemberCard';
 import { MemberStatementModal } from './MemberStatementModal';
+import { EditMemberModal } from './EditMemberModal';
+import { SuspendMemberModal } from './SuspendMemberModal';
 import { cn } from '../../utils/cn';
 
 export interface MemberDetailModalProps {
@@ -74,6 +78,8 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
   const [creditLimitInput, setCreditLimitInput] = useState<string>('');
   const [isUpdatingCreditLimit, setIsUpdatingCreditLimit] = useState(false);
   const [isStatementOpen, setIsStatementOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState<UserProfile | null>(null);
+  const [suspendingMember, setSuspendingMember] = useState<UserProfile | null>(null);
 
   // Keep member details synchronized with DataContext changes (e.g. after role update)
   const currentMember = useMemo(() => {
@@ -925,6 +931,53 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-zinc-200/80 dark:border-zinc-700/60">
+              <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                {currentMember.status === 'suspended' && currentMember.suspendReason ? (
+                  <span className="text-rose-600 dark:text-rose-400">
+                    Suspended{currentMember.suspendedBy ? ` by ${currentMember.suspendedBy}` : ''} · {currentMember.suspendReason}
+                  </span>
+                ) : currentMember.editReason ? (
+                  <span className="text-amber-700 dark:text-amber-400">
+                    Edited{currentMember.editedBy ? ` by ${currentMember.editedBy}` : ''} · {currentMember.editReason}
+                  </span>
+                ) : (
+                  <span>Edit contact details or suspend/reactivate with safeguards.</span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEditingMember(currentMember)}
+                  icon={<Pencil className="w-3.5 h-3.5" />}
+                  data-testid="edit-member-profile-btn"
+                >
+                  Edit Details
+                </Button>
+                <Button
+                  variant={currentMember.status === 'suspended' ? 'primary' : 'outline'}
+                  size="sm"
+                  onClick={() => setSuspendingMember(currentMember)}
+                  icon={
+                    currentMember.status === 'suspended' ? (
+                      <UserCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <UserX className="w-3.5 h-3.5" />
+                    )
+                  }
+                  className={
+                    currentMember.status !== 'suspended'
+                      ? 'text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 dark:text-rose-400 dark:border-rose-900/60 dark:hover:bg-rose-950/40'
+                      : undefined
+                  }
+                  data-testid="suspend-reactivate-member-btn"
+                >
+                  {currentMember.status === 'suspended' ? 'Reactivate' : 'Suspend'}
+                </Button>
+              </div>
+            </div>
+
             {/* Self-Demotion Guardrail Notice */}
             {isSelf && currentMember.role === 'treasurer' && (
               <div
@@ -1078,6 +1131,16 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
       member={currentMember}
       isOpen={isStatementOpen}
       onClose={() => setIsStatementOpen(false)}
+    />
+
+    <EditMemberModal
+      member={editingMember}
+      onClose={() => setEditingMember(null)}
+    />
+
+    <SuspendMemberModal
+      member={suspendingMember}
+      onClose={() => setSuspendingMember(null)}
     />
 
     <Modal

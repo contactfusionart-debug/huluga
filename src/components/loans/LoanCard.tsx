@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Banknote, History, Calendar, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { Banknote, History, Calendar, Clock, ChevronDown, ChevronUp, Pencil, Ban } from 'lucide-react';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
@@ -15,6 +15,8 @@ export interface LoanCardProps {
   isTreasurer?: boolean;
   onRecordPayment?: (loan: Loan) => void;
   onViewLedger?: (loan: Loan) => void;
+  onEditLoan?: (loan: Loan) => void;
+  onVoidLoan?: (loan: Loan) => void;
   className?: string;
 }
 
@@ -24,6 +26,8 @@ export const LoanCard: React.FC<LoanCardProps> = ({
   isTreasurer = false,
   onRecordPayment,
   onViewLedger,
+  onEditLoan,
+  onVoidLoan,
   className,
 }) => {
   const [showDetails, setShowDetails] = useState(false);
@@ -48,7 +52,12 @@ export const LoanCard: React.FC<LoanCardProps> = ({
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
           <div>
             <div className="flex items-baseline gap-2">
-              <h3 className="text-base font-semibold text-zinc-950 dark:text-zinc-50 tracking-[-0.01em]">
+              <h3
+                className={cn(
+                  'text-base font-semibold text-zinc-950 dark:text-zinc-50 tracking-[-0.01em]',
+                  loan.voided && 'line-through text-zinc-400 dark:text-zinc-500'
+                )}
+              >
                 {loan.borrowerName}
               </h3>
               <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
@@ -68,8 +77,12 @@ export const LoanCard: React.FC<LoanCardProps> = ({
             </div>
           </div>
 
-          <div>
-            {isPaid ? (
+          <div className="flex items-center gap-1.5">
+            {loan.voided ? (
+              <Badge variant="zinc" size="sm">
+                Voided
+              </Badge>
+            ) : isPaid ? (
               <Badge variant="emerald" size="sm" dot>
                 Fully Paid
               </Badge>
@@ -173,6 +186,16 @@ export const LoanCard: React.FC<LoanCardProps> = ({
               Purpose: <span className="italic">&ldquo;{loan.notes}&rdquo;</span>
             </p>
           )}
+          {loan.voided && loan.voidReason && (
+            <p className="text-[11px] text-rose-600 dark:text-rose-400">
+              Voided{loan.voidedBy ? ` by ${loan.voidedBy}` : ''} · {loan.voidReason}
+            </p>
+          )}
+          {!loan.voided && loan.editReason && (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+              Edited{loan.editedBy ? ` by ${loan.editedBy}` : ''} · {loan.editReason}
+            </p>
+          )}
 
           <button
             type="button"
@@ -230,17 +253,45 @@ export const LoanCard: React.FC<LoanCardProps> = ({
       </div>
 
       <div className="flex items-center justify-between gap-2 pt-3 border-t border-zinc-200/80 dark:border-zinc-800 mt-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onViewLedger?.(loan)}
-          icon={<History className="w-3.5 h-3.5" />}
-          data-testid={`view-ledger-button-${loan.id}`}
-        >
-          View Ledger / History
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onViewLedger?.(loan)}
+            icon={<History className="w-3.5 h-3.5" />}
+            data-testid={`view-ledger-button-${loan.id}`}
+          >
+            View Ledger / History
+          </Button>
 
-        {isTreasurer && !isPaid && (
+          {isTreasurer && !loan.voided && onEditLoan && (
+            <button
+              type="button"
+              onClick={() => onEditLoan(loan)}
+              aria-label={`Edit loan ${loan.id}`}
+              title="Edit loan notes or terms"
+              data-testid={`edit-loan-${loan.id}`}
+              className="p-1.5 rounded-md text-zinc-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:text-emerald-400 dark:hover:bg-emerald-950/40 transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+
+          {isTreasurer && !loan.voided && onVoidLoan && (
+            <button
+              type="button"
+              onClick={() => onVoidLoan(loan)}
+              aria-label={`Void loan ${loan.id}`}
+              title="Void erroneous loan (blocked if payments exist)"
+              data-testid={`void-loan-${loan.id}`}
+              className="p-1.5 rounded-md text-zinc-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors"
+            >
+              <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {isTreasurer && !loan.voided && !isPaid && (
           <Button
             variant="primary"
             size="sm"

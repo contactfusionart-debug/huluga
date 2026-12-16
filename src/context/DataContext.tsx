@@ -10,10 +10,13 @@ import React, {
 import type {
   FundEntry,
   FundEntryEditInput,
+  MemberEditInput,
   ShareRequest,
+  ShareRequestEditInput,
   Announcement,
   AnnouncementCategory,
   Loan,
+  LoanEditInput,
   LoanApplication,
   UserProfile,
   AppSettings,
@@ -29,7 +32,10 @@ import { generateMemberCredentials, formatCurrency } from '../utils/formatters';
 import { getMemberCreditSummary } from '../utils/creditLimit';
 import { getEligibleCoMakers, MAX_CO_MAKER_LOANS } from '../utils/coMaker';
 import { isShareEnrollmentWindowOpen } from '../utils/shareWindow';
-import { getVoidBlockReason } from '../utils/fundEntryGuards';
+import { getVoidBlockReason, getRestoreBlockReason } from '../utils/fundEntryGuards';
+import { getSuspendBlockReason, getReactivateBlockReason } from '../utils/memberGuards';
+import { getLoanVoidBlockReason } from '../utils/loanGuards';
+import { getShareRequestVoidBlockReason } from '../utils/shareRequestGuards';
 
 export type DataSourceType = 'local' | 'supabase';
 export const DATA_SOURCE_STORAGE_KEY = 'huluga_data_source';
@@ -54,8 +60,12 @@ export interface DataContextValue {
   /** Rows voided (soft-deleted) for the audit trail; never part of any balance. */
   voidedFundEntries: FundEntry[];
   shareRequests?: ShareRequest[];
+  /** Voided share requests kept for audit; never part of any count or balance. */
+  voidedShareRequests?: ShareRequest[];
   announcements?: Announcement[];
   loans: Loan[];
+  /** Voided loans kept for audit; excluded from portfolio, credit limit and reconciliation. */
+  voidedLoans?: Loan[];
   applications: LoanApplication[];
   members: UserProfile[];
   settings: AppSettings;
@@ -68,6 +78,8 @@ export interface DataContextValue {
   updateFundEntry: (id: string, input: Omit<FundEntryEditInput, 'editedBy'>) => Promise<FundEntry>;
   /** Soft-delete a posted row with a recorded reason. */
   voidFundEntry: (id: string, reason: string) => Promise<FundEntry>;
+  /** Unvoid (restore) a voided row with a recorded reason, keeping both audit entries. */
+  restoreFundEntry?: (id: string, reason: string) => Promise<FundEntry>;
   createAnnouncement?: (input: {
     title: string;
     message: string;
@@ -86,6 +98,13 @@ export interface DataContextValue {
     action: 'approved' | 'rejected',
     reviewNotes?: string
   ) => Promise<ShareRequest>;
+  /** Correct a share request's reference or notes. Shares and amount are immutable. */
+  updateShareRequest?: (
+    id: string,
+    input: Omit<ShareRequestEditInput, 'editedBy'>
+  ) => Promise<ShareRequest>;
+  /** Void a share request together with its ledger row and committed shares. */
+  voidShareRequest?: (id: string, reason: string) => Promise<ShareRequest>;
   settleCommittedShares?: (
     memberId: string,
     sharesToSettle?: number,
@@ -116,11 +135,20 @@ export interface DataContextValue {
     applicationId: string,
     options?: import('../types').DisbursementOptions
   ) => Promise<Loan>;
+  updateLoan?: (id: string, input: Omit<LoanEditInput, 'editedBy'>) => Promise<Loan>;
+  voidLoan?: (id: string, reason: string) => Promise<Loan>;
   recordPayment: (payment: Omit<LoanPayment, 'id'>) => Promise<LoanPayment>;
-  getPayments: (loanId?: string) => Promise<LoanPayment[]>;
+  voidLoanPayment?: (id: string, reason: string) => Promise<LoanPayment>;
+  getPayments: (loanId?: string, options?: { includeVoided?: boolean }) => Promise<LoanPayment[]>;
   updateSettings: (newSettings: Partial<AppSettings>) => Promise<AppSettings>;
   updateMemberRole: (memberId: string, role: UserRole) => Promise<void>;
   updateMemberCreditLimit: (memberId: string, creditLimit?: number) => Promise<void>;
+  updateMemberProfile?: (
+    memberId: string,
+    input: Omit<MemberEditInput, 'editedBy'>
+  ) => Promise<UserProfile>;
+  suspendMember?: (memberId: string, reason: string) => Promise<UserProfile>;
+  reactivateMember?: (memberId: string, reason: string) => Promise<UserProfile>;
   enrollMember: (input: EnrollMemberInput) => Promise<UserProfile>;
   resetToMockData: () => Promise<void>;
   setDataSource: (source: DataSourceType) => Promise<void>;
@@ -168,8 +196,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   const [fundEntries, setFundEntries] = useState<FundEntry[]>([]);
   const [voidedFundEntries, setVoidedFundEntries] = useState<FundEntry[]>([]);
   const [shareRequests, setShareRequests] = useState<ShareRequest[]>([]);
+  const [voidedShareRequests, setVoidedShareRequests] = useState<ShareRequest[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
+  const [voidedLoans, setVoidedLoans] = useState<Loan[]>([]);
   const [applications, setApplications] = useState<LoanApplication[]>([]);
   const [members, setMembers] = useState<UserProfile[]>([]);
   const [settings, setSettings] = useState<AppSettings>({
@@ -200,8 +230,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       setFundEntries([]);
       setVoidedFundEntries([]);
       setShareRequests([]);
+      setVoidedShareRequests([]);
       setAnnouncements([]);
       setLoans([]);
+      setVoidedLoans([]);
       setApplications([]);
       setMembers([]);
       setIsLoading(false);
@@ -233,9 +265,11 @@ export const DataProvider: React.FC<DataProviderProps> = ({
 
       setFundEntries(entriesData.filter((entry) => !entry.voided));
       setVoidedFundEntries(entriesData.filter((entry) => entry.voided));
-      setShareRequests(shareRequestsData);
+      setShareRequests(shareRequestsData.filter((request) => !request.voided));
+      setVoidedShareRequests(shareRequestsData.filter((request) => request.voided));
       setAnnouncements(announcementsData);
-      setLoans(loansData);
+      setLoans(loansData.filter((loan) => !loan.voided));
+      setVoidedLoans(loansData.filter((loan) => loan.voided));
       setApplications(appsData);
       setMembers(membersData);
       setSettings(settingsData);
@@ -345,6 +379,40 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       }
     },
     [assertTreasurer, currentUser, fundEntries, shareRequests, refreshData]
+  );
+
+  const restoreFundEntry = useCallback(
+    async (id: string, reason: string): Promise<FundEntry> => {
+      setError(null);
+      assertTreasurer('restore voided ledger entries');
+      const adapter = adapterRef.current;
+      if (!adapter.restoreFundEntry) {
+        throw new Error('Restoring ledger entries is not supported by the active data source.');
+      }
+      const entry =
+        voidedFundEntries.find((row) => row.id === id) ||
+        fundEntries.find((row) => row.id === id);
+      if (!entry) {
+        throw new Error('Ledger entry not found.');
+      }
+      const blockReason = getRestoreBlockReason(entry, voidedShareRequests);
+      if (blockReason) {
+        throw new Error(blockReason);
+      }
+      try {
+        const result = await adapter.restoreFundEntry(id, {
+          reason,
+          restoredBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to restore ledger entry.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, voidedFundEntries, voidedShareRequests, fundEntries, refreshData]
   );
 
   const createAnnouncement = useCallback(
@@ -487,6 +555,66 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       }
     },
     [currentUser, refreshData]
+  );
+
+  const updateShareRequest = useCallback(
+    async (
+      id: string,
+      input: Omit<ShareRequestEditInput, 'editedBy'>
+    ): Promise<ShareRequest> => {
+      setError(null);
+      assertTreasurer('edit share requests');
+      const adapter = adapterRef.current;
+      if (!adapter.updateShareRequest) {
+        throw new Error('Editing share requests is not supported by the active data source.');
+      }
+      try {
+        const result = await adapter.updateShareRequest(id, {
+          ...input,
+          editedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        setError(err?.message || 'Failed to edit share request.');
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, refreshData]
+  );
+
+  const voidShareRequest = useCallback(
+    async (id: string, reason: string): Promise<ShareRequest> => {
+      setError(null);
+      assertTreasurer('void share requests');
+      const adapter = adapterRef.current;
+      if (!adapter.voidShareRequest) {
+        throw new Error('Voiding share requests is not supported by the active data source.');
+      }
+      const request = shareRequests.find((item) => item.id === id);
+      if (!request) {
+        throw new Error('Share request not found.');
+      }
+      const blockReason = getShareRequestVoidBlockReason(
+        request,
+        members.find((item) => item.id === request.memberId)
+      );
+      if (blockReason) {
+        throw new Error(blockReason);
+      }
+      try {
+        const result = await adapter.voidShareRequest(id, {
+          reason,
+          voidedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        setError(err?.message || 'Failed to void share request.');
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, shareRequests, members, refreshData]
   );
 
   const settleCommittedShares = useCallback(
@@ -815,10 +943,13 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   );
 
   const getPayments = useCallback(
-    async (loanId?: string): Promise<LoanPayment[]> => {
+    async (
+      loanId?: string,
+      options?: { includeVoided?: boolean }
+    ): Promise<LoanPayment[]> => {
       setError(null);
       try {
-        return await adapterRef.current.getPayments(loanId);
+        return await adapterRef.current.getPayments(loanId, options);
       } catch (err: any) {
         const msg = err?.message || 'Failed to retrieve payments.';
         setError(msg);
@@ -826,6 +957,86 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       }
     },
     []
+  );
+
+  const updateLoan = useCallback(
+    async (id: string, input: Omit<LoanEditInput, 'editedBy'>): Promise<Loan> => {
+      setError(null);
+      assertTreasurer('edit loans');
+      const adapter = adapterRef.current;
+      if (!adapter.updateLoan) {
+        throw new Error('Editing loans is not supported by the active data source.');
+      }
+      try {
+        const result = await adapter.updateLoan(id, {
+          ...input,
+          editedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to update loan.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, refreshData]
+  );
+
+  const voidLoan = useCallback(
+    async (id: string, reason: string): Promise<Loan> => {
+      setError(null);
+      assertTreasurer('void loans');
+      const adapter = adapterRef.current;
+      if (!adapter.voidLoan) {
+        throw new Error('Voiding loans is not supported by the active data source.');
+      }
+      const loan = loans.find((item) => item.id === id);
+      if (!loan) {
+        throw new Error('Loan not found.');
+      }
+      const blockReason = getLoanVoidBlockReason(loan);
+      if (blockReason) {
+        throw new Error(blockReason);
+      }
+      try {
+        const result = await adapter.voidLoan(id, {
+          reason,
+          voidedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to void loan.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, loans, refreshData]
+  );
+
+  const voidLoanPayment = useCallback(
+    async (id: string, reason: string): Promise<LoanPayment> => {
+      setError(null);
+      assertTreasurer('void loan payments');
+      const adapter = adapterRef.current;
+      if (!adapter.voidLoanPayment) {
+        throw new Error('Voiding loan payments is not supported by the active data source.');
+      }
+      try {
+        const result = await adapter.voidLoanPayment(id, {
+          reason,
+          voidedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to void loan payment.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, refreshData]
   );
 
   const updateSettings = useCallback(
@@ -892,6 +1103,104 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       }
     },
     [members, refreshData]
+  );
+
+  const updateMemberProfile = useCallback(
+    async (
+      memberId: string,
+      input: Omit<MemberEditInput, 'editedBy'>
+    ): Promise<UserProfile> => {
+      setError(null);
+      assertTreasurer('edit member profiles');
+      const adapter = adapterRef.current;
+      if (!adapter.updateMemberProfile) {
+        throw new Error('Editing member profiles is not supported by the active data source.');
+      }
+      try {
+        const result = await adapter.updateMemberProfile(memberId, {
+          ...input,
+          editedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to update member profile.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, refreshData]
+  );
+
+  const suspendMember = useCallback(
+    async (memberId: string, reason: string): Promise<UserProfile> => {
+      setError(null);
+      assertTreasurer('suspend members');
+      const adapter = adapterRef.current;
+      if (!adapter.updateMemberStatus) {
+        throw new Error('Suspending members is not supported by the active data source.');
+      }
+      const member = members.find((m) => m.id === memberId);
+      if (!member) {
+        throw new Error('Member not found.');
+      }
+      const blockReason = getSuspendBlockReason(member, {
+        currentUserId: currentUser?.id,
+        loans,
+        applications,
+        shareRequests,
+      });
+      if (blockReason) {
+        throw new Error(blockReason);
+      }
+      try {
+        const result = await adapter.updateMemberStatus(memberId, {
+          status: 'suspended',
+          reason,
+          changedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to suspend member.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, members, loans, applications, shareRequests, refreshData]
+  );
+
+  const reactivateMember = useCallback(
+    async (memberId: string, reason: string): Promise<UserProfile> => {
+      setError(null);
+      assertTreasurer('reactivate members');
+      const adapter = adapterRef.current;
+      if (!adapter.updateMemberStatus) {
+        throw new Error('Reactivating members is not supported by the active data source.');
+      }
+      const member = members.find((m) => m.id === memberId);
+      if (!member) {
+        throw new Error('Member not found.');
+      }
+      const blockReason = getReactivateBlockReason(member);
+      if (blockReason) {
+        throw new Error(blockReason);
+      }
+      try {
+        const result = await adapter.updateMemberStatus(memberId, {
+          status: 'active',
+          reason,
+          changedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
+        });
+        await refreshData();
+        return result;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to reactivate member.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, currentUser, members, refreshData]
   );
 
   const enrollMember = useCallback(
@@ -1057,8 +1366,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       fundEntries,
       voidedFundEntries,
       shareRequests,
+      voidedShareRequests,
       announcements,
       loans,
+      voidedLoans,
       applications,
       members,
       settings,
@@ -1069,22 +1380,31 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       addFundEntry,
       updateFundEntry,
       voidFundEntry,
+      restoreFundEntry,
       createAnnouncement,
       deleteAnnouncement,
       requestMemberShares,
       cancelShareRequest,
       reviewShareRequest,
+      updateShareRequest,
+      voidShareRequest,
       settleCommittedShares,
       addCommittedSharesForMember,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,
       disburseLoan,
+      updateLoan,
+      voidLoan,
       recordPayment,
+      voidLoanPayment,
       getPayments,
       updateSettings,
       updateMemberRole,
       updateMemberCreditLimit,
+      updateMemberProfile,
+      suspendMember,
+      reactivateMember,
       enrollMember,
       resetToMockData,
       setDataSource,
@@ -1093,8 +1413,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       fundEntries,
       voidedFundEntries,
       shareRequests,
+      voidedShareRequests,
       announcements,
       loans,
+      voidedLoans,
       applications,
       members,
       settings,
@@ -1105,22 +1427,31 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       addFundEntry,
       updateFundEntry,
       voidFundEntry,
+      restoreFundEntry,
       createAnnouncement,
       deleteAnnouncement,
       requestMemberShares,
       cancelShareRequest,
       reviewShareRequest,
+      updateShareRequest,
+      voidShareRequest,
       settleCommittedShares,
       addCommittedSharesForMember,
       createLoanApplication,
       updateApplicationStatus,
       updateCoMakerStatus,
       disburseLoan,
+      updateLoan,
+      voidLoan,
       recordPayment,
+      voidLoanPayment,
       getPayments,
       updateSettings,
       updateMemberRole,
       updateMemberCreditLimit,
+      updateMemberProfile,
+      suspendMember,
+      reactivateMember,
       enrollMember,
       resetToMockData,
       setDataSource,

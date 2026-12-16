@@ -6,13 +6,18 @@ import {
   Percent,
   CheckCircle2,
   Wallet,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { StatCard } from '../components/common/StatCard';
 import { EmptyState } from '../components/common/EmptyState';
 import { LoanCard } from '../components/loans/LoanCard';
 import { RecordPaymentModal } from '../components/loans/RecordPaymentModal';
 import { LoanLedgerView } from '../components/loans/LoanLedgerView';
+import { EditLoanModal } from '../components/loans/EditLoanModal';
+import { VoidLoanModal } from '../components/loans/VoidLoanModal';
 import { calculateLoanSummary } from '../services/interestEngine';
 import { formatCurrency, formatPercent } from '../utils/formatters';
 import type { Loan } from '../types';
@@ -25,13 +30,17 @@ export interface LoansPageProps {
 export type LoanTab = 'active' | 'paid';
 
 export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
-  const { loans, settings } = useData();
+  const { isTreasurer } = useAuth();
+  const { loans, voidedLoans = [], settings } = useData();
   const defaultRate = settings?.defaultMonthlyInterestRate ?? 5.0;
   const rateLabel = formatPercent(defaultRate);
 
   const [activeTab, setActiveTab] = useState<LoanTab>('active');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [showVoided, setShowVoided] = useState<boolean>(false);
   const [selectedLoan, setSelectedLoan] = useState<Loan | null>(null);
+  const [editingLoan, setEditingLoan] = useState<Loan | null>(null);
+  const [voidingLoan, setVoidingLoan] = useState<Loan | null>(null);
   const [isRecordPaymentModalOpen, setIsRecordPaymentModalOpen] = useState<boolean>(false);
   const [isLedgerModalOpen, setIsLedgerModalOpen] = useState<boolean>(false);
 
@@ -83,7 +92,9 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
 
   // Filter according to search query
   const filteredLoans = useMemo(() => {
-    const targetList = activeTab === 'active' ? activeLoans : paidLoans;
+    const baseList = activeTab === 'active' ? activeLoans : paidLoans;
+    const targetList =
+      showVoided && activeTab === 'active' ? [...baseList, ...voidedLoans] : baseList;
     if (!searchQuery.trim()) return targetList;
 
     const q = searchQuery.toLowerCase().trim();
@@ -93,7 +104,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
         l.id.toLowerCase().includes(q) ||
         (l.notes && l.notes.toLowerCase().includes(q))
     );
-  }, [activeTab, activeLoans, paidLoans, searchQuery]);
+  }, [activeTab, activeLoans, paidLoans, voidedLoans, showVoided, searchQuery]);
 
   const handleOpenRecordPayment = (loan: Loan) => {
     setSelectedLoan(loan);
@@ -207,17 +218,37 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
           </button>
         </div>
 
-        {/* Search Input */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by borrower or ID..."
-            data-testid="search-loans-input"
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-          />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+          {voidedLoans.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowVoided((prev) => !prev)}
+              aria-pressed={showVoided}
+              data-testid="toggle-voided-loans"
+              className={cn(
+                'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap',
+                showVoided
+                  ? 'border-zinc-400 bg-zinc-100 text-zinc-900 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100'
+                  : 'border-zinc-200 bg-white text-zinc-600 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+              )}
+            >
+              {showVoided ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {showVoided ? 'Hide' : 'Show'} voided ({voidedLoans.length})
+            </button>
+          )}
+
+          {/* Search Input */}
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by borrower or ID..."
+              data-testid="search-loans-input"
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+            />
+          </div>
         </div>
       </div>
 
@@ -249,6 +280,8 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
               isTreasurer
               onRecordPayment={handleOpenRecordPayment}
               onViewLedger={handleOpenLedger}
+              onEditLoan={isTreasurer ? setEditingLoan : undefined}
+              onVoidLoan={isTreasurer ? setVoidingLoan : undefined}
             />
           ))}
         </div>
@@ -273,6 +306,9 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
         }}
         loan={selectedLoan}
       />
+
+      <EditLoanModal loan={editingLoan} onClose={() => setEditingLoan(null)} />
+      <VoidLoanModal loan={voidingLoan} onClose={() => setVoidingLoan(null)} />
     </div>
   );
 };

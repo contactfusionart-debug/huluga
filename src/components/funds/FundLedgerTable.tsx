@@ -6,6 +6,7 @@ import {
   Filter,
   Pencil,
   Ban,
+  RotateCcw,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import {
   formatShares,
 } from '../../utils/formatters';
 import type { FundEntry, FundEntryType } from '../../types';
+import { getEntryAuditTrail } from '../../utils/fundEntryGuards';
 import { cn } from '../../utils/cn';
 
 export type LedgerFilterTab = 'all' | 'inflow' | 'outflow';
@@ -34,6 +36,8 @@ export interface FundLedgerTableProps {
   onEditEntry?: (entry: FundEntry) => void;
   /** Treasurer-only: void (soft delete) a posted row with an audit trail. */
   onVoidEntry?: (entry: FundEntry) => void;
+  /** Treasurer-only: restore (unvoid) a voided row while keeping the audit trail. */
+  onRestoreEntry?: (entry: FundEntry) => void;
 }
 
 const TYPE_CONFIG: Record<
@@ -55,6 +59,7 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
   showRecordButton = false,
   onEditEntry,
   onVoidEntry,
+  onRestoreEntry,
 }) => {
   const { fundEntries, voidedFundEntries = [], settings } = useData();
   const shareValue = settings?.shareValue || DEFAULT_SHARE_VALUE;
@@ -77,7 +82,7 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
     return activeEntries;
   }, [usingContextData, showVoided, activeEntries, voidedFundEntries]);
 
-  const canManage = Boolean(onEditEntry || onVoidEntry);
+  const canManage = Boolean(onEditEntry || onVoidEntry || onRestoreEntry);
 
   // Counts for tabs (active rows only; voided rows never count towards money)
   const inflowCount = useMemo(
@@ -328,24 +333,64 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
                     >
                       {entry.description}
                     </span>
-                    {entry.voided && (
-                      <span
-                        className="mt-0.5 block truncate text-[11px] font-normal text-rose-600 dark:text-rose-400"
-                        title={entry.voidReason}
-                      >
-                        Voided{entry.voidedBy ? ` by ${entry.voidedBy}` : ''}
-                        {entry.voidReason ? ` · ${entry.voidReason}` : ''}
-                      </span>
-                    )}
-                    {!entry.voided && entry.editedAt && (
-                      <span
-                        className="mt-0.5 block truncate text-[11px] font-normal text-amber-600 dark:text-amber-400"
-                        title={entry.editReason}
-                      >
-                        Edited{entry.editedBy ? ` by ${entry.editedBy}` : ''}
-                        {entry.editReason ? ` · ${entry.editReason}` : ''}
-                      </span>
-                    )}
+                    {(() => {
+                      const trail = getEntryAuditTrail(entry);
+                      if (trail.length > 0) {
+                        // Show newest events first so the latest state is on top while
+                        // preserving every prior void/restore/edit record.
+                        const ordered = [...trail].reverse();
+                        return (
+                          <div className="mt-0.5 space-y-0.5" data-testid={`audit-trail-${entry.id}`}>
+                            {ordered.map((evt, idx) => {
+                              const label =
+                                evt.action === 'void'
+                                  ? 'Voided'
+                                  : evt.action === 'restore'
+                                    ? 'Restored'
+                                    : 'Edited';
+                              const tone =
+                                evt.action === 'void'
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : evt.action === 'restore'
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-amber-600 dark:text-amber-400';
+                              return (
+                                <span
+                                  key={`${evt.action}-${evt.at}-${idx}`}
+                                  className={cn('block truncate text-[11px] font-normal', tone)}
+                                  title={`${label} by ${evt.by} · ${evt.reason}`}
+                                >
+                                  {label} by {evt.by} · {evt.reason}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        );
+                      }
+                      if (entry.voided) {
+                        return (
+                          <span
+                            className="mt-0.5 block truncate text-[11px] font-normal text-rose-600 dark:text-rose-400"
+                            title={entry.voidReason}
+                          >
+                            Voided{entry.voidedBy ? ` by ${entry.voidedBy}` : ''}
+                            {entry.voidReason ? ` · ${entry.voidReason}` : ''}
+                          </span>
+                        );
+                      }
+                      if (entry.editedAt) {
+                        return (
+                          <span
+                            className="mt-0.5 block truncate text-[11px] font-normal text-amber-600 dark:text-amber-400"
+                            title={entry.editReason}
+                          >
+                            Edited{entry.editedBy ? ` by ${entry.editedBy}` : ''}
+                            {entry.editReason ? ` · ${entry.editReason}` : ''}
+                          </span>
+                        );
+                      }
+                      return null;
+                    })()}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums whitespace-nowrap font-medium">
                     <div className="flex flex-col items-end">
@@ -387,9 +432,25 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
                   {canManage && (
                     <TableCell className="text-right whitespace-nowrap">
                       {entry.voided ? (
-                        <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                          No actions
-                        </span>
+                        onRestoreEntry ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onRestoreEntry(entry)}
+                              aria-label={`Restore entry ${entry.description}`}
+                              title="Unvoid (restore) this entry while keeping both audit records"
+                              data-testid={`restore-entry-${entry.id}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 transition-colors"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                              Restore
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                            No actions
+                          </span>
+                        )
                       ) : (
                         <div className="flex items-center justify-end gap-1">
                           {onEditEntry && (

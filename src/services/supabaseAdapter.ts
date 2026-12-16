@@ -3,22 +3,52 @@ import type { DatabaseAdapter } from './databaseAdapter';
 import type {
   UserProfile,
   UserRole,
+  MemberEditInput,
+  MemberStatusChangeInput,
   FundEntry,
+  FundEntryAuditEvent,
   FundEntryEditInput,
   FundEntryVoidInput,
+  FundEntryRestoreInput,
   ShareRequest,
+  ShareRequestEditInput,
+  ShareRequestVoidInput,
   ShareRequestStatus,
   Announcement,
   AnnouncementCategory,
   LoanApplication,
   ApplicationStatus,
   Loan,
+  LoanEditInput,
+  LoanVoidInput,
   LoanPayment,
+  LoanPaymentVoidInput,
   AppSettings,
 } from '../types';
 import { calculateLoanSummary, parseLocalDate } from './interestEngine';
 import { toISODateString } from '../utils/formatters';
-import { validateEditReason, validateVoidReason } from '../utils/fundEntryGuards';
+import {
+  appendFundEntryAuditEvent,
+  getRestoreBlockReason,
+  validateEditReason,
+  validateRestoreReason,
+  validateVoidReason,
+} from '../utils/fundEntryGuards';
+import {
+  validateMemberEditReason,
+  validateReactivateReason,
+  validateSuspendReason,
+} from '../utils/memberGuards';
+import {
+  canEditLoanTerms,
+  getLoanPaymentVoidBlockReason,
+  getLoanVoidBlockReason,
+  matchDisbursementLedgerRow,
+  matchRepaymentLedgerRow,
+  validateLoanEditReason,
+  validateLoanVoidReason,
+} from '../utils/loanGuards';
+import { validateShareEditReason, validateShareVoidReason } from '../utils/shareRequestGuards';
 
 export interface SupabaseConfig {
   url?: string;
@@ -112,6 +142,12 @@ interface DbProfile {
   committed_capital?: number | null;
   credit_limit?: number | null;
   generated_password?: string | null;
+  edited_at?: string | null;
+  edited_by?: string | null;
+  edit_reason?: string | null;
+  suspended_at?: string | null;
+  suspended_by?: string | null;
+  suspend_reason?: string | null;
 }
 
 interface DbFundEntry {
@@ -136,6 +172,7 @@ interface DbFundEntry {
   edited_at?: string | null;
   edited_by?: string | null;
   edit_reason?: string | null;
+  audit_trail?: FundEntryAuditEvent[] | null;
 }
 
 interface DbShareRequest {
@@ -156,6 +193,13 @@ interface DbShareRequest {
   reviewed_at?: string | null;
   review_notes?: string | null;
   fund_entry_id?: string | null;
+  edited_at?: string | null;
+  edited_by?: string | null;
+  edit_reason?: string | null;
+  voided?: boolean | null;
+  voided_at?: string | null;
+  voided_by?: string | null;
+  void_reason?: string | null;
 }
 
 interface DbLoanApplication {
@@ -193,6 +237,13 @@ interface DbLoan {
   notes?: string | null;
   co_maker_id?: string | null;
   co_maker_name?: string | null;
+  edited_at?: string | null;
+  edited_by?: string | null;
+  edit_reason?: string | null;
+  voided?: boolean | null;
+  voided_at?: string | null;
+  voided_by?: string | null;
+  void_reason?: string | null;
 }
 
 interface DbLoanPayment {
@@ -206,6 +257,14 @@ interface DbLoanPayment {
   payment_date: string;
   reference_no?: string | null;
   notes?: string | null;
+  edited_at?: string | null;
+  edited_by?: string | null;
+  edit_reason?: string | null;
+  voided?: boolean | null;
+  voided_at?: string | null;
+  voided_by?: string | null;
+  void_reason?: string | null;
+  created_at?: string | null;
 }
 
 interface DbAppSettings {
@@ -252,6 +311,12 @@ function mapProfileFromDb(row: DbProfile): UserProfile {
     committedCapital: row.committed_capital != null ? Number(row.committed_capital) : undefined,
     creditLimit: row.credit_limit != null ? Number(row.credit_limit) : undefined,
     generatedPassword: row.generated_password || undefined,
+    editedAt: row.edited_at || undefined,
+    editedBy: row.edited_by || undefined,
+    editReason: row.edit_reason || undefined,
+    suspendedAt: row.suspended_at || undefined,
+    suspendedBy: row.suspended_by || undefined,
+    suspendReason: row.suspend_reason || undefined,
   };
 }
 
@@ -363,18 +428,23 @@ function mapFundEntryFromDb(row: DbFundEntry): FundEntry {
     editedAt: row.edited_at || undefined,
     editedBy: row.edited_by || undefined,
     editReason: row.edit_reason || undefined,
+    auditTrail: Array.isArray(row.audit_trail) ? row.audit_trail : undefined,
   };
 }
 
 /**
  * Turns a PostgREST write error into something the treasurer can act on.
- * Old databases created before the audit columns existed need one SQL block.
+ * Corrections must never save without their who/when/why, so a database that
+ * lacks the audit columns or functions gets an instruction, not a silent retry.
  */
-function describeLedgerWriteError(error: { message?: string; code?: string }): string {
+function describeAuditWriteError(error: { message?: string; code?: string }): string {
   const message = error.message || 'Unknown error';
-  const auditColumns = /voided|void_reason|voided_at|voided_by|edited_at|edited_by|edit_reason/i;
-  if (error.code === 'PGRST204' || error.code === '42703' || auditColumns.test(message)) {
-    return `${message}. The database is missing the ledger audit columns — run the "LEDGER EDIT/VOID AUDIT TRAIL" block from src/services/supabaseSchema.sql in the Supabase SQL editor, then retry.`;
+  if (
+    // Column or function unknown to the API, or to the database itself.
+    ['PGRST204', 'PGRST202', '42703', '42883'].includes(error.code || '') ||
+    /does not exist|schema cache/i.test(message)
+  ) {
+    return 'Nothing was changed: the database still needs the edit/void update. In Settings, copy the "Database update" script, run it once in the Supabase SQL Editor, then try again.';
   }
   return message;
 }
@@ -400,6 +470,13 @@ function mapShareRequestFromDb(row: DbShareRequest): ShareRequest {
     reviewedAt: row.reviewed_at || undefined,
     reviewNotes: row.review_notes || undefined,
     fundEntryId: row.fund_entry_id || undefined,
+    editedAt: row.edited_at || undefined,
+    editedBy: row.edited_by || undefined,
+    editReason: row.edit_reason || undefined,
+    voided: Boolean(row.voided),
+    voidedAt: row.voided_at || undefined,
+    voidedBy: row.voided_by || undefined,
+    voidReason: row.void_reason || undefined,
   };
 }
 
@@ -441,6 +518,13 @@ function mapLoanFromDb(row: DbLoan): Loan {
     notes: row.notes || undefined,
     coMakerId: row.co_maker_id || undefined,
     coMakerName: row.co_maker_name || undefined,
+    editedAt: row.edited_at || undefined,
+    editedBy: row.edited_by || undefined,
+    editReason: row.edit_reason || undefined,
+    voided: Boolean(row.voided),
+    voidedAt: row.voided_at || undefined,
+    voidedBy: row.voided_by || undefined,
+    voidReason: row.void_reason || undefined,
   };
 }
 
@@ -454,8 +538,16 @@ function mapLoanPaymentFromDb(row: DbLoanPayment): LoanPayment {
     interestPortion: Number(row.interest_portion),
     principalPortion: Number(row.principal_portion),
     paymentDate: row.payment_date,
+    recordedAt: row.created_at || undefined,
     referenceNo: row.reference_no || undefined,
     notes: row.notes || undefined,
+    editedAt: row.edited_at || undefined,
+    editedBy: row.edited_by || undefined,
+    editReason: row.edit_reason || undefined,
+    voided: Boolean(row.voided),
+    voidedAt: row.voided_at || undefined,
+    voidedBy: row.voided_by || undefined,
+    voidReason: row.void_reason || undefined,
   };
 }
 
@@ -599,6 +691,72 @@ export class SupabaseAdapter implements DatabaseAdapter {
     return mapProfileFromDb(data as DbProfile);
   }
 
+  async updateMemberProfile(id: string, input: MemberEditInput): Promise<UserProfile> {
+    const fullName = input.fullName.trim();
+    if (!fullName) throw new Error('Member full name is required.');
+    const reasonErr = validateMemberEditReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+
+    const client = this.getClient();
+    const now = new Date().toISOString();
+    const baseFields = {
+      first_name: input.firstName?.trim() || null,
+      last_name: input.lastName?.trim() || null,
+      full_name: fullName,
+      phone_number: input.phoneNumber?.trim() || null,
+      address: input.address?.trim() || null,
+    };
+    const { data, error } = await client
+      .from('profiles')
+      .update({
+        ...baseFields,
+        edited_at: now,
+        edited_by: input.editedBy,
+        edit_reason: input.reason.trim(),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(describeAuditWriteError(error));
+    return mapProfileFromDb(data as DbProfile);
+  }
+
+  async updateMemberStatus(id: string, input: MemberStatusChangeInput): Promise<UserProfile> {
+    if (input.status === 'suspended') {
+      const reasonErr = validateSuspendReason(input.reason);
+      if (reasonErr) throw new Error(reasonErr);
+    } else {
+      const reasonErr = validateReactivateReason(input.reason);
+      if (reasonErr) throw new Error(reasonErr);
+    }
+
+    const client = this.getClient();
+    const now = new Date().toISOString();
+    const auditFields =
+      input.status === 'suspended'
+        ? {
+            suspended_at: now,
+            suspended_by: input.changedBy,
+            suspend_reason: input.reason.trim(),
+          }
+        : {
+            edited_at: now,
+            edited_by: input.changedBy,
+            edit_reason: `Reactivated: ${input.reason.trim()}`,
+          };
+
+    const { data, error } = await client
+      .from('profiles')
+      .update({ status: input.status, ...auditFields })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(describeAuditWriteError(error));
+    return mapProfileFromDb(data as DbProfile);
+  }
+
   // --- Fund Ledger ---
 
   async getFundEntries(): Promise<FundEntry[]> {
@@ -677,6 +835,53 @@ export class SupabaseAdapter implements DatabaseAdapter {
     return mapFundEntryFromDb(data as DbFundEntry);
   }
 
+  private async updateFundEntryWithAudit(
+    id: string,
+    baseFields: Record<string, unknown>,
+    event: FundEntryAuditEvent
+  ): Promise<FundEntry> {
+    const client = this.getClient();
+    const { data: existingRow, error: fetchError } = await client
+      .from('fund_entries')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (fetchError) throw new Error(`Could not read the ledger entry: ${fetchError.message}`);
+    if (!existingRow) throw new Error('Ledger entry not found.');
+
+    const existing = mapFundEntryFromDb(existingRow as DbFundEntry);
+    if (event.action === 'restore') {
+      const requests = existing.voided ? await this.getShareRequests() : [];
+      const block = getRestoreBlockReason(existing, requests);
+      if (block) throw new Error(block);
+    } else if (existing.voided) {
+      throw new Error(
+        event.action === 'void'
+          ? 'This ledger entry is already voided.'
+          : 'Voided ledger entries cannot be edited.'
+      );
+    }
+
+    const { data, error } = await client
+      .from('fund_entries')
+      .update({ ...baseFields, audit_trail: appendFundEntryAuditEvent(existing, event) })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(describeAuditWriteError(error));
+    return mapFundEntryFromDb(data as DbFundEntry);
+  }
+
+  /** Runs a correction function that updates every linked record in one transaction. */
+  private async runCorrection<Row>(name: string, args: Record<string, unknown>): Promise<Row> {
+    const { data, error } = await this.getClient().rpc(name, args);
+    if (error) throw new Error(describeAuditWriteError(error));
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('The database did not confirm the change. Refresh and check the record.');
+    return row as Row;
+  }
+
   async updateFundEntry(id: string, input: FundEntryEditInput): Promise<FundEntry> {
     const description = input.description.trim();
     if (!description) {
@@ -690,25 +895,20 @@ export class SupabaseAdapter implements DatabaseAdapter {
       throw new Error(reason);
     }
 
-    const client = this.getClient();
-    const { data, error } = await client
-      .from('fund_entries')
-      .update({
+    const now = new Date().toISOString();
+    const cleanReason = input.editReason.trim();
+    return this.updateFundEntryWithAudit(
+      id,
+      {
         description,
         date: input.date,
         reference_no: input.referenceNo?.trim() || null,
-        edited_at: new Date().toISOString(),
+        edited_at: now,
         edited_by: input.editedBy,
-        edit_reason: input.editReason.trim(),
-      })
-      .eq('id', id)
-      .select()
-      .single();
-
-    if (error) {
-      throw new Error(`Supabase updateFundEntry failed: ${describeLedgerWriteError(error)}`);
-    }
-    return mapFundEntryFromDb(data as DbFundEntry);
+        edit_reason: cleanReason,
+      },
+      { action: 'edit', at: now, by: input.editedBy, reason: cleanReason }
+    );
   }
 
   async voidFundEntry(id: string, input: FundEntryVoidInput): Promise<FundEntry> {
@@ -717,23 +917,35 @@ export class SupabaseAdapter implements DatabaseAdapter {
       throw new Error(reason);
     }
 
-    const client = this.getClient();
-    const { data, error } = await client
-      .from('fund_entries')
-      .update({
+    const now = new Date().toISOString();
+    const cleanReason = input.reason.trim();
+    return this.updateFundEntryWithAudit(
+      id,
+      {
         voided: true,
-        voided_at: new Date().toISOString(),
+        voided_at: now,
         voided_by: input.voidedBy,
-        void_reason: input.reason.trim(),
-      })
-      .eq('id', id)
-      .select()
-      .single();
+        void_reason: cleanReason,
+      },
+      { action: 'void', at: now, by: input.voidedBy, reason: cleanReason }
+    );
+  }
 
-    if (error) {
-      throw new Error(`Supabase voidFundEntry failed: ${describeLedgerWriteError(error)}`);
+  async restoreFundEntry(id: string, input: FundEntryRestoreInput): Promise<FundEntry> {
+    const reason = validateRestoreReason(input.reason);
+    if (reason) {
+      throw new Error(reason);
     }
-    return mapFundEntryFromDb(data as DbFundEntry);
+
+    const now = new Date().toISOString();
+    const cleanReason = input.reason.trim();
+    return this.updateFundEntryWithAudit(
+      id,
+      {
+        voided: false,
+      },
+      { action: 'restore', at: now, by: input.restoredBy, reason: cleanReason }
+    );
   }
 
   async getShareRequests(): Promise<ShareRequest[]> {
@@ -803,6 +1015,30 @@ export class SupabaseAdapter implements DatabaseAdapter {
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error('Failed to review share request.');
     return mapShareRequestFromDb(row as DbShareRequest);
+  }
+
+  async updateShareRequest(id: string, input: ShareRequestEditInput): Promise<ShareRequest> {
+    const reasonErr = validateShareEditReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+    return mapShareRequestFromDb(
+      await this.runCorrection<DbShareRequest>('treasurer_edit_share_request', {
+        p_request_id: id,
+        p_reference_no: input.referenceNo?.trim() || null,
+        p_notes: input.notes?.trim() || null,
+        p_reason: input.reason.trim(),
+      })
+    );
+  }
+
+  async voidShareRequest(id: string, input: ShareRequestVoidInput): Promise<ShareRequest> {
+    const reasonErr = validateShareVoidReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+    return mapShareRequestFromDb(
+      await this.runCorrection<DbShareRequest>('treasurer_void_share_request', {
+        p_request_id: id,
+        p_reason: input.reason.trim(),
+      })
+    );
   }
 
   async settleCommittedShares(input: {
@@ -1107,7 +1343,10 @@ export class SupabaseAdapter implements DatabaseAdapter {
 
   // --- Payments ---
 
-  async getPayments(loanId?: string): Promise<LoanPayment[]> {
+  async getPayments(
+    loanId?: string,
+    options?: { includeVoided?: boolean }
+  ): Promise<LoanPayment[]> {
     const client = this.getClient();
     let query = client.from('loan_payments').select('*').order('payment_date', { ascending: false });
 
@@ -1117,7 +1356,123 @@ export class SupabaseAdapter implements DatabaseAdapter {
 
     const { data, error } = await query;
     if (error) throw new Error(`Supabase getPayments failed: ${error.message}`);
-    return (data as DbLoanPayment[]).map(mapLoanPaymentFromDb);
+    const mapped = (data as DbLoanPayment[]).map(mapLoanPaymentFromDb);
+    return options?.includeVoided ? mapped : mapped.filter((p) => !p.voided);
+  }
+
+  async updateLoan(id: string, input: LoanEditInput): Promise<Loan> {
+    const reasonErr = validateLoanEditReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+
+    const client = this.getClient();
+    const { data: loanData, error: fetchError } = await client
+      .from('loans')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (fetchError || !loanData) {
+      throw new Error(`Loan with id "${id}" not found`);
+    }
+    const current = mapLoanFromDb(loanData as DbLoan);
+    if (current.voided) {
+      throw new Error('Voided loans cannot be edited.');
+    }
+
+    const termsEditable = canEditLoanTerms(current);
+    const nextRate =
+      termsEditable && input.monthlyInterestRate !== undefined
+        ? Number(input.monthlyInterestRate)
+        : current.monthlyInterestRate;
+    if (!Number.isFinite(nextRate) || nextRate <= 0) {
+      throw new Error('Monthly interest rate must be greater than 0.');
+    }
+    const nextStartDate =
+      termsEditable && input.startDate ? input.startDate : current.startDate;
+
+    const baseFields = {
+      notes: input.notes?.trim() || null,
+      monthly_interest_rate: nextRate,
+      start_date: nextStartDate,
+    };
+    const { data, error } = await client
+      .from('loans')
+      .update({
+        ...baseFields,
+        edited_at: new Date().toISOString(),
+        edited_by: input.editedBy,
+        edit_reason: input.reason.trim(),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new Error(describeAuditWriteError(error));
+    return mapLoanFromDb(data as DbLoan);
+  }
+
+  async voidLoan(id: string, input: LoanVoidInput): Promise<Loan> {
+    const reasonErr = validateLoanVoidReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+
+    const client = this.getClient();
+    const { data: loanData, error: fetchError } = await client
+      .from('loans')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (fetchError || !loanData) {
+      throw new Error(`Loan with id "${id}" not found`);
+    }
+    const current = mapLoanFromDb(loanData as DbLoan);
+    const block = getLoanVoidBlockReason(current);
+    if (block) throw new Error(block);
+
+    const ledgerRow = matchDisbursementLedgerRow(await this.getFundEntries(), current);
+    if (ledgerRow.problem) throw new Error(ledgerRow.problem);
+
+    return mapLoanFromDb(
+      await this.runCorrection<DbLoan>('treasurer_void_loan', {
+        p_loan_id: id,
+        p_reason: input.reason.trim(),
+        p_fund_entry_id: ledgerRow.entry?.id ?? null,
+      })
+    );
+  }
+
+  async voidLoanPayment(id: string, input: LoanPaymentVoidInput): Promise<LoanPayment> {
+    const reasonErr = validateLoanVoidReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+
+    const client = this.getClient();
+    const { data: payData, error: payFetchError } = await client
+      .from('loan_payments')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (payFetchError || !payData) {
+      throw new Error(`Loan payment with id "${id}" not found`);
+    }
+    const current = mapLoanPaymentFromDb(payData as DbLoanPayment);
+    const { data: loanData, error: loanError } = await client
+      .from('loans')
+      .select('*')
+      .eq('id', current.loanId)
+      .maybeSingle();
+    if (loanError || !loanData) throw new Error('The loan behind this payment was not found.');
+    const loan = mapLoanFromDb(loanData as DbLoan);
+    const block = getLoanPaymentVoidBlockReason(current, await this.getPayments(loan.id), loan);
+    if (block) throw new Error(block);
+
+    const ledgerRow = matchRepaymentLedgerRow(await this.getFundEntries(), current, loan);
+    if (ledgerRow.problem) throw new Error(ledgerRow.problem);
+
+    return mapLoanPaymentFromDb(
+      await this.runCorrection<DbLoanPayment>('treasurer_void_loan_payment', {
+        p_payment_id: id,
+        p_reason: input.reason.trim(),
+        p_fund_entry_id: ledgerRow.entry?.id ?? null,
+      })
+    );
   }
 
   async recordPayment(payment: Omit<LoanPayment, 'id'>): Promise<LoanPayment> {
@@ -1145,6 +1500,9 @@ export class SupabaseAdapter implements DatabaseAdapter {
     }
 
     const loan = mapLoanFromDb(loanData as DbLoan);
+    if (loan.voided) {
+      throw new Error('Cannot record payment: this loan has been voided.');
+    }
     if (loan.status === 'paid') {
       throw new Error('Cannot record payment: this loan is already marked as paid.');
     }

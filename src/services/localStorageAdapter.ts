@@ -1,23 +1,58 @@
 import type {
   UserProfile,
   UserRole,
+  MemberEditInput,
+  MemberStatusChangeInput,
   FundEntry,
   FundEntryEditInput,
   FundEntryVoidInput,
+  FundEntryRestoreInput,
   ShareRequest,
+  ShareRequestEditInput,
+  ShareRequestVoidInput,
   Announcement,
   AnnouncementCategory,
   LoanApplication,
   ApplicationStatus,
   Loan,
+  LoanEditInput,
+  LoanVoidInput,
   LoanPayment,
+  LoanPaymentVoidInput,
   AppSettings,
 } from '../types';
 import type { DatabaseAdapter } from './databaseAdapter';
 import { getInitialMockData } from './mockData';
 import { calculateLoanSummary, parseLocalDate } from './interestEngine';
 import { toISODateString } from '../utils/formatters';
-import { validateEditReason, validateVoidReason } from '../utils/fundEntryGuards';
+import {
+  appendFundEntryAuditEvent,
+  getRestoreBlockReason,
+  validateEditReason,
+  validateRestoreReason,
+  validateVoidReason,
+} from '../utils/fundEntryGuards';
+import {
+  validateMemberEditReason,
+  validateReactivateReason,
+  validateSuspendReason,
+} from '../utils/memberGuards';
+import {
+  canEditLoanTerms,
+  getLatestActivePayment,
+  getLoanPaymentVoidBlockReason,
+  getLoanVoidBlockReason,
+  matchDisbursementLedgerRow,
+  matchRepaymentLedgerRow,
+  validateLoanEditReason,
+  validateLoanVoidReason,
+} from '../utils/loanGuards';
+import {
+  getShareRequestEditBlockReason,
+  getShareRequestVoidBlockReason,
+  validateShareEditReason,
+  validateShareVoidReason,
+} from '../utils/shareRequestGuards';
 
 export const STORAGE_KEYS = {
   PROFILES: 'huluga_profiles',
@@ -138,6 +173,77 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     return profile;
   }
 
+  async updateMemberProfile(id: string, input: MemberEditInput): Promise<UserProfile> {
+    const profiles = await this.getProfiles();
+    const index = profiles.findIndex((p) => p.id === id);
+    if (index === -1) {
+      throw new Error(`Member profile with id "${id}" not found`);
+    }
+    const fullName = input.fullName.trim();
+    if (!fullName) {
+      throw new Error('Member full name is required.');
+    }
+    const reasonErr = validateMemberEditReason(input.reason);
+    if (reasonErr) {
+      throw new Error(reasonErr);
+    }
+
+    const updated: UserProfile = {
+      ...profiles[index],
+      firstName: input.firstName?.trim() || undefined,
+      lastName: input.lastName?.trim() || undefined,
+      fullName,
+      phoneNumber: input.phoneNumber?.trim() || undefined,
+      address: input.address?.trim() || undefined,
+      editedAt: new Date().toISOString(),
+      editedBy: input.editedBy,
+      editReason: input.reason.trim(),
+    };
+    profiles[index] = updated;
+    this.storage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
+    return updated;
+  }
+
+  async updateMemberStatus(id: string, input: MemberStatusChangeInput): Promise<UserProfile> {
+    const profiles = await this.getProfiles();
+    const index = profiles.findIndex((p) => p.id === id);
+    if (index === -1) {
+      throw new Error(`Member profile with id "${id}" not found`);
+    }
+    const current = profiles[index];
+    if (input.status === 'suspended') {
+      if (current.status === 'suspended') {
+        throw new Error('This member is already suspended.');
+      }
+      const reasonErr = validateSuspendReason(input.reason);
+      if (reasonErr) throw new Error(reasonErr);
+      const now = new Date().toISOString();
+      profiles[index] = {
+        ...current,
+        status: 'suspended',
+        suspendedAt: now,
+        suspendedBy: input.changedBy,
+        suspendReason: input.reason.trim(),
+      };
+    } else {
+      if (current.status === 'active') {
+        throw new Error('This member is already active.');
+      }
+      const reasonErr = validateReactivateReason(input.reason);
+      if (reasonErr) throw new Error(reasonErr);
+      const now = new Date().toISOString();
+      profiles[index] = {
+        ...current,
+        status: 'active',
+        editedAt: now,
+        editedBy: input.changedBy,
+        editReason: `Reactivated: ${input.reason.trim()}`,
+      };
+    }
+    this.storage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
+    return profiles[index];
+  }
+
   // --- Fund Ledger ---
 
   async getFundEntries(): Promise<FundEntry[]> {
@@ -181,14 +287,22 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       throw new Error(reason);
     }
 
+    const now = new Date().toISOString();
+    const cleanReason = input.editReason.trim();
     const updated: FundEntry = {
       ...current,
       description,
       date: input.date,
       referenceNo: input.referenceNo?.trim() || undefined,
-      editedAt: new Date().toISOString(),
+      editedAt: now,
       editedBy: input.editedBy,
-      editReason: input.editReason.trim(),
+      editReason: cleanReason,
+      auditTrail: appendFundEntryAuditEvent(current, {
+        action: 'edit',
+        at: now,
+        by: input.editedBy,
+        reason: cleanReason,
+      }),
     };
 
     entries[index] = updated;
@@ -212,17 +326,60 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       throw new Error(reason);
     }
 
+    const now = new Date().toISOString();
+    const cleanReason = input.reason.trim();
     const voided: FundEntry = {
       ...current,
       voided: true,
-      voidedAt: new Date().toISOString(),
+      voidedAt: now,
       voidedBy: input.voidedBy,
-      voidReason: input.reason.trim(),
+      voidReason: cleanReason,
+      auditTrail: appendFundEntryAuditEvent(current, {
+        action: 'void',
+        at: now,
+        by: input.voidedBy,
+        reason: cleanReason,
+      }),
     };
 
     entries[index] = voided;
     this.storage.setItem(STORAGE_KEYS.FUNDS, JSON.stringify(entries));
     return voided;
+  }
+
+  async restoreFundEntry(id: string, input: FundEntryRestoreInput): Promise<FundEntry> {
+    const entries = await this.getFundEntries();
+    const index = entries.findIndex((entry) => entry.id === id);
+    if (index === -1) {
+      throw new Error('Ledger entry not found.');
+    }
+
+    const current = entries[index];
+    const block = getRestoreBlockReason(current, await this.getShareRequests());
+    if (block) {
+      throw new Error(block);
+    }
+    const reason = validateRestoreReason(input.reason);
+    if (reason) {
+      throw new Error(reason);
+    }
+
+    const now = new Date().toISOString();
+    const cleanReason = input.reason.trim();
+    const restored: FundEntry = {
+      ...current,
+      voided: false,
+      auditTrail: appendFundEntryAuditEvent(current, {
+        action: 'restore',
+        at: now,
+        by: input.restoredBy,
+        reason: cleanReason,
+      }),
+    };
+
+    entries[index] = restored;
+    this.storage.setItem(STORAGE_KEYS.FUNDS, JSON.stringify(entries));
+    return restored;
   }
 
   // --- Member Share Contribution Requests (Treasurer-Verified) ---
@@ -369,6 +526,70 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     req.reviewNotes = reviewNotes?.trim() || undefined;
     this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify(requests));
     return req;
+  }
+
+  async updateShareRequest(id: string, input: ShareRequestEditInput): Promise<ShareRequest> {
+    const requests = await this.getShareRequests();
+    const index = requests.findIndex((r) => r.id === id);
+    if (index === -1) throw new Error('Share request not found.');
+    const block =
+      getShareRequestEditBlockReason(requests[index]) || validateShareEditReason(input.reason);
+    if (block) throw new Error(block);
+
+    requests[index] = {
+      ...requests[index],
+      referenceNo: input.referenceNo?.trim() || undefined,
+      notes: input.notes?.trim() || undefined,
+      editedAt: new Date().toISOString(),
+      editedBy: input.editedBy,
+      editReason: input.reason.trim(),
+    };
+    this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify(requests));
+    return requests[index];
+  }
+
+  async voidShareRequest(id: string, input: ShareRequestVoidInput): Promise<ShareRequest> {
+    const requests = await this.getShareRequests();
+    const index = requests.findIndex((r) => r.id === id);
+    if (index === -1) throw new Error('Share request not found.');
+    const current = requests[index];
+    const profiles = await this.getProfiles();
+    const profile = profiles.find((p) => p.id === current.memberId);
+    const block =
+      getShareRequestVoidBlockReason(current, profile) || validateShareVoidReason(input.reason);
+    if (block) throw new Error(block);
+
+    const cleanReason = input.reason.trim();
+    if (current.status === 'approved' && current.fundEntryId) {
+      // Throws when the row is missing or already voided, before anything else changes.
+      await this.voidFundEntry(current.fundEntryId, {
+        reason: `Share request voided: ${cleanReason}`,
+        voidedBy: input.voidedBy,
+      });
+      if (current.requestType === 'committed' && profile) {
+        const capital = Math.round(current.sharesCount * current.perShareValue * 100) / 100;
+        profile.committedShares = Math.max(
+          0,
+          Math.round(((profile.committedShares || 0) - current.sharesCount) * 100) / 100
+        );
+        profile.committedCapital = Math.max(
+          0,
+          Math.round(((profile.committedCapital || 0) - capital) * 100) / 100
+        );
+        this.storage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
+      }
+    }
+
+    requests[index] = {
+      ...current,
+      status: current.status === 'pending' ? 'cancelled' : current.status,
+      voided: true,
+      voidedAt: new Date().toISOString(),
+      voidedBy: input.voidedBy,
+      voidReason: cleanReason,
+    };
+    this.storage.setItem(STORAGE_KEYS.SHARE_REQUESTS, JSON.stringify(requests));
+    return requests[index];
   }
 
   async settleCommittedShares(input: {
@@ -614,14 +835,171 @@ export class LocalStorageAdapter implements DatabaseAdapter {
 
   // --- Payments ---
 
-  async getPayments(loanId?: string): Promise<LoanPayment[]> {
+  private readAllPaymentsSync(): LoanPayment[] {
     this.ensureSeeded();
     const data = this.storage.getItem(STORAGE_KEYS.PAYMENTS);
-    const payments = data ? (JSON.parse(data) as LoanPayment[]) : [];
+    return data ? (JSON.parse(data) as LoanPayment[]) : [];
+  }
+
+  async getPayments(
+    loanId?: string,
+    options?: { includeVoided?: boolean }
+  ): Promise<LoanPayment[]> {
+    const payments = this.readAllPaymentsSync();
+    const filtered = options?.includeVoided ? payments : payments.filter((p) => !p.voided);
     if (loanId) {
-      return payments.filter((p) => p.loanId === loanId);
+      return filtered.filter((p) => p.loanId === loanId);
     }
-    return payments;
+    return filtered;
+  }
+
+  async updateLoan(id: string, input: LoanEditInput): Promise<Loan> {
+    const loans = await this.getLoans();
+    const index = loans.findIndex((l) => l.id === id);
+    if (index === -1) {
+      throw new Error(`Loan with id "${id}" not found`);
+    }
+    const current = loans[index];
+    if (current.voided) {
+      throw new Error('Voided loans cannot be edited.');
+    }
+    const reasonErr = validateLoanEditReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+
+    const termsEditable = canEditLoanTerms(current);
+    const nextRate =
+      termsEditable && input.monthlyInterestRate !== undefined
+        ? Number(input.monthlyInterestRate)
+        : current.monthlyInterestRate;
+    if (!Number.isFinite(nextRate) || nextRate <= 0) {
+      throw new Error('Monthly interest rate must be greater than 0.');
+    }
+    const nextStartDate =
+      termsEditable && input.startDate ? input.startDate : current.startDate;
+
+    const updated: Loan = {
+      ...current,
+      notes: input.notes?.trim() || undefined,
+      monthlyInterestRate: nextRate,
+      startDate: nextStartDate,
+      editedAt: new Date().toISOString(),
+      editedBy: input.editedBy,
+      editReason: input.reason.trim(),
+    };
+    loans[index] = updated;
+    this.storage.setItem(STORAGE_KEYS.LOANS, JSON.stringify(loans));
+    return updated;
+  }
+
+  async voidLoan(id: string, input: LoanVoidInput): Promise<Loan> {
+    const loans = await this.getLoans();
+    const index = loans.findIndex((l) => l.id === id);
+    if (index === -1) {
+      throw new Error(`Loan with id "${id}" not found`);
+    }
+    const current = loans[index];
+    const block = getLoanVoidBlockReason(current);
+    if (block) throw new Error(block);
+
+    const reasonErr = validateLoanVoidReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+
+    // Find the ledger row before writing anything, so an unclear match changes nothing.
+    const ledgerRow = matchDisbursementLedgerRow(await this.getFundEntries(), current);
+    if (ledgerRow.problem) throw new Error(ledgerRow.problem);
+
+    const now = new Date().toISOString();
+    const cleanReason = input.reason.trim();
+    const voidedLoan: Loan = {
+      ...current,
+      voided: true,
+      voidedAt: now,
+      voidedBy: input.voidedBy,
+      voidReason: cleanReason,
+    };
+    loans[index] = voidedLoan;
+    this.storage.setItem(STORAGE_KEYS.LOANS, JSON.stringify(loans));
+
+    // Void matching disbursement ledger entry so cash-on-hand stays reconciled.
+    if (ledgerRow.entry) {
+      await this.voidFundEntry(ledgerRow.entry.id, {
+        reason: `Loan voided: ${cleanReason}`,
+        voidedBy: input.voidedBy,
+      });
+    }
+
+    // Revert linked application status if applicable.
+    if (current.applicationId) {
+      const apps = await this.getLoanApplications();
+      const app = apps.find((a) => a.id === current.applicationId);
+      if (app && app.status === 'disbursed') {
+        app.status = 'cancelled';
+        app.reviewNotes = `Loan voided: ${cleanReason}`;
+        app.reviewedAt = now;
+        this.storage.setItem(STORAGE_KEYS.APPLICATIONS, JSON.stringify(apps));
+      }
+    }
+
+    return voidedLoan;
+  }
+
+  async voidLoanPayment(id: string, input: LoanPaymentVoidInput): Promise<LoanPayment> {
+    const payments = this.readAllPaymentsSync();
+    const index = payments.findIndex((p) => p.id === id);
+    if (index === -1) {
+      throw new Error(`Loan payment with id "${id}" not found`);
+    }
+    const current = payments[index];
+    const loans = await this.getLoans();
+    const loan = loans.find((l) => l.id === current.loanId);
+    if (!loan) throw new Error('The loan behind this payment was not found.');
+    const block = getLoanPaymentVoidBlockReason(current, payments, loan);
+    if (block) throw new Error(block);
+
+    const reasonErr = validateLoanVoidReason(input.reason);
+    if (reasonErr) throw new Error(reasonErr);
+
+    // Find the ledger row before writing anything, so an unclear match changes nothing.
+    const ledgerRow = matchRepaymentLedgerRow(await this.getFundEntries(), current, loan);
+    if (ledgerRow.problem) throw new Error(ledgerRow.problem);
+
+    const now = new Date().toISOString();
+    const cleanReason = input.reason.trim();
+    const voidedPayment: LoanPayment = {
+      ...current,
+      voided: true,
+      voidedAt: now,
+      voidedBy: input.voidedBy,
+      voidReason: cleanReason,
+    };
+    payments[index] = voidedPayment;
+    this.storage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
+
+    // Reverse loan balances
+    loan.principalPaid = Math.max(
+      0,
+      Math.round(((loan.principalPaid || 0) - (current.principalPortion || 0)) * 100) / 100
+    );
+    loan.interestPaid = Math.max(
+      0,
+      Math.round(((loan.interestPaid || 0) - (current.interestPortion || 0)) * 100) / 100
+    );
+    loan.lastPaymentDate = getLatestActivePayment(
+      payments.filter((p) => p.loanId === loan.id)
+    )?.paymentDate;
+    // Undoing any payment, even an interest-only one, means money is owed again.
+    if (loan.status === 'paid') loan.status = 'active';
+    this.storage.setItem(STORAGE_KEYS.LOANS, JSON.stringify(loans));
+
+    // Void the matching repayment ledger row so cash-on-hand stays exact.
+    if (ledgerRow.entry) {
+      await this.voidFundEntry(ledgerRow.entry.id, {
+        reason: `Loan payment voided: ${cleanReason}`,
+        voidedBy: input.voidedBy,
+      });
+    }
+
+    return voidedPayment;
   }
 
   async recordPayment(payment: Omit<LoanPayment, 'id'>): Promise<LoanPayment> {
@@ -640,6 +1018,9 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     if (!loan) {
       throw new Error(`Loan with id "${payment.loanId}" not found`);
     }
+    if (loan.voided) {
+      throw new Error('Cannot record payment: this loan has been voided.');
+    }
     if (loan.status === 'paid') {
       throw new Error('Cannot record payment: this loan is already marked as paid.');
     }
@@ -653,9 +1034,10 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     const newPayment: LoanPayment = {
       ...payment,
       id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      recordedAt: new Date().toISOString(),
     };
 
-    const payments = await this.getPayments();
+    const payments = this.readAllPaymentsSync();
     payments.push(newPayment);
     this.storage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
 

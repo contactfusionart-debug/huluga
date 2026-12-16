@@ -7,8 +7,10 @@ import { FundLedgerTable } from '../components/funds/FundLedgerTable';
 import { AddFundModal } from '../components/funds/AddFundModal';
 import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
 import { PendingShareRequestsPanel } from '../components/funds/PendingShareRequestsPanel';
+import { ShareRequestHistory } from '../components/funds/ShareRequestHistory';
 import { EditFundEntryModal } from '../components/funds/EditFundEntryModal';
 import { VoidFundEntryModal } from '../components/funds/VoidFundEntryModal';
+import { RestoreFundEntryModal } from '../components/funds/RestoreFundEntryModal';
 import { useAuth } from '../context/AuthContext';
 import type { FundEntry } from '../types';
 import { cn } from '../utils/cn';
@@ -25,6 +27,7 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
   const [isQuickCapitalOpen, setIsQuickCapitalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<FundEntry | null>(null);
   const [voidingEntry, setVoidingEntry] = useState<FundEntry | null>(null);
+  const [restoringEntry, setRestoringEntry] = useState<FundEntry | null>(null);
 
   return (
     <div className={cn('space-y-6', className)} data-testid="funds-page">
@@ -88,8 +91,12 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
           showRecordButton
           onEditEntry={isTreasurer ? setEditingEntry : undefined}
           onVoidEntry={isTreasurer ? setVoidingEntry : undefined}
+          onRestoreEntry={isTreasurer ? setRestoringEntry : undefined}
         />
       </section>
+
+      {/* Treasurer-only share request corrections */}
+      {isTreasurer && <ShareRequestHistory />}
 
       {/* Record Fund Modal (Loan Payments) */}
       <AddFundModal
@@ -106,6 +113,7 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
       {/* Treasurer-only ledger corrections */}
       <EditFundEntryModal entry={editingEntry} onClose={() => setEditingEntry(null)} />
       <VoidFundEntryModal entry={voidingEntry} onClose={() => setVoidingEntry(null)} />
+      <RestoreFundEntryModal entry={restoringEntry} onClose={() => setRestoringEntry(null)} />
     </div>
   );
 };

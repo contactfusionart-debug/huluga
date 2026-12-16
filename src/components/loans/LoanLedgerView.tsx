@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Loader2, Receipt } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Loader2, Receipt, Ban, Eye, EyeOff } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
@@ -13,9 +13,12 @@ import {
   TableCell,
   TableFooter,
 } from '../common/Table';
+import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { VoidLoanPaymentModal } from './VoidLoanPaymentModal';
 import type { Loan, LoanPayment } from '../../types';
+import { cn } from '../../utils/cn';
 
 export interface LoanLedgerViewProps {
   isOpen: boolean;
@@ -28,49 +31,65 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
   onClose,
   loan,
 }) => {
-  const { getPayments } = useData();
-  const [payments, setPayments] = useState<LoanPayment[]>([]);
+  const { isTreasurer } = useAuth();
+  const { getPayments, loans } = useData();
+  const [allPayments, setAllPayments] = useState<LoanPayment[]>([]);
+  const [showVoided, setShowVoided] = useState<boolean>(false);
+  const [voidingPayment, setVoidingPayment] = useState<LoanPayment | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  const liveLoan = useMemo(() => {
+    if (!loan) return null;
+    return loans.find((item) => item.id === loan.id) || loan;
+  }, [loans, loan]);
+
+  const loadPayments = useCallback(() => {
+    if (!isOpen || !loan) return Promise.resolve();
+    setIsLoading(true);
+    setError(null);
+    return getPayments(loan.id, { includeVoided: true })
+      .then((data) => {
+        const sorted = [...data].sort(
+          (a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime()
+        );
+        setAllPayments(sorted);
+        setIsLoading(false);
+      })
+      .catch((err) => {
+        setError(err?.message || 'Failed to load payment history.');
+        setIsLoading(false);
+      });
+  }, [isOpen, loan, getPayments]);
+
   useEffect(() => {
-    let isMounted = true;
-
     if (isOpen && loan) {
-      setIsLoading(true);
-      setError(null);
-
-      getPayments(loan.id)
-        .then((data) => {
-          if (isMounted) {
-            // Sort by paymentDate descending (most recent first)
-            const sorted = [...data].sort((a, b) => {
-              return new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime();
-            });
-            setPayments(sorted);
-            setIsLoading(false);
-          }
-        })
-        .catch((err) => {
-          if (isMounted) {
-            setError(err?.message || 'Failed to load payment history.');
-            setIsLoading(false);
-          }
-        });
+      loadPayments();
     } else {
-      setPayments([]);
+      setAllPayments([]);
+      setShowVoided(false);
+      setVoidingPayment(null);
       setIsLoading(false);
       setError(null);
     }
+  }, [isOpen, loan, loadPayments]);
 
-    return () => {
-      isMounted = false;
-    };
-  }, [isOpen, loan, getPayments]);
+  const activePayments = useMemo(
+    () => allPayments.filter((p) => !p.voided),
+    [allPayments]
+  );
+  const voidedPayments = useMemo(
+    () => allPayments.filter((p) => p.voided),
+    [allPayments]
+  );
+  const displayedPayments = useMemo(
+    () => (showVoided ? allPayments : activePayments),
+    [showVoided, allPayments, activePayments]
+  );
 
-  // Aggregated repayment totals
+  // Aggregated repayment totals (active payments only; voided rows never count)
   const totals = useMemo(() => {
-    return payments.reduce(
+    return activePayments.reduce(
       (acc, p) => ({
         totalAmount: acc.totalAmount + (p.amount || 0),
         interestPortion: acc.interestPortion + (p.interestPortion || 0),
@@ -78,16 +97,18 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
       }),
       { totalAmount: 0, interestPortion: 0, principalPortion: 0 }
     );
-  }, [payments]);
+  }, [activePayments]);
 
-  if (!loan) return null;
+  if (!liveLoan) return null;
+  const activeLoan = liveLoan;
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title="Loan Payment Ledger"
-      description={`Repayment transaction history for loan ${loan.id} (${loan.borrowerName}).`}
+      description={`Repayment transaction history for loan ${activeLoan.id} (${activeLoan.borrowerName}).`}
       size="xl"
     >
       <div className="space-y-5" data-testid="loan-ledger-modal">
@@ -97,10 +118,14 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  {loan.borrowerName}
+                  {activeLoan.borrowerName}
                 </span>
-                <span className="text-xs font-mono text-zinc-400">ID: {loan.id}</span>
-                {loan.status === 'paid' ? (
+                <span className="text-xs font-mono text-zinc-400">ID: {activeLoan.id}</span>
+                {activeLoan.voided ? (
+                  <Badge variant="zinc" size="sm" dot>
+                    Voided
+                  </Badge>
+                ) : activeLoan.status === 'paid' ? (
                   <Badge variant="emerald" size="sm" dot>
                     Fully Paid
                   </Badge>
@@ -111,9 +136,9 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
                 )}
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                Started {formatDate(loan.startDate)} • Original Principal:{' '}
+                Started {formatDate(activeLoan.startDate)} • Original Principal:{' '}
                 <span className="font-mono tabular-nums font-semibold text-zinc-800 dark:text-zinc-200">
-                  {formatCurrency(loan.principalAmount)}
+                  {formatCurrency(activeLoan.principalAmount)}
                 </span>
               </p>
             </div>
@@ -150,6 +175,23 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
           </div>
         </div>
 
+        {voidedPayments.length > 0 && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {showVoided ? 'Voided payments are shown for audit only.' : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowVoided((prev) => !prev)}
+              data-testid="toggle-voided-payments"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+            >
+              {showVoided ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {showVoided ? 'Hide' : 'Show'} voided ({voidedPayments.length})
+            </button>
+          </div>
+        )}
+
         {/* Ledger Content: Loading, Error, Table, or Empty State */}
         {isLoading ? (
           <div className="py-12 flex flex-col items-center justify-center text-zinc-400">
@@ -160,7 +202,7 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
           <div className="p-4 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs">
             {error}
           </div>
-        ) : payments.length === 0 ? (
+        ) : displayedPayments.length === 0 ? (
           <EmptyState
             icon={<Receipt className="w-6 h-6" />}
             title="No payments recorded yet"
@@ -177,39 +219,89 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
                 <TableHead className="text-right">Principal Portion</TableHead>
                 <TableHead>Recorded By</TableHead>
                 <TableHead>Notes</TableHead>
+                {isTreasurer && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {payments.map((p) => (
-                <TableRow key={p.id} data-testid={`payment-row-${p.id}`}>
+              {displayedPayments.map((p) => (
+                <TableRow
+                  key={p.id}
+                  data-testid={`payment-row-${p.id}`}
+                  className={cn(p.voided && 'opacity-60 bg-zinc-50/60 dark:bg-zinc-900/40')}
+                >
                   <TableCell className="font-medium whitespace-nowrap">
-                    {formatDate(p.paymentDate)}
+                    <div className="flex items-center gap-1.5">
+                      <span>{formatDate(p.paymentDate)}</span>
+                      {p.voided && (
+                        <Badge variant="zinc" size="sm">
+                          Voided
+                        </Badge>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell className="font-mono text-xs text-zinc-500 whitespace-nowrap">
                     {p.referenceNo || '—'}
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                  <TableCell
+                    className={cn(
+                      'text-right font-mono tabular-nums font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap',
+                      p.voided && 'line-through text-zinc-400'
+                    )}
+                  >
                     {formatCurrency(p.amount)}
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                  <TableCell
+                    className={cn(
+                      'text-right font-mono tabular-nums text-amber-700 dark:text-amber-400 whitespace-nowrap',
+                      p.voided && 'line-through text-zinc-400'
+                    )}
+                  >
                     {formatCurrency(p.interestPortion)}
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                  <TableCell
+                    className={cn(
+                      'text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
+                      p.voided && 'line-through text-zinc-400'
+                    )}
+                  >
                     {formatCurrency(p.principalPortion)}
                   </TableCell>
                   <TableCell className="text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
                     {p.recordedBy}
                   </TableCell>
-                  <TableCell className="text-xs text-zinc-500 max-w-[200px] truncate">
-                    {p.notes || '—'}
+                  <TableCell className="text-xs text-zinc-500 max-w-[200px]">
+                    <span className="block truncate">{p.notes || '—'}</span>
+                    {p.voided && p.voidReason && (
+                      <span className="block truncate text-[11px] text-rose-600 dark:text-rose-400">
+                        Voided{p.voidedBy ? ` by ${p.voidedBy}` : ''} · {p.voidReason}
+                      </span>
+                    )}
                   </TableCell>
+                  {isTreasurer && (
+                    <TableCell className="text-right whitespace-nowrap">
+                      {p.voided || activeLoan.voided ? (
+                        <span className="text-[11px] text-zinc-400">—</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setVoidingPayment(p)}
+                          aria-label={`Void payment ${p.id}`}
+                          title="Void this payment and reverse its loan + ledger impact"
+                          data-testid={`void-payment-${p.id}`}
+                          className="p-1.5 rounded-md text-zinc-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors"
+                        >
+                          <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
             <TableFooter>
               <TableRow>
                 <TableCell colSpan={2} className="font-semibold uppercase tracking-wider text-xs">
-                  Total ({payments.length} payment{payments.length === 1 ? '' : 's'})
+                  Total ({activePayments.length} payment{activePayments.length === 1 ? '' : 's'})
                 </TableCell>
                 <TableCell className="text-right font-mono tabular-nums font-bold text-zinc-900 dark:text-zinc-100">
                   {formatCurrency(totals.totalAmount)}
@@ -220,7 +312,7 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
                 <TableCell className="text-right font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
                   {formatCurrency(totals.principalPortion)}
                 </TableCell>
-                <TableCell colSpan={2} />
+                <TableCell colSpan={isTreasurer ? 3 : 2} />
               </TableRow>
             </TableFooter>
           </Table>
@@ -234,5 +326,14 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
         </div>
       </div>
     </Modal>
+
+    <VoidLoanPaymentModal
+      payment={voidingPayment}
+      loan={activeLoan}
+      loanPayments={allPayments}
+      onClose={() => setVoidingPayment(null)}
+      onVoided={loadPayments}
+    />
+    </>
   );
 };
