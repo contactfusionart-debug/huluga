@@ -73,4 +73,24 @@ describe('Credit Score Engine', () => {
     expect(overdueScore.score).toBeLessThan(cleanScore.score);
     expect(overdueScore.metrics.overdueLoansCount).toBeGreaterThan(0);
   });
+
+  it('reconciles the displayed factor points with the reported score', () => {
+    const overdueLoan: Loan = {
+      id: 'l3',
+      borrowerId: 'mem-1',
+      borrowerName: 'Maria Dela Cruz',
+      principalAmount: 20000,
+      monthlyInterestRate: 10,
+      startDate: '2026-10-15',
+      status: 'active',
+      principalPaid: 0,
+      interestPaid: 2000,
+      lastPaymentDate: '2026-11-15',
+    };
+
+    const score = calculateCreditScore(mockMember, [overdueLoan], [], []);
+    const factorTotal = score.factors.reduce((sum, factor) => sum + factor.score, 0);
+
+    expect(300 + factorTotal).toBe(score.score);
+  });
 });

@@ -99,14 +99,18 @@ export function getLoanDueInfo(loan: Loan, asOfDate: Date = new Date()): LoanDue
     Math.round((nextDue.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
   );
 
+  const hasUnpaidInterest = summary.unpaidInterest > 0;
+
   return {
     loanId: loan.id,
-    hasUnpaidInterest: summary.unpaidInterest > 0,
+    hasUnpaidInterest,
     unpaidInterest: summary.unpaidInterest,
     monthlyInterestAmount: summary.monthlyInterestAmount,
     nextDueDate: toISODate(nextDue),
     daysUntilDue,
-    dueCountdownLabel: formatDueCountdown(daysUntilDue),
+    // When an earlier cycle is still unpaid, the countdown to the *next* cycle would read
+    // "Due in 30 days" while money is already owed now. Label it as overdue instead.
+    dueCountdownLabel: hasUnpaidInterest ? 'Overdue' : formatDueCountdown(daysUntilDue),
   };
 }
 
@@ -131,7 +135,8 @@ export function getMemberDueStatus(loans: Loan[], asOfDate: Date = new Date()): 
     totalUnpaidInterest,
     daysUntilDue: soonest.daysUntilDue,
     nextDueDate: soonest.nextDueDate,
-    dueCountdownLabel: soonest.dueCountdownLabel,
+    dueCountdownLabel:
+      totalUnpaidInterest > 0 ? 'Overdue' : soonest.dueCountdownLabel,
   };
 }
 

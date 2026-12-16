@@ -284,7 +284,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
                   <Clock className="w-3 h-3 shrink-0" />
                 )}
                 {computedLoanMetrics.dueStatus.hasUnpaidInterest
-                  ? `Interest Due · ${computedLoanMetrics.dueStatus.dueCountdownLabel}`
+                  ? 'Overdue'
                   : computedLoanMetrics.dueStatus.dueCountdownLabel}
               </span>
             )}

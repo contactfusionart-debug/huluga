@@ -427,7 +427,11 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
                               <span className="truncate">{member.fullName}</span>
                               {metrics.dueStatus && (
                                 <span
-                                  title={`${metrics.dueStatus.hasUnpaidInterest ? 'Interest due · ' : ''}${metrics.dueStatus.dueCountdownLabel} (${formatDate(metrics.dueStatus.nextDueDate)})`}
+                                  title={
+                                    metrics.dueStatus.hasUnpaidInterest
+                                      ? 'Unpaid interest is overdue · settle with the Treasurer'
+                                      : `${metrics.dueStatus.dueCountdownLabel} (${formatDate(metrics.dueStatus.nextDueDate)})`
+                                  }
                                   className={cn(
                                     'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0',
                                     metrics.dueStatus.hasUnpaidInterest

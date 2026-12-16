@@ -194,9 +194,17 @@ export function calculateCreditScore(
     trackRecordPts = 42;
   }
 
+  // Round each factor first so the displayed breakdown always adds up to the total score.
+  const paymentHistoryScore = Math.round(paymentHistoryPts);
+  const capitalScore = Math.round(capitalPts);
+  const utilizationScore = Math.round(utilizationPts);
+  const tenureScore = Math.round(tenurePts);
+  const trackRecordScore = Math.round(trackRecordPts);
+
   // Total raw score from factors (out of 550) + base 300
-  const earnedScore = paymentHistoryPts + capitalPts + utilizationPts + tenurePts + trackRecordPts;
-  const finalScore = Math.max(300, Math.min(850, Math.round(300 + earnedScore)));
+  const earnedScore =
+    paymentHistoryScore + capitalScore + utilizationScore + tenureScore + trackRecordScore;
+  const finalScore = Math.max(300, Math.min(850, 300 + earnedScore));
 
   // Tier classification
   let tier: CreditScoreTier = 'Fair';
@@ -228,7 +236,7 @@ export function calculateCreditScore(
   const factors: CreditScoreFactor[] = [
     {
       name: 'Payment History',
-      score: Math.round(paymentHistoryPts),
+      score: paymentHistoryScore,
       maxScore: 193,
       weightPercent: 35,
       status: overdueLoansCount > 0 ? 'negative' : 'positive',
@@ -238,7 +246,7 @@ export function calculateCreditScore(
     },
     {
       name: 'Capital Stake',
-      score: Math.round(capitalPts),
+      score: capitalScore,
       maxScore: 138,
       weightPercent: 25,
       status: paidCapital >= 5000 ? 'positive' : 'neutral',
@@ -246,7 +254,7 @@ export function calculateCreditScore(
     },
     {
       name: 'Credit Utilization',
-      score: Math.round(utilizationPts),
+      score: utilizationScore,
       maxScore: 110,
       weightPercent: 20,
       status: creditUtilizationPercent > 70 ? 'negative' : creditUtilizationPercent > 40 ? 'neutral' : 'positive',
@@ -254,7 +262,7 @@ export function calculateCreditScore(
     },
     {
       name: 'Tenure & Membership',
-      score: Math.round(tenurePts),
+      score: tenureScore,
       maxScore: 55,
       weightPercent: 10,
       status: tenureMonths >= 6 ? 'positive' : 'neutral',
@@ -262,7 +270,7 @@ export function calculateCreditScore(
     },
     {
       name: 'Completed Loans',
-      score: Math.round(trackRecordPts),
+      score: trackRecordScore,
       maxScore: 55,
       weightPercent: 10,
       status: completedLoansCount > 0 ? 'positive' : 'neutral',

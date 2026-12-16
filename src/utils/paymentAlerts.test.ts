@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getPaymentAlerts } from './paymentAlerts';
+import { getPaymentAlerts, getLoanDueInfo } from './paymentAlerts';
 import type { Loan } from '../types';
 
 describe('getPaymentAlerts', () => {
@@ -89,5 +89,31 @@ describe('getPaymentAlerts', () => {
     ];
 
     expect(getPaymentAlerts(loans, new Date('2026-11-12T12:00:00'))).toEqual([]);
+  });
+
+  it('labels an unpaid earlier cycle as overdue instead of counting down to the next cycle', () => {
+    // Start Oct 15, 10% of 20,000 = 2,000/cycle. Two cycles accrued by Dec 16 (4,000),
+    // 2,000 already paid -> 2,000 still unpaid, next cycle due Jan 15 (30 days away).
+    const loan: Loan = {
+      id: 'l-overdue-now',
+      applicationId: 'a5',
+      borrowerId: 'm5',
+      borrowerName: 'Juan Dela Cruz',
+      principalAmount: 20000,
+      monthlyInterestRate: 10,
+      startDate: '2026-10-15',
+      status: 'active',
+      principalPaid: 0,
+      interestPaid: 2000,
+      lastPaymentDate: '2026-11-15',
+    };
+
+    const dueInfo = getLoanDueInfo(loan, new Date('2026-12-16T12:00:00'));
+
+    expect(dueInfo).not.toBeNull();
+    expect(dueInfo!.hasUnpaidInterest).toBe(true);
+    expect(dueInfo!.unpaidInterest).toBe(2000);
+    expect(dueInfo!.daysUntilDue).toBe(30);
+    expect(dueInfo!.dueCountdownLabel).toBe('Overdue');
   });
 });

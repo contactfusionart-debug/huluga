@@ -948,7 +948,7 @@ export const MemberDashboard: React.FC = () => {
                               )}
                               <span>
                                 {dueInfo.hasUnpaidInterest
-                                  ? `Interest Due · ${dueInfo.dueCountdownLabel}`
+                                  ? 'Overdue'
                                   : `Next due ${formatDate(dueInfo.nextDueDate)}`}
                               </span>
                             </span>
