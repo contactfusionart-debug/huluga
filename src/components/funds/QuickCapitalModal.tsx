@@ -18,7 +18,7 @@ import {
   formatShares,
   toISODateString,
 } from '../../utils/formatters';
-import { percentOf, roundMoney } from '../../utils/money';
+import { isSameMoney, percentOf, roundMoney } from '../../utils/money';
 import {
   MAX_SHARES_PER_ENTRY,
   PAYMENT_METHODS,
@@ -575,7 +575,7 @@ const ShareCapitalForm: React.FC<QuickCapitalModalProps> = ({
             </div>
             <div className="space-y-1">
               <label htmlFor="quick-capital-amount" className={labelClass}>
-                {kind === 'committed' ? 'Share value' : 'Amount paid'} ({currency})
+                {kind === 'committed' ? 'Share value' : kind === 'settle' ? 'Amount to pay now' : 'Amount paid'} ({currency})
               </label>
               <input
                 id="quick-capital-amount"
@@ -620,30 +620,47 @@ const ShareCapitalForm: React.FC<QuickCapitalModalProps> = ({
               )}
             </div>
           ) : (
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Common share counts">
-              {presets.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-label={formatShares(preset)}
-                  aria-pressed={shares === preset}
-                  onClick={() => setShares(preset)}
-                  className={presetClass(shares === preset)}
-                >
-                  {preset}
-                </button>
-              ))}
+            <div className="space-y-2">
               {kind === 'settle' && (
-                <button
-                  type="button"
-                  aria-pressed={shares === committed.totalShares}
-                  onClick={() => setShares(committed.totalShares)}
-                  data-testid="quick-capital-settle-all"
-                  className={presetClass(shares === committed.totalShares)}
-                >
-                  All {committed.totalShares}
-                </button>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">You can pay any amount. Interest will be charged only on what is left.</p>
               )}
+              <div className="flex flex-wrap gap-2" role="group" aria-label={kind === 'settle' ? 'Common amounts' : 'Common share counts'}>
+                {kind === 'settle'
+                  ? [1000, 2000, 5000].filter((a) => a < committed.capital).map((amount) => (
+                      <button
+                        key={amount}
+                        type="button"
+                        aria-pressed={isSameMoney(capital, amount)}
+                        onClick={() => setQuantity({ source: 'amount', text: String(amount) })}
+                        className={presetClass(isSameMoney(capital, amount))}
+                      >
+                        {money(amount)}
+                      </button>
+                    ))
+                  : presets.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        aria-label={formatShares(preset)}
+                        aria-pressed={shares === preset}
+                        onClick={() => setShares(preset)}
+                        className={presetClass(shares === preset)}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                {kind === 'settle' && (
+                  <button
+                    type="button"
+                    aria-pressed={shares === committed.totalShares}
+                    onClick={() => setShares(committed.totalShares)}
+                    data-testid="quick-capital-settle-all"
+                    className={presetClass(shares === committed.totalShares)}
+                  >
+                    Full balance
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -861,8 +878,11 @@ const EntrySummary: React.FC<EntrySummaryProps> = ({
             ? money(percentOf(roundMoney(committed.capital - capital), monthlyRate))
             : 'None',
       });
+      const partialNote = remaining > 0 ? 'You can pay the rest later. Interest will be charged only on what is left.' : null;
       if (owedInterest > 0) {
-        note = `Unpaid interest of ${money(owedInterest)} is not included. Record it separately.`;
+        note = `Unpaid interest of ${money(owedInterest)} is not included. Record it separately.${partialNote ? ' ' + partialNote : ''}`;
+      } else {
+        note = partialNote;
       }
     }
   }

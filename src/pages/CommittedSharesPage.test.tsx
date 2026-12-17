@@ -190,17 +190,16 @@ describe('CommittedSharesPage', () => {
       );
     });
 
-    // 3. Partially settle Eden's committed capital (2 of 4 shares = 10,000) with 2-step confirmation
+    // 3. Partially settle Eden's committed capital (2 of 4 shares = 10,000) via the share-capital form
     fireEvent.click(screen.getByTestId(`committed-settle-btn-${memberEden.id}`));
-    expect(await screen.findByTestId('committed-settle-modal')).toBeDefined();
-    fireEvent.change(screen.getByTestId('committed-settle-shares-input'), {
+    expect(await screen.findByTestId('quick-capital-form')).toBeDefined();
+    fireEvent.change(screen.getByTestId('quick-capital-shares-input'), {
       target: { value: '2' },
     });
-    fireEvent.change(screen.getByTestId('committed-settle-ref-input'), {
+    fireEvent.change(screen.getByTestId('quick-capital-ref-input'), {
       target: { value: 'CASH-EDEN-SETTLE-10K' },
     });
-    fireEvent.click(screen.getByTestId('committed-settle-review-btn'));
-    fireEvent.click(await screen.findByTestId('committed-settle-confirm-btn'));
+    fireEvent.click(screen.getByTestId('quick-capital-submit-btn'));
 
     await waitFor(() => {
       expect(screen.getByTestId('committed-kpi-settled').textContent).toContain('₱10,000.00');

@@ -6,7 +6,6 @@ import {
   Plus,
   Search,
   ClipboardCopy,
-  ShieldCheck,
   AlertTriangle,
   Banknote,
   Percent,
@@ -15,6 +14,7 @@ import {
   Eye,
   MessageSquareText,
   History,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -26,14 +26,7 @@ import { Modal } from '../components/common/Modal';
 import { EmptyState } from '../components/common/EmptyState';
 import { RecordShareInterestModal } from '../components/funds/RecordShareInterestModal';
 import { PaymentDateField } from '../components/common/PaymentDateField';
-import { SegmentedChoice } from '../components/common/SegmentedChoice';
-import {
-  PAYMENT_METHODS,
-  getSettlementDateError,
-  paymentMethodNote,
-  validatePaymentDate,
-  type PaymentMethod,
-} from '../utils/shareEntry';
+import { validatePaymentDate } from '../utils/shareEntry';
 import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
 import { MemberDetailModal } from '../components/members/MemberDetailModal';
 import { getInitials } from '../components/members/MemberCard';
@@ -132,7 +125,6 @@ export const CommittedSharesPage: React.FC = () => {
     shareRequests = [],
     settings,
     reviewShareRequest,
-    settleCommittedShares,
   } = useData();
   const { showToast } = useToast();
 
@@ -161,14 +153,8 @@ export const CommittedSharesPage: React.FC = () => {
   // Record Monthly Interest modal
   const [interestModalRow, setInterestModalRow] = useState<MemberCommittedRow | null>(null);
 
-  // Settle Committed Capital modal (2-step with final confirmation)
-  const [settleModalRow, setSettleModalRow] = useState<MemberCommittedRow | null>(null);
-  const [settleSharesInput, setSettleSharesInput] = useState('');
-  const [settleRefInput, setSettleRefInput] = useState('');
-  const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash');
-  const [settleDateInput, setSettleDateInput] = useState(() => toISODateString(new Date()));
-  const [settleConfirmStep, setSettleConfirmStep] = useState(false);
-  const [isSettling, setIsSettling] = useState(false);
+  // Open the share-capital form pre-set to settle a member's committed balance.
+  const [settleMemberId, setSettleMemberId] = useState<string | null>(null);
 
   // All pending committed share requests (awaiting advance interest verification)
   const pendingCommittedRequests = useMemo(() => {
@@ -539,65 +525,7 @@ export const CommittedSharesPage: React.FC = () => {
   };
 
   const openSettleModal = (row: MemberCommittedRow) => {
-    setSettleModalRow(row);
-    setSettleSharesInput(String(row.activeShares));
-    setSettleRefInput('');
-    setSettleMethod('cash');
-    setSettleDateInput(toISODateString(new Date()));
-    setSettleConfirmStep(false);
-  };
-
-  const effectiveSettleShares = useMemo(() => {
-    if (!settleModalRow) return 0;
-    const parsed = parseFloat(settleSharesInput);
-    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
-    return Math.min(settleModalRow.activeShares, Math.round(parsed * 100) / 100);
-  }, [settleModalRow, settleSharesInput]);
-
-  const settleCashAmount = useMemo(() => {
-    if (!settleModalRow || effectiveSettleShares <= 0) return 0;
-    if (effectiveSettleShares >= settleModalRow.activeShares) {
-      return settleModalRow.activeCapital;
-    }
-    return (
-      Math.round(
-        settleModalRow.activeCapital * (effectiveSettleShares / settleModalRow.activeShares) * 100
-      ) / 100
-    );
-  }, [settleModalRow, effectiveSettleShares]);
-
-  const settleDateError = settleModalRow
-    ? getSettlementDateError({
-        member: settleModalRow.member,
-        fundEntries,
-        shares: effectiveSettleShares,
-        date: settleDateInput,
-        shareValue,
-      })
-    : null;
-
-  const handleConfirmSettlement = async () => {
-    if (!settleModalRow || !settleCommittedShares || effectiveSettleShares <= 0) return;
-    setIsSettling(true);
-    try {
-      await settleCommittedShares(
-        settleModalRow.member.id,
-        effectiveSettleShares,
-        settleRefInput.trim() || undefined,
-        paymentMethodNote(settleMethod),
-        settleDateInput
-      );
-      showToast(
-        `Settled ${formatShares(effectiveSettleShares)} (${formatCurrency(settleCashAmount, currency)}) into Paid-Up Capital for ${settleModalRow.member.fullName}.`,
-        'success'
-      );
-      setSettleModalRow(null);
-      setSettleConfirmStep(false);
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to settle committed shares.', 'error');
-    } finally {
-      setIsSettling(false);
-    }
+    setSettleMemberId(row.member.id);
   };
 
   const filterTabs: { id: CommittedFilter; label: string; count: number }[] = [
@@ -1479,221 +1407,16 @@ export const CommittedSharesPage: React.FC = () => {
         onClose={() => setInterestModalRow(null)}
       />
 
-      {/* 3. Settle Committed Capital Modal (2-step with Final Confirmation) */}
-      <Modal
-        isOpen={Boolean(settleModalRow)}
-        onClose={() => {
-          if (!isSettling) {
-            setSettleModalRow(null);
-            setSettleConfirmStep(false);
-          }
-        }}
-        title={
-          settleConfirmStep
-            ? 'Confirm Committed Capital Settlement'
-            : 'Settle Committed Shares to Paid Capital'
-        }
-        description={
-          settleModalRow
-            ? `${settleModalRow.member.fullName} · ${formatShares(settleModalRow.activeShares)} unpaid (${formatCurrency(settleModalRow.activeCapital, currency)})`
-            : undefined
-        }
-        size="sm"
-        footer={
-          settleModalRow ? (
-            <div className="flex items-center justify-end gap-2 w-full">
-              {settleConfirmStep ? (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={isSettling}
-                    onClick={() => setSettleConfirmStep(false)}
-                    data-testid="committed-settle-back-btn"
-                  >
-                    Go Back
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    isLoading={isSettling}
-                    onClick={handleConfirmSettlement}
-                    data-testid="committed-settle-confirm-btn"
-                  >
-                    Confirm Settlement ({formatCurrency(settleCashAmount, currency)})
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSettleModalRow(null)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={effectiveSettleShares <= 0 || Boolean(settleDateError)}
-                    onClick={() => setSettleConfirmStep(true)}
-                    data-testid="committed-settle-review-btn"
-                  >
-                    Review &amp; Confirm
-                  </Button>
-                </>
-              )}
-            </div>
-          ) : undefined
-        }
-      >
-        {settleModalRow && (
-          <div className="space-y-4" data-testid="committed-settle-modal">
-            {settleConfirmStep ? (
-              <>
-                <div className="flex items-start gap-2.5 p-3 rounded-xl border bg-amber-50/80 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200 text-xs">
-                  <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                  <span>
-                    Only confirm if you have received{' '}
-                    <strong>{formatCurrency(settleCashAmount, currency)}</strong> cash/payment from{' '}
-                    {settleModalRow.member.fullName}. This converts unpaid committed shares into
-                    Paid-Up Share Capital (Cash On Hand).
-                  </span>
-                </div>
-                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Shares to Settle</span>
-                    <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
-                      {formatShares(effectiveSettleShares)} of {formatShares(settleModalRow.activeShares)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Cash Received (Paid-Up)</span>
-                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                      {formatCurrency(settleCashAmount, currency)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Remaining Committed</span>
-                    <span className="font-mono text-zinc-900 dark:text-zinc-100">
-                      {formatShares(Math.max(0, Math.round((settleModalRow.activeShares - effectiveSettleShares) * 100) / 100))}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-zinc-500">Date Paid</span>
-                    <span className="font-mono text-zinc-900 dark:text-zinc-100">
-                      {formatDate(settleDateInput)} · {paymentMethodNote(settleMethod)}
-                    </span>
-                  </div>
-                  {settleRefInput.trim() && (
-                    <div className="flex justify-between">
-                      <span className="text-zinc-500">Reference #</span>
-                      <span className="font-mono text-zinc-900 dark:text-zinc-100">
-                        {settleRefInput.trim()}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="space-y-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label
-                      htmlFor="committed-settle-shares-input"
-                      className="text-xs font-medium text-zinc-700 dark:text-zinc-300"
-                    >
-                      Shares to Settle (max {settleModalRow.activeShares})
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      {settleModalRow.activeShares >= 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSettleSharesInput(
-                              String(Math.max(0.5, Math.round((settleModalRow.activeShares / 2) * 2) / 2))
-                            )
-                          }
-                          className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                        >
-                          Half
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setSettleSharesInput(String(settleModalRow.activeShares))}
-                        className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
-                      >
-                        Full ({settleModalRow.activeShares})
-                      </button>
-                    </div>
-                  </div>
-                  <input
-                    id="committed-settle-shares-input"
-                    type="number"
-                    step="0.5"
-                    min="0.5"
-                    max={settleModalRow.activeShares}
-                    value={settleSharesInput}
-                    onChange={(e) => setSettleSharesInput(e.target.value)}
-                    data-testid="committed-settle-shares-input"
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
-                  />
-                </div>
-
-                <SegmentedChoice
-                  label="Paid by"
-                  name="committed-settle-method"
-                  value={settleMethod}
-                  onChange={setSettleMethod}
-                  options={PAYMENT_METHODS.map((m) => ({ value: m.value, label: m.label }))}
-                />
-
-                <PaymentDateField
-                  id="committed-settle-date"
-                  label="Date paid"
-                  value={settleDateInput}
-                  onChange={setSettleDateInput}
-                  error={settleDateError}
-                />
-
-                <div>
-                  <label
-                    htmlFor="committed-settle-ref-input"
-                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-                  >
-                    Payment Ref # (optional)
-                  </label>
-                  <input
-                    id="committed-settle-ref-input"
-                    type="text"
-                    value={settleRefInput}
-                    onChange={(e) => setSettleRefInput(e.target.value)}
-                    placeholder="e.g. Cash or GCash #9912"
-                    data-testid="committed-settle-ref-input"
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
-                  />
-                </div>
-
-                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 p-3 flex items-center justify-between text-xs">
-                  <span className="text-emerald-900 dark:text-emerald-200 font-medium">
-                    Cash to Receive (Paid-Up)
-                  </span>
-                  <span className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400">
-                    {formatCurrency(settleCashAmount, currency)}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
-
-      {/* 4. Quick Add Committed Shares Modal */}
+      {/* 3. Add / settle committed share capital (supports partial peso payments) */}
       <QuickCapitalModal
-        isOpen={isQuickCapitalOpen}
-        onClose={() => setIsQuickCapitalOpen(false)}
-        defaultMode="committed"
+        isOpen={isQuickCapitalOpen || Boolean(settleMemberId)}
+        onClose={() => {
+          setIsQuickCapitalOpen(false);
+          setSettleMemberId(null);
+        }}
+        defaultMode={settleMemberId ? 'cash' : 'committed'}
+        defaultMemberId={settleMemberId ?? undefined}
+        defaultPurpose={settleMemberId ? 'settle' : 'new'}
       />
 
       {/* 5. Member Detail Profile Modal */}
