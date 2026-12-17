@@ -153,11 +153,13 @@ const InterestForm: React.FC<{ member: UserProfile; onClose: () => void }> = ({
       description={`${member.fullName} · ${formatShares(activeShares)} committed (${money(activeCapital)})`}
       size="sm"
       footer={
-        isReviewing ? (
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 w-full">
+        {isReviewing ? (
           <>
             <Button
               variant="outline"
               size="md"
+              className="w-full sm:w-auto min-h-[44px]"
               disabled={isSaving}
               onClick={() => setIsReviewing(false)}
               data-testid="committed-interest-back-btn"
@@ -167,6 +169,7 @@ const InterestForm: React.FC<{ member: UserProfile; onClose: () => void }> = ({
             <Button
               variant="primary"
               size="md"
+              className="w-full sm:w-auto min-h-[44px]"
               isLoading={isSaving}
               onClick={handleConfirm}
               data-testid="committed-interest-confirm-btn"
@@ -176,12 +179,13 @@ const InterestForm: React.FC<{ member: UserProfile; onClose: () => void }> = ({
           </>
         ) : (
           <>
-            <Button variant="outline" size="md" onClick={onClose}>
+            <Button variant="outline" size="md" className="w-full sm:w-auto min-h-[44px]" onClick={onClose}>
               Cancel
             </Button>
             <Button
               variant="primary"
               size="md"
+              className="w-full sm:w-auto min-h-[44px]"
               disabled={Boolean(amountProblem || dateProblem)}
               onClick={() => setIsReviewing(true)}
               data-testid="committed-interest-review-btn"
@@ -189,7 +193,8 @@ const InterestForm: React.FC<{ member: UserProfile; onClose: () => void }> = ({
               Review
             </Button>
           </>
-        )
+        )}
+        </div>
       }
     >
       <div className="space-y-4" data-testid="committed-record-interest-modal">

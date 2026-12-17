@@ -384,12 +384,12 @@ const ShareCapitalForm: React.FC<QuickCapitalModalProps> = ({
       description={`One share is ${money(shareValue)}.`}
       size="md"
       footer={
-        <div className="flex flex-wrap items-center justify-end gap-2 w-full">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 w-full">
           <Button
             type="button"
             variant="outline"
             size="md"
-            className="min-h-[44px]"
+            className="min-h-[44px] w-full sm:w-auto"
             disabled={isSubmitting}
             onClick={() => {
               addAnotherRef.current = true;
@@ -404,7 +404,7 @@ const ShareCapitalForm: React.FC<QuickCapitalModalProps> = ({
             form={FORM_ID}
             variant="primary"
             size="md"
-            className="min-h-[44px]"
+            className="min-h-[44px] w-full sm:w-auto"
             isLoading={isSubmitting}
             data-testid="quick-capital-submit-btn"
           >
@@ -531,7 +531,7 @@ const ShareCapitalForm: React.FC<QuickCapitalModalProps> = ({
         </fieldset>
 
         <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <label htmlFor="quick-capital-shares" className={labelClass}>
                 Shares
