@@ -54,6 +54,14 @@ export function TreasurerOnlyRoute() {
   return <Outlet />;
 }
 
+export function SuperAdminOnlyRoute() {
+  const { isSuperAdmin } = useAuth();
+  if (!isSuperAdmin) {
+    return <Navigate to="/" replace />;
+  }
+  return <Outlet />;
+}
+
 /**
  * Core application route definitions.
  */
@@ -77,8 +85,10 @@ export function AppRoutes() {
           <Route path="/funds" element={<Navigate to="/shares" replace />} />
           <Route path="/dividends" element={<Navigate to="/shares?tab=dividends" replace />} />
           <Route path="/applications" element={<Navigate to="/loans?tab=applications" replace />} />
-          <Route path="/admin" element={<GroupAdminPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+        </Route>
+        <Route element={<SuperAdminOnlyRoute />}>
+          <Route path="/admin" element={<GroupAdminPage />} />
         </Route>
       </Route>
 

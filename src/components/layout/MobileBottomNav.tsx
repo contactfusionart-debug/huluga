@@ -23,7 +23,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
   const auth = useContext(AuthContext);
   const data = useContext(DataContext);
 
-  const isMember = auth?.currentUser?.role === 'member';
+  const isSuperAdmin = auth?.isSuperAdmin ?? false;
+  const isMember = auth?.currentUser?.role === 'member' && !isSuperAdmin;
   const currentUser = auth?.currentUser;
   const applications = data?.applications ?? [];
   const shareRequests = data?.shareRequests ?? [];
@@ -58,7 +59,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
         { label: 'Shares', to: '/shares', icon: Wallet, badge: pendingShareRequestsCount },
         { label: 'Loans', to: '/loans', icon: HandCoins, badge: pendingAppsCount },
         { label: 'Members', to: '/members', icon: Users, badge: 0 },
-        { label: 'Admin', to: '/admin', icon: ShieldCheck, badge: 0 },
+        ...(isSuperAdmin ? [{ label: 'Admin', to: '/admin', icon: ShieldCheck, badge: 0 }] : []),
       ];
 
   return (
@@ -70,7 +71,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
       <div
         className={cn(
           'grid items-stretch max-w-lg mx-auto',
-          isMember ? 'grid-cols-4' : 'grid-cols-5'
+          isMember ? 'grid-cols-4' : (isSuperAdmin ? 'grid-cols-6' : 'grid-cols-5')
         )}
       >
         {items.map((item) => {

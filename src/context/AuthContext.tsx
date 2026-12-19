@@ -10,6 +10,11 @@ import { loadOwnProfile } from '../services/ownProfile';
 import { toISODateString } from '../utils/formatters';
 
 export const ACTIVE_USER_STORAGE_KEY = 'huluga_active_user';
+export const SUPER_ADMIN_EMAIL = 'nftxpecialist@gmail.com';
+
+export function isSuperAdminEmail(email?: string | null): boolean {
+  return (email || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+}
 
 function sanitizeUserForSession(user: UserProfile): UserProfile {
   const { generatedPassword: _omitted, ...safeUser } = user;
@@ -35,8 +40,10 @@ function persistActiveUser(user: UserProfile | null): void {
 
 export interface AuthContextValue {
   currentUser: UserProfile | null;
+  authEmail: string | null;
   isAuthenticated: boolean;
   isTreasurer: boolean;
+  isSuperAdmin: boolean;
   loginWithUsername: (username: string, password?: string) => Promise<{ success: boolean; error?: string }>;
   registerWithUsername: (
     username: string,
@@ -116,6 +123,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
   });
 
   const [availableUsers, setAvailableUsers] = useState<UserProfile[]>(() => getInitialProfiles());
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
 
   // Sync Supabase Auth sessions (including Google OAuth PKCE callbacks) into currentUser
   useEffect(() => {
@@ -130,6 +138,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
 
     const hydrateSupabaseSession = async (userId: string, fallbackEmail?: string, meta?: Record<string, any>) => {
       try {
+        setAuthEmail(fallbackEmail?.trim().toLowerCase() || null);
         const profileData = await loadOwnProfile(client, userId);
 
         if (!active) return;
@@ -200,6 +209,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
       } else {
         // Clear any stale cached user when no live Supabase session exists
         setCurrentUser(null);
+        setAuthEmail(null);
         persistActiveUser(null);
       }
     });
@@ -214,6 +224,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
         );
       } else if (event === 'SIGNED_OUT') {
         setCurrentUser(null);
+        setAuthEmail(null);
         persistActiveUser(null);
       }
     });
@@ -312,6 +323,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
                 });
                 setCurrentUser(profile);
                 persistActiveUser(profile);
+                setAuthEmail(email.toLowerCase());
                 return { success: true };
               }
 
@@ -354,6 +366,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
                 });
                 setCurrentUser(profile);
                 persistActiveUser(profile);
+                setAuthEmail(email.toLowerCase());
                 return { success: true };
               }
             }
@@ -590,6 +603,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
 
   const logout = useCallback(() => {
     setCurrentUser(null);
+    setAuthEmail(null);
     if (import.meta.env.MODE !== 'test' && isSupabaseConfigured()) {
       try {
         const client = getSharedSupabaseClient();
@@ -692,13 +706,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
   );
 
   const isAuthenticated = Boolean(currentUser);
-  const isTreasurer = currentUser?.role === 'treasurer';
+  const isSuperAdmin = isSuperAdminEmail(authEmail);
+  const isTreasurer = currentUser?.role === 'treasurer' || isSuperAdmin;
 
   const value = useMemo<AuthContextValue>(
     () => ({
       currentUser,
+      authEmail,
       isAuthenticated,
       isTreasurer,
+      isSuperAdmin,
       loginWithUsername,
       registerWithUsername,
       loginWithGoogle,
@@ -709,8 +726,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
     }),
     [
       currentUser,
+      authEmail,
       isAuthenticated,
       isTreasurer,
+      isSuperAdmin,
       loginWithUsername,
       registerWithUsername,
       loginWithGoogle,

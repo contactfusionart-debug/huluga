@@ -4,6 +4,7 @@ import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import type { HulugaGroup } from '../types';
 
 const DEFAULT_GROUP_ID = '00000000-0000-0000-0000-000000000001';
@@ -12,6 +13,7 @@ const newId = () => (globalThis.crypto?.randomUUID?.() || `g_${Date.now()}_${Mat
 export const GroupAdminPage: React.FC = () => {
   const { settings, updateSettings, refreshData } = useData();
   const { showToast } = useToast();
+  const { authEmail } = useAuth();
   const [groups, setGroups] = useState<HulugaGroup[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string>(DEFAULT_GROUP_ID);
   const [saving, setSaving] = useState(false);
@@ -94,7 +96,7 @@ export const GroupAdminPage: React.FC = () => {
       <PageHeader
         title="Super Admin"
         description="Manage Huluga groups. Each group is separate with its own members and records."
-        badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Shield className="w-3 h-3" />Treasurer only</span>}
+        badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Shield className="w-3 h-3" />{authEmail || 'Super admin'}</span>}
         actions={<Button variant="primary" size="sm" onClick={addGroup} disabled={saving} icon={<Plus className="w-3.5 h-3.5" />}>Add Huluga group</Button>}
       />
 
