@@ -281,6 +281,8 @@ interface DbAppSettings {
   treasurer_fee_percent?: number | null;
   custom_dividend_fees?: import('../types').DividendFee[] | null;
   co_maker_loan_threshold?: number | null;
+  active_group_id?: string | null;
+  groups?: import('../types').HulugaGroup[] | null;
 }
 
 interface DbAnnouncement {
@@ -299,6 +301,7 @@ function mapProfileFromDb(row: DbProfile): UserProfile {
     id: row.id,
     username: row.username,
     fullName: row.full_name,
+    groupId: (row as any).group_id ?? undefined,
     firstName: row.first_name || undefined,
     lastName: row.last_name || undefined,
     address: row.address || undefined,
@@ -406,6 +409,7 @@ async function resolveProfileLabels(
 function mapFundEntryFromDb(row: DbFundEntry): FundEntry {
   return {
     id: row.id,
+    groupId: (row as any).group_id ?? undefined,
     type: row.type as FundEntry['type'],
     amount: Number(row.amount),
     sharesCount: row.shares_count != null ? Number(row.shares_count) : undefined,
@@ -452,6 +456,7 @@ function describeAuditWriteError(error: { message?: string; code?: string }): st
 function mapShareRequestFromDb(row: DbShareRequest): ShareRequest {
   return {
     id: row.id,
+    groupId: (row as any).group_id ?? undefined,
     memberId: row.member_id,
     memberName: row.member_name,
     sharesCount: Number(row.shares_count),
@@ -483,6 +488,7 @@ function mapShareRequestFromDb(row: DbShareRequest): ShareRequest {
 function mapLoanApplicationFromDb(row: DbLoanApplication): LoanApplication {
   return {
     id: row.id,
+    groupId: (row as any).group_id ?? undefined,
     borrowerId: row.borrower_id,
     borrowerName: row.borrower_name,
     requestedAmount: Number(row.requested_amount),
@@ -505,6 +511,7 @@ function mapLoanApplicationFromDb(row: DbLoanApplication): LoanApplication {
 function mapLoanFromDb(row: DbLoan): Loan {
   return {
     id: row.id,
+    groupId: (row as any).group_id ?? undefined,
     applicationId: row.application_id || undefined,
     borrowerId: row.borrower_id,
     borrowerName: row.borrower_name,
@@ -531,6 +538,7 @@ function mapLoanFromDb(row: DbLoan): Loan {
 function mapLoanPaymentFromDb(row: DbLoanPayment): LoanPayment {
   return {
     id: row.id,
+    groupId: (row as any).group_id ?? undefined,
     loanId: row.loan_id,
     borrowerId: row.borrower_id,
     recordedBy: row.recorded_by,
@@ -557,23 +565,23 @@ function mapAppSettingsFromDb(row: DbAppSettings): AppSettings {
     currencySymbol: row.currency_symbol,
     defaultMonthlyInterestRate: Number(row.default_monthly_interest_rate),
     shareValue: row.share_value != null ? Number(row.share_value) : 2000,
-    memberLoanLimit: row.member_loan_limit != null ? Number(row.member_loan_limit) : undefined,
+    memberLoanLimit: row.member_loan_limit ?? undefined,
     loanShareMultiplier:
-      row.loan_share_multiplier != null ? Number(row.loan_share_multiplier) : undefined,
+      row.loan_share_multiplier != null ? Number(row.loan_share_multiplier) : 2.0,
     treasuryReservePercent:
-      row.treasury_reserve_percent != null ? Number(row.treasury_reserve_percent) : undefined,
+      row.treasury_reserve_percent != null ? Number(row.treasury_reserve_percent) : 15,
     maxPoolConcentrationPercent:
       row.max_pool_concentration_percent != null
         ? Number(row.max_pool_concentration_percent)
-        : undefined,
-    cycleYear: row.cycle_year != null ? Number(row.cycle_year) : undefined,
+        : 0,
+    cycleYear: row.cycle_year ?? undefined,
     treasurerFeePercent:
-      row.treasurer_fee_percent != null ? Number(row.treasurer_fee_percent) : undefined,
-    customDividendFees: Array.isArray(row.custom_dividend_fees)
-      ? row.custom_dividend_fees
-      : undefined,
+      row.treasurer_fee_percent != null ? Number(row.treasurer_fee_percent) : 10,
+    customDividendFees: row.custom_dividend_fees ?? [],
     coMakerLoanThreshold:
       row.co_maker_loan_threshold != null ? Number(row.co_maker_loan_threshold) : 20000,
+    activeGroupId: row.active_group_id ?? undefined,
+    groups: Array.isArray(row.groups) ? (row.groups as any) : [],
   };
 }
 
@@ -681,7 +689,8 @@ export class SupabaseAdapter implements DatabaseAdapter {
       committed_capital: profile.committedCapital ?? 0,
       credit_limit: profile.creditLimit ?? null,
       generated_password: profile.generatedPassword || null,
-    };
+      group_id: (profile as any).groupId || null,
+    } as any;
 
     const { data, error } = await client
       .from('profiles')
@@ -816,6 +825,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       category: entry.category ?? null,
       principal_portion: entry.principalPortion ?? null,
       interest_portion: entry.interestPortion ?? null,
+      group_id: (entry as any).groupId || null,
     };
 
     const { data, error } = await client
@@ -1676,6 +1686,8 @@ export class SupabaseAdapter implements DatabaseAdapter {
       treasurer_fee_percent: updated.treasurerFeePercent ?? 10,
       custom_dividend_fees: updated.customDividendFees ?? [],
       co_maker_loan_threshold: updated.coMakerLoanThreshold ?? 20000,
+      active_group_id: updated.activeGroupId ?? null,
+      groups: updated.groups ?? [],
     };
 
     let { data, error } = await client

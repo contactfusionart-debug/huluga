@@ -42,6 +42,8 @@ export const SettingsPage: React.FC = () => {
   const [coMakerLoanThreshold, setCoMakerLoanThreshold] = useState<number>(
     settings?.coMakerLoanThreshold ?? 20000
   );
+  const [groups, setGroups] = useState<any[]>(settings?.groups ?? []);
+  const [activeGroupId, setActiveGroupId] = useState<string>(settings?.activeGroupId ?? '');
 
   const [isSaving, setIsSaving] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -56,6 +58,11 @@ export const SettingsPage: React.FC = () => {
       setShareValue(settings.shareValue ?? 2000);
       setMemberLoanLimit(settings.memberLoanLimit ?? 50000);
       setCoMakerLoanThreshold(settings.coMakerLoanThreshold ?? 20000);
+      const gs = (settings.groups && settings.groups.length > 0)
+        ? settings.groups
+        : [{ id: 'default', name: settings.organizationName || 'Huluga Community Fund', shareValue: settings.shareValue ?? 2000, defaultMonthlyInterestRate: settings.defaultMonthlyInterestRate ?? 10, currencySymbol: settings.currencySymbol || '?' }];
+      setGroups(gs);
+      setActiveGroupId(settings.activeGroupId || gs[0]?.id || 'default');
     }
   }, [settings]);
 
@@ -96,6 +103,8 @@ export const SettingsPage: React.FC = () => {
 
     setIsSaving(true);
     try {
+      const active = groups.find((g:any) => g.id === activeGroupId) || groups[0];
+      const nextGroups = groups.map((g:any) => g.id === (active?.id) ? { ...g, name: cleanName, shareValue: sValue, defaultMonthlyInterestRate: rate, currencySymbol: cleanCurrency } : g);
       await updateSettings({
         organizationName: cleanName,
         currencySymbol: cleanCurrency,
@@ -103,7 +112,10 @@ export const SettingsPage: React.FC = () => {
         shareValue: sValue,
         memberLoanLimit: limit,
         coMakerLoanThreshold: coThreshold,
+        activeGroupId: active?.id || activeGroupId,
+        groups: nextGroups,
       });
+      setGroups(nextGroups);
       showToast('Organization settings updated successfully.', 'success');
     } catch (err: any) {
       showToast(err?.message || 'Failed to update organization settings.', 'error');
@@ -332,6 +344,64 @@ export const SettingsPage: React.FC = () => {
                     Loans at or above this amount require an eligible member guarantor before approval. Set to 0 to disable.
                   </p>
                 </div>
+              </div>
+
+              <div className="sm:col-span-2 space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Huluga Group</p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Each group is separate (its own members and records). Check the name before you save.</p>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => {
+                    const id = (globalThis.crypto?.randomUUID?.() || String(Date.now()));
+                    const g = { id, name: `Huluga ${ (groups?.length||0) + 1 }`, shareValue: 2000, defaultMonthlyInterestRate: 10, currencySymbol: currencySymbol || 'PHP' };
+                    setGroups([...(groups||[]), g]);
+                    setActiveGroupId(id);
+                    setOrganizationName(g.name);
+                    setShareValue(g.shareValue);
+                    setDefaultMonthlyInterestRate(g.defaultMonthlyInterestRate);
+                  }}>Add group</Button>
+                </div>
+                <div className="space-y-2">
+                  {(groups || []).map((g:any) => (
+                    <div key={g.id} className={`rounded-lg border p-3 ${g.id === activeGroupId ? 'border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 dark:border-emerald-800' : 'border-zinc-200 dark:border-zinc-800'}`}>
+                      <div className="flex flex-wrap items-center gap-2 justify-between">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">{g.name}</p>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Per share: {currencySymbol}{Number(g.shareValue||0).toLocaleString()} · Interest: {Number(g.defaultMonthlyInterestRate||0)}% / month</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {g.id === activeGroupId ? (
+                            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">Active</span>
+                          ) : (
+                            <Button type="button" variant="outline" size="sm" onClick={() => {
+                              setActiveGroupId(g.id);
+                              setOrganizationName(g.name);
+                              setShareValue(Number(g.shareValue||0));
+                              setDefaultMonthlyInterestRate(Number(g.defaultMonthlyInterestRate||0));
+                              setCurrencySymbol(g.currencySymbol || currencySymbol);
+                              showToast(`Switched to ${g.name}. Save settings to load this group.`, 'success');
+                            }}>Switch to this group</Button>
+                          )}
+                        </div>
+                      </div>
+                      {g.id === activeGroupId && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+                          <label className="text-[11px] text-zinc-600 dark:text-zinc-400">Group name
+                            <input className="mt-1 w-full px-2 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={g.name} onChange={(e)=>{ const v=e.target.value; setGroups((groups||[]).map((x:any)=>x.id===g.id?{...x,name:v}:x)); setOrganizationName(v); }} />
+                          </label>
+                          <label className="text-[11px] text-zinc-600 dark:text-zinc-400">Per share ({currencySymbol})
+                            <input type="number" min="1" step="100" className="mt-1 w-full px-2 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={g.shareValue} onChange={(e)=>{ const v=parseFloat(e.target.value)||0; setGroups((groups||[]).map((x:any)=>x.id===g.id?{...x,shareValue:v}:x)); setShareValue(v); }} />
+                          </label>
+                          <label className="text-[11px] text-zinc-600 dark:text-zinc-400">Interest % / month
+                            <input type="number" min="0" step="0.1" className="mt-1 w-full px-2 py-2 text-sm rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={g.defaultMonthlyInterestRate} onChange={(e)=>{ const v=parseFloat(e.target.value)||0; setGroups((groups||[]).map((x:any)=>x.id===g.id?{...x,defaultMonthlyInterestRate:v}:x)); setDefaultMonthlyInterestRate(v); }} />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">After switching, click <strong>Save Settings</strong>. Each group keeps its own members and records.</p>
               </div>
 
               <div className="flex justify-end pt-2">

@@ -270,15 +270,18 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         adapter.getSettings(),
       ]);
 
-      setFundEntries(entriesData.filter((entry) => !entry.voided));
-      setVoidedFundEntries(entriesData.filter((entry) => entry.voided));
-      setShareRequests(shareRequestsData.filter((request) => !request.voided));
-      setVoidedShareRequests(shareRequestsData.filter((request) => request.voided));
+      const DEFAULT_GROUP_ID = '00000000-0000-0000-0000-000000000001';
+      const activeGroupId = (settingsData as any).activeGroupId || DEFAULT_GROUP_ID;
+      const inGroup = (g?: string | null) => !g || g === activeGroupId; // legacy rows belong to default group
+      setFundEntries(entriesData.filter((entry) => !entry.voided && inGroup((entry as any).groupId)));
+      setVoidedFundEntries(entriesData.filter((entry) => entry.voided && inGroup((entry as any).groupId)));
+      setShareRequests(shareRequestsData.filter((request) => !request.voided && inGroup((request as any).groupId)));
+      setVoidedShareRequests(shareRequestsData.filter((request) => request.voided && inGroup((request as any).groupId)));
       setAnnouncements(announcementsData);
-      setLoans(loansData.filter((loan) => !loan.voided));
-      setVoidedLoans(loansData.filter((loan) => loan.voided));
-      setApplications(appsData);
-      setMembers(membersData);
+      setLoans(loansData.filter((loan) => !loan.voided && inGroup((loan as any).groupId)));
+      setVoidedLoans(loansData.filter((loan) => loan.voided && inGroup((loan as any).groupId)));
+      setApplications(appsData.filter((a:any) => inGroup(a.groupId)));
+      setMembers(membersData.filter((m:any) => inGroup(m.groupId)));
       setSettings(settingsData);
     } catch (err: any) {
       const msg = err?.message || 'Failed to refresh application data.';
@@ -301,7 +304,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         const payload = {
           ...entry,
           recordedBy: entry.recordedBy || currentUser?.fullName || currentUser?.username || 'Treasurer',
-        };
+          groupId: (entry as any).groupId || (settings as any)?.activeGroupId || '00000000-0000-0000-0000-000000000001',
+        } as any;
         const result = await adapterRef.current.addFundEntry(payload);
         await refreshData();
         return result;

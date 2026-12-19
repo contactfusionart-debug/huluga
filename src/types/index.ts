@@ -1,6 +1,7 @@
 export type UserRole = 'treasurer' | 'member';
 
 export interface UserProfile {
+  groupId?: string;
   id: string;
   username: string;
   fullName: string;
@@ -49,6 +50,7 @@ export type FundEntryType =
   | 'adjustment';        // Manual ledger adjustment
 
 export interface FundEntry {
+  groupId?: string;
   id: string;
   type: FundEntryType;
   amount: number;
@@ -131,6 +133,7 @@ export interface Announcement {
 }
 
 export interface ShareRequest {
+  groupId?: string;
   id: string;
   memberId: string;
   memberName: string;
@@ -173,6 +176,7 @@ export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'disbursed
 export type CoMakerStatus = 'none' | 'pending' | 'accepted' | 'declined';
 
 export interface LoanApplication {
+  groupId?: string;
   id: string;
   borrowerId: string;
   borrowerName: string;
@@ -202,6 +206,7 @@ export interface DisbursementOptions {
 }
 
 export interface Loan {
+  groupId?: string;
   id: string;
   applicationId?: string;
   borrowerId: string;
@@ -239,6 +244,7 @@ export interface LoanVoidInput {
 }
 
 export interface LoanPayment {
+  groupId?: string;
   id: string;
   loanId: string;
   borrowerId: string;
@@ -272,6 +278,16 @@ export interface DividendFee {
   value: number;
 }
 
+export interface HulugaGroup {
+  id: string;
+  name: string;
+  shareValue: number;
+  defaultMonthlyInterestRate: number;
+  currencySymbol?: string;
+  isActive?: boolean;
+  createdAt?: string;
+}
+
 export interface AppSettings {
   organizationName: string;
   currencySymbol: string;
@@ -290,6 +306,10 @@ export interface AppSettings {
   customDividendFees?: DividendFee[];
   /** Threshold for requiring an eligible co-maker (default 20,000, 0 = disabled). */
   coMakerLoanThreshold?: number;
+  /** The currently selected Huluga group. */
+  activeGroupId?: string;
+  /** Configured Huluga groups (each can have its own per-share amount/interest rate). */
+  groups?: HulugaGroup[];
 }
 
 export interface MemberDividendRow {
