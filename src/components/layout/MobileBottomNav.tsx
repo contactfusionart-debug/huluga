@@ -48,19 +48,22 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
     return location.pathname.startsWith(path);
   };
 
-  const items = isMember
+  const items = isSuperAdmin
     ? [
-        { label: 'Home', to: '/', icon: LayoutDashboard, badge: 0 },
-        { label: 'Co-Maker', to: '/co-maker', icon: ShieldCheck, badge: pendingCoMakerCount },
-        { label: 'Forms', to: '/downloads', icon: FileDown, badge: 0 },
+        { label: 'Admin', to: '/admin', icon: ShieldCheck, badge: 0 },
       ]
-    : [
-        { label: 'Home', to: '/', icon: LayoutDashboard, badge: 0 },
-        { label: 'Shares', to: '/shares', icon: Wallet, badge: pendingShareRequestsCount },
-        { label: 'Loans', to: '/loans', icon: HandCoins, badge: pendingAppsCount },
-        { label: 'Members', to: '/members', icon: Users, badge: 0 },
-        ...(isSuperAdmin ? [{ label: 'Admin', to: '/admin', icon: ShieldCheck, badge: 0 }] : []),
-      ];
+    : isMember
+      ? [
+          { label: 'Home', to: '/', icon: LayoutDashboard, badge: 0 },
+          { label: 'Co-Maker', to: '/co-maker', icon: ShieldCheck, badge: pendingCoMakerCount },
+          { label: 'Forms', to: '/downloads', icon: FileDown, badge: 0 },
+        ]
+      : [
+          { label: 'Home', to: '/', icon: LayoutDashboard, badge: 0 },
+          { label: 'Shares', to: '/shares', icon: Wallet, badge: pendingShareRequestsCount },
+          { label: 'Loans', to: '/loans', icon: HandCoins, badge: pendingAppsCount },
+          { label: 'Members', to: '/members', icon: Users, badge: 0 },
+        ];
 
   return (
     <nav
@@ -71,7 +74,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
       <div
         className={cn(
           'grid items-stretch max-w-lg mx-auto',
-          isMember ? 'grid-cols-4' : (isSuperAdmin ? 'grid-cols-6' : 'grid-cols-5')
+          isSuperAdmin ? 'grid-cols-2' : (isMember ? 'grid-cols-4' : 'grid-cols-5')
         )}
       >
         {items.map((item) => {

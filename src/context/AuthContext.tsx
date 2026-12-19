@@ -707,7 +707,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
 
   const isAuthenticated = Boolean(currentUser);
   const isSuperAdmin = isSuperAdminEmail(authEmail);
-  const isTreasurer = currentUser?.role === 'treasurer' || isSuperAdmin;
+  const isTreasurer = currentUser?.role === 'treasurer' && !isSuperAdmin;
 
   const value = useMemo<AuthContextValue>(
     () => ({

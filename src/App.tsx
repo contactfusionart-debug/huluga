@@ -66,38 +66,45 @@ export function SuperAdminOnlyRoute() {
  * Core application route definitions.
  */
 export function AppRoutes() {
-  const { isAuthenticated, currentUser } = useAuth();
+  const { isAuthenticated, currentUser, isSuperAdmin } = useAuth();
 
   return (
     <Routes>
       {/* Protected routes wrapped in AppShell */}
       <Route element={<ProtectedLayout />}>
-        <Route path="/" element={<DashboardPage />} />
-        <Route path="/co-maker" element={<CoMakerPage />} />
-        <Route path="/downloads" element={<DownloadsPage />} />
-        <Route element={<TreasurerOnlyRoute />}>
-          <Route path="/shares" element={<SharesPage />} />
-          <Route path="/committed-shares" element={<CommittedSharesPage />} />
-          <Route path="/loans" element={<LoansHubPage />} />
-          <Route path="/members" element={<MembersPage />} />
-          <Route path="/analytics" element={<AnalyticsPage />} />
-          {/* Legacy routes redirect to their new tabbed locations */}
-          <Route path="/funds" element={<Navigate to="/shares" replace />} />
-          <Route path="/dividends" element={<Navigate to="/shares?tab=dividends" replace />} />
-          <Route path="/applications" element={<Navigate to="/loans?tab=applications" replace />} />
-          <Route path="/settings" element={<SettingsPage />} />
-        </Route>
-        <Route element={<SuperAdminOnlyRoute />}>
-          <Route path="/admin" element={<GroupAdminPage />} />
-        </Route>
+        {isSuperAdmin ? (
+          <>
+            <Route path="/admin" element={<GroupAdminPage />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </>
+        ) : (
+          <>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/co-maker" element={<CoMakerPage />} />
+            <Route path="/downloads" element={<DownloadsPage />} />
+            <Route element={<TreasurerOnlyRoute />}>
+              <Route path="/shares" element={<SharesPage />} />
+              <Route path="/committed-shares" element={<CommittedSharesPage />} />
+              <Route path="/loans" element={<LoansHubPage />} />
+              <Route path="/members" element={<MembersPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
+              {/* Legacy routes redirect to their new tabbed locations */}
+              <Route path="/funds" element={<Navigate to="/shares" replace />} />
+              <Route path="/dividends" element={<Navigate to="/shares?tab=dividends" replace />} />
+              <Route path="/applications" element={<Navigate to="/loans?tab=applications" replace />} />
+              <Route path="/settings" element={<SettingsPage />} />
+            </Route>
+            <Route path="/admin" element={<Navigate to="/" replace />} />
+          </>
+        )}
       </Route>
 
-      {/* Authentication Route: Redirects to '/' if already authenticated */}
+      {/* Authentication Route: Redirects to admin (super admin) or home */}
       <Route
         path="/login"
         element={
           isAuthenticated && currentUser ? (
-            <Navigate to="/" replace />
+            <Navigate to={isSuperAdmin ? '/admin' : '/'} replace />
           ) : (
             <LoginPage />
           )
@@ -108,7 +115,7 @@ export function AppRoutes() {
       <Route
         path="*"
         element={
-          <Navigate to={isAuthenticated && currentUser ? '/' : '/login'} replace />
+          <Navigate to={isAuthenticated && currentUser ? (isSuperAdmin ? '/admin' : '/') : '/login'} replace />
         }
       />
     </Routes>

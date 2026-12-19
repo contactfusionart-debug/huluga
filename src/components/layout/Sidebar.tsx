@@ -57,10 +57,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
   const isTreasurer = auth?.isTreasurer ?? false;
   const isSuperAdmin = auth?.isSuperAdmin ?? false;
   const isMember = auth?.currentUser?.role === 'member' && !isSuperAdmin;
-  const visibleNavItems = [
-    ...(isMember ? NAV_ITEMS.filter((item) => !item.treasurerOnly) : NAV_ITEMS),
-    ...(isSuperAdmin ? [{ name: 'Admin', to: '/admin', icon: ShieldCheck } as NavItemConfig] : []),
-  ];
+  const visibleNavItems = isSuperAdmin
+    ? [{ name: 'Admin', to: '/admin', icon: ShieldCheck } as NavItemConfig]
+    : (isMember ? NAV_ITEMS.filter((item) => !item.treasurerOnly) : NAV_ITEMS);
   const applications = data?.applications ?? [];
   const shareRequests = data?.shareRequests ?? [];
   const defaultRate = data?.settings?.defaultMonthlyInterestRate ?? 5.0;
