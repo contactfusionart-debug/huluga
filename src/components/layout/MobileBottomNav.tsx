@@ -58,6 +58,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenMenu }) 
         { label: 'Shares', to: '/shares', icon: Wallet, badge: pendingShareRequestsCount },
         { label: 'Loans', to: '/loans', icon: HandCoins, badge: pendingAppsCount },
         { label: 'Members', to: '/members', icon: Users, badge: 0 },
+        { label: 'Admin', to: '/admin', icon: ShieldCheck, badge: 0 },
       ];
 
   return (

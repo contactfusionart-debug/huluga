@@ -22,6 +22,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DownloadsPage } from './pages/DownloadsPage';
 import { CoMakerPage } from './pages/CoMakerPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { GroupAdminPage } from './pages/GroupAdminPage';
 import { LoginPage } from './pages/LoginPage';
 import type { UserProfile } from './types';
 
@@ -76,6 +77,7 @@ export function AppRoutes() {
           <Route path="/funds" element={<Navigate to="/shares" replace />} />
           <Route path="/dividends" element={<Navigate to="/shares?tab=dividends" replace />} />
           <Route path="/applications" element={<Navigate to="/loans?tab=applications" replace />} />
+          <Route path="/admin" element={<GroupAdminPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>
