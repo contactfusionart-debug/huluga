@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+﻿import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * Loads the signed-in account's own profile row. When the login exists but its
@@ -13,6 +13,22 @@ export async function loadOwnProfile(
   client: SupabaseClient,
   userId: string
 ): Promise<Record<string, any> | null> {
+  // Prefer the profile selected by the user (multi-group membership).
+  try {
+    if (typeof window !== 'undefined') {
+      const selectedProfileId = window.localStorage.getItem(`huluga_active_profile_${userId}`);
+      const selectedGroupId = window.localStorage.getItem(`huluga_active_group_${userId}`);
+      if (selectedProfileId) {
+        const { data } = await client.from('profiles').select('*').eq('id', selectedProfileId).maybeSingle();
+        if (data) return data;
+      }
+      if (selectedGroupId) {
+        const { data } = await client.from('profiles').select('*').eq('auth_user_id', userId).eq('group_id', selectedGroupId).maybeSingle();
+        if (data) return data;
+      }
+    }
+  } catch {}
+
   const { data, error } = await client
     .from('profiles')
     .select('*')
@@ -20,6 +36,16 @@ export async function loadOwnProfile(
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (data) return data;
+
+  // Fallback: any profile linked by auth_user_id (multi-group case)
+  const { data: linked } = await client
+    .from('profiles')
+    .select('*')
+    .eq('auth_user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (linked) return linked;
 
   const { data: created, error: createError } = await client.rpc('ensure_my_profile');
   if (createError) return null;

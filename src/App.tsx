@@ -25,6 +25,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { GroupAdminPage } from './pages/GroupAdminPage';
 import { MyGroupsPage } from './pages/MyGroupsPage';
 import { InviteClaimPage } from './pages/InviteClaimPage';
+import { SelectGroupPage } from './pages/SelectGroupPage';
 import { LoginPage } from './pages/LoginPage';
 import type { UserProfile } from './types';
 
@@ -69,6 +70,13 @@ export function SuperAdminOnlyRoute() {
  */
 export function AppRoutes() {
   const { isAuthenticated, currentUser, isSuperAdmin } = useAuth();
+  const userKey = (currentUser as any)?.authUserId || (currentUser as any)?.id;
+  let hasGroupSelection = true;
+  try {
+    if (isAuthenticated && currentUser && !isSuperAdmin && userKey && typeof window !== 'undefined') {
+      hasGroupSelection = !!window.localStorage.getItem('huluga_active_group_' + userKey);
+    }
+  } catch {}
 
   return (
     <Routes>
@@ -81,7 +89,7 @@ export function AppRoutes() {
           </>
         ) : (
           <>
-            <Route path="/" element={<DashboardPage />} />
+            <Route path="/" element={hasGroupSelection ? <DashboardPage /> : <Navigate to="/select-group" replace />} />
             <Route path="/co-maker" element={<CoMakerPage />} />
             <Route path="/downloads" element={<DownloadsPage />} />
             <Route element={<TreasurerOnlyRoute />}>
@@ -97,6 +105,7 @@ export function AppRoutes() {
               <Route path="/my-groups" element={<MyGroupsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
+            <Route path="/select-group" element={<SelectGroupPage />} />
             <Route path="/admin" element={<Navigate to="/" replace />} />
           </>
         )}
