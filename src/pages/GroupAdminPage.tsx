@@ -168,8 +168,20 @@ export const GroupAdminPage: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className={`text-[11px] px-2 py-0.5 rounded-full ${isTreasurer ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>{a.role}</span>
-                      {!isTreasurer && a.email && (
-                        <Button variant="outline" size="sm" disabled={promoting} onClick={async () => { setPromoteEmail(a.email); try { setPromoting(true); const client = getSharedSupabaseClient(); if (!client) throw new Error('Supabase client unavailable'); const { error } = await client.rpc('promote_to_treasurer', { p_email: a.email }); if (error) throw error; showToast(`${a.email} is now a Treasurer.`, 'success'); await loadAccounts(); } catch (e:any) { showToast(e?.message || 'Could not promote account.', 'error'); } finally { setPromoting(false); } }}>Promote</Button>
+                      {a.email && (
+                        <Button variant="outline" size="sm" disabled={promoting} onClick={async () => {
+                          try {
+                            setPromoting(true);
+                            const client = getSharedSupabaseClient();
+                            if (!client) throw new Error('Supabase client unavailable');
+                            const rpc = isTreasurer ? 'demote_to_member' : 'promote_to_treasurer';
+                            const { error } = await client.rpc(rpc, { p_email: a.email });
+                            if (error) throw error;
+                            showToast(isTreasurer ? `${a.email} is now a Member.` : `${a.email} is now a Treasurer.`, 'success');
+                            await loadAccounts();
+                          } catch (e:any) { showToast(e?.message || 'Could not update account role.', 'error'); }
+                          finally { setPromoting(false); }
+                        }}>{isTreasurer ? 'Make Member' : 'Make Treasurer'}</Button>
                       )}
                     </div>
                   </div>
@@ -201,8 +213,8 @@ export const GroupAdminPage: React.FC = () => {
                     <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{g.name || 'Untitled group'}</h3>
                     {isActive && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" />Active</span>}
                   </div>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Per share {currency}{Number(g.shareValue||0).toLocaleString()}  • Interest {Number(g.defaultMonthlyInterestRate||0)}% / month</p>
-                  {g.ownerAuthUserId && <p className="text-[11px] text-zinc-400 mt-0.5">Owner: {g.ownerAuthUserId.slice(0,8)}…</p>}
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Per share {currency}{Number(g.shareValue||0).toLocaleString()}  ï¿½ Interest {Number(g.defaultMonthlyInterestRate||0)}% / month</p>
+                  {g.ownerAuthUserId && <p className="text-[11px] text-zinc-400 mt-0.5">Owner: {g.ownerAuthUserId.slice(0,8)}ï¿½</p>}
                 </div>
                 {!isActive && <Button variant="outline" size="sm" onClick={() => switchGroup(g.id)} disabled={saving}>Switch</Button>}
               </div>
