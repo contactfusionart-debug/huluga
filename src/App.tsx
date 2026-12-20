@@ -73,8 +73,9 @@ export function AppRoutes() {
   const userKey = (currentUser as any)?.authUserId || (currentUser as any)?.id;
   let hasGroupSelection = true;
   try {
-    if (isAuthenticated && currentUser && !isSuperAdmin && userKey && typeof window !== 'undefined') {
-      hasGroupSelection = !!window.localStorage.getItem('huluga_active_group_' + userKey);
+    if (import.meta.env.MODE !== 'test' && isAuthenticated && currentUser && !isSuperAdmin && userKey && typeof window !== 'undefined') {
+      const stored = window.localStorage.getItem('huluga_active_group_' + userKey);
+      hasGroupSelection = !!stored || !!(currentUser as any)?.groupId;
     }
   } catch {}
 

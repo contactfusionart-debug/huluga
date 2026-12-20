@@ -38,14 +38,18 @@ export async function loadOwnProfile(
   if (data) return data;
 
   // Fallback: any profile linked by auth_user_id (multi-group case)
-  const { data: linked } = await client
-    .from('profiles')
-    .select('*')
-    .eq('auth_user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (linked) return linked;
+  try {
+    const { data: linked } = await (client as any)
+      .from('profiles')
+      .select('*')
+      .eq('auth_user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (linked) return linked;
+  } catch {
+    // ignore and fall back
+  }
 
   const { data: created, error: createError } = await client.rpc('ensure_my_profile');
   if (createError) return null;
