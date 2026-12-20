@@ -31,7 +31,7 @@ import {
 } from '../components/common/Table';
 import { MemberCard, getInitials } from '../components/members/MemberCard';
 import { MemberDetailModal } from '../components/members/MemberDetailModal';
-import { EnrollMemberModal } from '../components/members/EnrollMemberModal';
+import { useNavigate } from 'react-router-dom';
 import { calculateLoanSummary } from '../services/interestEngine';
 import { getMemberDueStatus, type MemberDueStatus } from '../utils/paymentAlerts';
 import { calculateCreditScore } from '../utils/creditScore';
@@ -62,7 +62,8 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   const [roleTab, setRoleTab] = useState<MemberRoleTab>('all');
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
   const [selectedMember, setSelectedMember] = useState<UserProfile | null>(null);
-  const [isEnrollOpen, setIsEnrollOpen] = useState(false);
+  const navigate = useNavigate();
+  const [showUnverified, setShowUnverified] = useState(false);
 
   const memberMetricsMap = useMemo(() => {
     const map = new Map<
@@ -173,7 +174,7 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
       const matchUsername = m.username.toLowerCase().includes(query);
       return matchName || matchUsername;
     });
-  }, [members, roleTab, searchQuery]);
+  }, [members, roleTab, searchQuery, showUnverified]);
 
   return (
     <div className={cn('space-y-6', className)} data-testid="members-page">
@@ -195,14 +196,17 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
             <span className="font-mono tabular-nums font-medium">{totalMembers} Members Enrolled</span>
           </div>
+          <button type="button" onClick={() => setShowUnverified(v => !v)} className="text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 underline underline-offset-2">
+            {showUnverified ? 'Hide not signed in' : 'Show not signed in'}
+          </button>
           <Button
             variant="primary"
             size="sm"
-            onClick={() => setIsEnrollOpen(true)}
+            onClick={() => navigate('/my-groups')}
             icon={<UserPlus className="w-4 h-4" />}
-            data-testid="enroll-member-button"
+            data-testid="invite-member-button"
           >
-            Enroll Member
+            Invite Member
           </Button>
         </div>
       </div>
@@ -564,11 +568,7 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
         onClose={() => setSelectedMember(null)}
       />
 
-      {/* Enroll Member Modal */}
-      <EnrollMemberModal
-        isOpen={isEnrollOpen}
-        onClose={() => setIsEnrollOpen(false)}
-      />
+
     </div>
   );
 };
