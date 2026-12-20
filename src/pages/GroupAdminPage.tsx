@@ -161,12 +161,12 @@ export const GroupAdminPage: React.FC = () => {
               {accounts.map((a) => {
                 const isTreasurer = a.role === 'treasurer';
                 return (
-                  <div key={a.id} className="flex items-center justify-between gap-3 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
+                  <div key={a.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">{a.full_name || a.username || 'Unnamed account'}</div>
                       <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{a.email || a.username || 'no email'}{a.auth_user_id ? ' ? signed in' : ''}</div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
                       <span className={`text-[11px] px-2 py-0.5 rounded-full ${isTreasurer ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>{a.role}</span>
                       {a.email && (
                         <Button variant="outline" size="sm" disabled={promoting} onClick={async () => {
