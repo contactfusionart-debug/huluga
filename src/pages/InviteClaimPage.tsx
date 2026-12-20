@@ -23,11 +23,16 @@ export const InviteClaimPage: React.FC = () => {
       if (!client) throw new Error('Supabase client unavailable');
       const { data, error } = await client.rpc('claim_group_invite', { p_token: token });
       if (error) throw error;
-      const groupId = (data as any)?.group_id;
+      const groupId = (data as any)?.group_id || (data as any)?.groupId;
+      const profileId = (data as any)?.profile_id || (data as any)?.profileId;
       const { data: sessionData } = await client.auth.getSession();
       const uid = sessionData?.session?.user?.id;
       if (groupId && uid) {
-        try { window.localStorage.setItem(`huluga_active_group_${uid}`, groupId); } catch {}
+        try {
+          window.localStorage.setItem(`huluga_active_group_${uid}`, groupId);
+          if (profileId) window.localStorage.setItem(`huluga_active_profile_${uid}`, profileId);
+          else window.localStorage.removeItem(`huluga_active_profile_${uid}`);
+        } catch {}
       }
       setStatus('done');
       setMessage('You have joined the group. You can now use the app.');

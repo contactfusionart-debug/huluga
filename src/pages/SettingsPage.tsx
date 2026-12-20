@@ -11,6 +11,7 @@ import {
   Laptop,
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useTheme, type Theme } from '../context/ThemeContext';
 import { isSupabaseConfigured } from '../services/supabaseAdapter';
@@ -29,6 +30,7 @@ export const SettingsPage: React.FC = () => {
     setDataSource,
     resetToMockData,
   } = useData();
+  const { currentUser } = useAuth();
   const { showToast } = useToast();
   const { theme, setTheme } = useTheme();
 
@@ -116,6 +118,9 @@ export const SettingsPage: React.FC = () => {
         groups: nextGroups,
       });
       setGroups(nextGroups);
+      const uid = (currentUser as any)?.authUserId || currentUser?.id;
+      const gid = active?.id || activeGroupId;
+      if (uid && gid) { try { window.localStorage.setItem('huluga_active_group_' + uid, gid); if (currentUser?.id) window.localStorage.setItem('huluga_active_profile_' + uid, currentUser.id); } catch {} }
       showToast('Organization settings updated successfully.', 'success');
     } catch (err: any) {
       showToast(err?.message || 'Failed to update organization settings.', 'error');

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Users, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Plus, Users, CheckCircle2, AlertTriangle, Link2 } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { useData } from '../context/DataContext';
@@ -8,7 +8,28 @@ import { useAuth } from '../context/AuthContext';
 import { getSharedSupabaseClient, isSupabaseConfigured } from '../services/supabaseAdapter';
 import type { HulugaGroup } from '../types';
 
+const DEFAULT_GROUP_ID = '00000000-0000-0000-0000-000000000001';
 const newId = () => (globalThis.crypto?.randomUUID?.() || `g_${Date.now()}_${Math.random().toString(16).slice(2)}`);
+
+function userKeyFor(user: any) {
+  return user?.authUserId || user?.id || null;
+}
+function getStoredActiveGroupId(user: any) {
+  const k = userKeyFor(user);
+  if (!k) return null;
+  try { return window.localStorage.getItem(`huluga_active_group_${k}`); } catch { return null; }
+}
+function setStoredActiveGroup(user: any, groupId: string) {
+  const k = userKeyFor(user);
+  if (!k) return;
+  try {
+    window.localStorage.setItem(`huluga_active_group_${k}`, groupId);
+    // keep profile selection aligned when the current profile belongs to this group
+    if (user?.id && (user?.groupId === groupId || !user?.groupId)) {
+      window.localStorage.setItem(`huluga_active_profile_${k}`, user.id);
+    }
+  } catch {}
+}
 
 export const MyGroupsPage: React.FC = () => {
   const { settings, updateSettings, refreshData } = useData();
@@ -18,45 +39,63 @@ export const MyGroupsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   const ownerAuthUserId = currentUser?.authUserId || undefined;
+  const ownerProfileId = currentUser?.id || undefined;
+
+  const allGroups: HulugaGroup[] = ((settings?.groups || []) as HulugaGroup[]);
+  const isMine = (g: any) => {
+    if (ownerAuthUserId && g.ownerAuthUserId === ownerAuthUserId) return true;
+    if (ownerProfileId && g.ownerProfileId === ownerProfileId) return true;
+    // legacy default group with no owner: show it to the treasurer so they can claim/manage it
+    if (!g.ownerAuthUserId && !g.ownerProfileId && g.id === DEFAULT_GROUP_ID) return true;
+    return false;
+  };
+  const myGroups = allGroups.filter(isMine);
+  const canCreate = myGroups.filter((g:any) => (ownerAuthUserId && g.ownerAuthUserId === ownerAuthUserId) || (ownerProfileId && g.ownerProfileId === ownerProfileId) || (!g.ownerAuthUserId && !g.ownerProfileId && g.id === DEFAULT_GROUP_ID)).length < 3;
+  const activeGroupId = getStoredActiveGroupId(currentUser) || settings?.activeGroupId || DEFAULT_GROUP_ID;
 
   useEffect(() => {
-    if (!settings) return;
-    const all = settings.groups || [];
-    const mine = all.filter((g: any) => ownerAuthUserId && g.ownerAuthUserId === ownerAuthUserId);
-    setGroups(mine);
-  }, [settings, ownerAuthUserId]);
+    setGroups(myGroups);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings, ownerAuthUserId, ownerProfileId]);
 
-  const allGroups: HulugaGroup[] = (settings?.groups || []) as HulugaGroup[];
-  const myGroups = allGroups.filter((g: any) => ownerAuthUserId && g.ownerAuthUserId === ownerAuthUserId);
-  const canCreate = myGroups.length < 3;
-  const activeGroupId = settings?.activeGroupId;
+  const persistGroupsToDb = async (nextAll: HulugaGroup[]) => {
+    if (!isSupabaseConfigured()) return;
+    const client = getSharedSupabaseClient();
+    if (!client) return;
+    for (const g of nextAll.filter((x: any) => isMine(x))) {
+      const payload: any = {
+        id: g.id,
+        name: g.name,
+        share_value: g.shareValue,
+        default_monthly_interest_rate: g.defaultMonthlyInterestRate,
+        currency_symbol: g.currencySymbol || 'PHP',
+        is_active: g.isActive ?? true,
+        owner_auth_user_id: (g as any).ownerAuthUserId || ownerAuthUserId || null,
+        owner_profile_id: (g as any).ownerProfileId || ownerProfileId || null,
+      };
+      await client.from('groups').upsert(payload, { onConflict: 'id' });
+    }
+  };
 
-  const saveAll = async (nextAll: HulugaGroup[], nextActiveId: string, message: string) => {
+  const saveAll = async (nextAll: HulugaGroup[], nextActiveId: string, message: string, opts?: { switchActive?: boolean }) => {
     setSaving(true);
     try {
-      const nextActive = nextAll.find((g) => g.id === nextActiveId) || nextAll[0];
+      const switchActive = opts?.switchActive !== false;
+      const activeId = switchActive ? nextActiveId : (getStoredActiveGroupId(currentUser) || settings?.activeGroupId || nextActiveId);
+      const nextActive = nextAll.find((g) => g.id === activeId) || nextAll.find((g) => g.id === nextActiveId) || nextAll[0];
+      // ensure owned groups have owner stamped
+      const stamped = nextAll.map((g: any) => isMine(g) ? { ...g, ownerAuthUserId: g.ownerAuthUserId || ownerAuthUserId, ownerProfileId: g.ownerProfileId || ownerProfileId } : g);
       await updateSettings({
         ...settings,
         organizationName: nextActive?.name || settings?.organizationName || 'Huluga Community Fund',
         currencySymbol: nextActive?.currencySymbol || settings?.currencySymbol || 'PHP',
         shareValue: Number(nextActive?.shareValue ?? 2000),
         defaultMonthlyInterestRate: Number(nextActive?.defaultMonthlyInterestRate ?? 10),
-        activeGroupId: nextActive?.id || nextActiveId,
-        groups: nextAll,
+        activeGroupId: nextActive?.id || activeId,
+        groups: stamped,
       } as any);
-      if (isSupabaseConfigured()) {
-        const client = getSharedSupabaseClient();
-        if (client) {
-          for (const g of nextAll.filter((x: any) => x.ownerAuthUserId === ownerAuthUserId)) {
-            await client.from('groups').upsert({
-              id: g.id, name: g.name, share_value: g.shareValue,
-              default_monthly_interest_rate: g.defaultMonthlyInterestRate,
-              currency_symbol: g.currencySymbol || 'PHP', is_active: g.isActive ?? true,
-              owner_auth_user_id: g.ownerAuthUserId || null, owner_profile_id: g.ownerProfileId || null,
-            }, { onConflict: 'id' });
-          }
-        }
-      }
+      try { await persistGroupsToDb(stamped as any); } catch (e) { console.warn('[MyGroups] group DB upsert failed (settings still saved):', e); }
+      if (switchActive && nextActive?.id) setStoredActiveGroup(currentUser, nextActive.id);
       await refreshData();
       showToast(message, 'success');
     } catch (e: any) {
@@ -67,16 +106,15 @@ export const MyGroupsPage: React.FC = () => {
   };
 
   const createGroup = async () => {
-    if (!ownerAuthUserId) { showToast('Sign in again to continue.', 'error'); return; }
-    if (!canCreate) { showToast('You can create up to 3 groups only.', 'error'); return; }
-    const g: HulugaGroup = { id: newId(), name: `Huluga Group ${myGroups.length + 1}`, shareValue: 2000, defaultMonthlyInterestRate: 10, currencySymbol: settings?.currencySymbol || 'PHP', isActive: true, ownerAuthUserId, ownerProfileId: currentUser?.id };
-    const nextAll = [...allGroups, g];
-    await saveAll(nextAll, g.id, `${g.name} created.`);
+    if (!ownerAuthUserId && !ownerProfileId) { showToast('Sign in again to continue.', 'error'); return; }
+    if (myGroups.length >= 3) { showToast('You can create up to 3 groups only.', 'error'); return; }
+    const g: HulugaGroup = { id: newId(), name: `Huluga Group ${myGroups.length + 1}`, shareValue: 2000, defaultMonthlyInterestRate: 10, currencySymbol: settings?.currencySymbol || 'PHP', isActive: true, ownerAuthUserId, ownerProfileId };
+    const nextAll = [...allGroups.filter((x:any)=>x.id !== g.id), g];
+    await saveAll(nextAll, g.id, `${g.name} created.`, { switchActive: true });
   };
 
   const updateMine = (id: string, patch: Partial<HulugaGroup>) => {
-    const nextAll = allGroups.map((g) => (g.id === id ? { ...g, ...patch } : g));
-    setGroups(nextAll.filter((g: any) => g.ownerAuthUserId === ownerAuthUserId));
+    setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
   };
 
   const saveGroup = async (id: string) => {
@@ -84,11 +122,17 @@ export const MyGroupsPage: React.FC = () => {
     if (!edited) return;
     if (!edited.name.trim()) { showToast('Group name is required.', 'error'); return; }
     if (!Number(edited.shareValue) || Number(edited.shareValue) <= 0) { showToast('Per-share amount must be greater than 0.', 'error'); return; }
-    const nextAll = allGroups.map((x) => (x.id === id ? { ...x, ...edited } : x));
-    await saveAll(nextAll, id, `${edited.name} saved.`);
+    if (Number(edited.defaultMonthlyInterestRate) < 0) { showToast('Interest rate cannot be negative.', 'error'); return; }
+    const nextAll = allGroups.map((x: any) => (x.id === id ? { ...x, ...edited, ownerAuthUserId: x.ownerAuthUserId || ownerAuthUserId, ownerProfileId: x.ownerProfileId || ownerProfileId } : x));
+    const shouldSwitch = id === activeGroupId; // keep active group if editing active one; don't force-switch otherwise
+    await saveAll(nextAll, shouldSwitch ? id : (activeGroupId || id), `${edited.name} saved.`, { switchActive: shouldSwitch });
   };
 
-  const switchGroup = async (id: string) => { await saveAll(allGroups, id, 'Active group switched.'); };
+  const switchGroup = async (id: string) => {
+    const target = allGroups.find((g) => g.id === id);
+    if (!target) { showToast('Group not found.', 'error'); return; }
+    await saveAll(allGroups, id, `Switched to ${target.name}.`, { switchActive: true });
+  };
 
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -110,9 +154,14 @@ export const MyGroupsPage: React.FC = () => {
       const hashBuf = await crypto.subtle.digest('SHA-256', enc);
       const hash = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
       const { error } = await client.from('group_invites').insert({
-        group_id: gid, full_name: inviteName.trim(), invited_email: inviteEmail.trim().toLowerCase() || null,
-        role: 'member', token_hash: hash, invited_by_profile_id: currentUser?.id || null,
-        invited_by_auth_user_id: ownerAuthUserId || null, status: 'pending',
+        group_id: gid,
+        full_name: inviteName.trim(),
+        invited_email: inviteEmail.trim().toLowerCase() || null,
+        role: 'member',
+        token_hash: hash,
+        invited_by_profile_id: currentUser?.id || null,
+        invited_by_auth_user_id: ownerAuthUserId || null,
+        status: 'pending',
       });
       if (error) throw error;
       const link = `${window.location.origin}${window.location.pathname}#/invite/${raw}`;
@@ -127,7 +176,7 @@ export const MyGroupsPage: React.FC = () => {
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <PageHeader title="My Groups" description="Create and manage up to 3 Huluga groups. Each group is separate and has its own members and records." badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Users className="w-3 h-3" />Treasurer</span>} actions={<Button variant="primary" size="sm" onClick={createGroup} disabled={saving || !canCreate} icon={<Plus className="w-3.5 h-3.5" />}>{canCreate ? 'Create group' : '3 groups max'}</Button>} />
+      <PageHeader title="My Groups" description="Create and manage up to 3 Huluga groups. Each group is separate and has its own members and records." badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Users className="w-3 h-3" />Treasurer</span>} actions={<Button variant="primary" size="sm" onClick={createGroup} disabled={saving || !canCreate} icon={<Plus className="w-3.5 h-3.5" />}>{myGroups.length >= 3 ? '3 groups max' : 'Create group'}</Button>} />
       <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-3 text-xs text-amber-900 dark:text-amber-200 flex gap-2"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>Each group has only one treasurer (you). Members can be invited to a specific group. Confirm the active group before adding members or money.</span></div>
       {myGroups.length === 0 && <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">No groups yet. Create your first Huluga group.</div>}
       <div className="grid gap-3">
@@ -139,8 +188,8 @@ export const MyGroupsPage: React.FC = () => {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2"><h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{edited.name || 'Untitled group'}</h3>{isActive && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" />Active</span>}</div>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Per share {currency}{Number(edited.shareValue || 0).toLocaleString()} • Interest {Number(edited.defaultMonthlyInterestRate || 0)}% / month</p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">Group ID: {g.id.slice(0, 8)}…</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Per share {currency}{Number(edited.shareValue || 0).toLocaleString()} ? Interest {Number(edited.defaultMonthlyInterestRate || 0)}% / month</p>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">Group ID: {g.id.slice(0, 8)}?</p>
                 </div>
                 <div className="flex gap-2">{!isActive && <Button variant="outline" size="sm" onClick={() => switchGroup(g.id)} disabled={saving}>Use this group</Button>}</div>
               </div>
@@ -168,6 +217,7 @@ export const MyGroupsPage: React.FC = () => {
           <Button variant="primary" size="md" className="min-h-[44px]" onClick={createInvite} disabled={inviting || myGroups.length === 0}>{inviting ? 'Creating...' : 'Create invite link'}</Button>
           {inviteLink && <input readOnly className="flex-1 h-11 px-3 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800" value={inviteLink} onFocus={(e) => e.currentTarget.select()} />}
         </div>
+        {inviteLink && <p className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1"><Link2 className="w-3 h-3" />Send this link to the member. It works after they sign in with Google.</p>}
       </div>
     </div>
   );
