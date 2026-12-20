@@ -137,18 +137,17 @@ export const GroupAdminPage: React.FC = () => {
                       <span className={`text-[11px] px-2 py-0.5 rounded-full ${isTreasurer ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>{a.role}</span>
                       <button
                         type="button"
-                        disabled={promoting || !a.email}
-                        title={!a.email ? 'No email on this account' : (isTreasurer ? 'Switch to Member' : 'Switch to Treasurer')}
+                        disabled={promoting}
+                        title={isTreasurer ? 'Switch to Member' : 'Switch to Treasurer'}
                         onClick={async () => {
-                          if (!a.email) return;
                           try {
                             setPromoting(true);
                             const client = getSharedSupabaseClient();
                             if (!client) throw new Error('Supabase client unavailable');
-                            const rpc = isTreasurer ? 'demote_to_member' : 'promote_to_treasurer';
-                            const { error } = await client.rpc(rpc, { p_email: a.email });
+                            const nextRole = isTreasurer ? 'member' : 'treasurer';
+                            const { error } = await client.rpc('set_account_role', { p_profile_id: a.id, p_role: nextRole });
                             if (error) throw error;
-                            showToast(isTreasurer ? `${a.email} is now a Member.` : `${a.email} is now a Treasurer.`, 'success');
+                            showToast(`${a.full_name || a.username || a.email || 'Account'} is now a ${nextRole === 'treasurer' ? 'Treasurer' : 'Member'}.`, 'success');
                             await loadAccounts();
                           } catch (e:any) { showToast(e?.message || 'Could not update account role.', 'error'); }
                           finally { setPromoting(false); }
@@ -156,7 +155,7 @@ export const GroupAdminPage: React.FC = () => {
                         className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
                       >
                         <ArrowLeftRight className="w-3.5 h-3.5" />
-                        {!a.email ? 'No email' : (isTreasurer ? 'Make Member' : 'Make Treasurer')}
+                        {isTreasurer ? 'Make Member' : 'Make Treasurer'}
                       </button>
                     </div>
                   </div>
