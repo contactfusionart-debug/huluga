@@ -565,7 +565,7 @@ function mapAppSettingsFromDb(row: DbAppSettings): AppSettings {
     currencySymbol: row.currency_symbol,
     defaultMonthlyInterestRate: Number(row.default_monthly_interest_rate),
     shareValue: row.share_value != null ? Number(row.share_value) : 2000,
-    memberLoanLimit: row.member_loan_limit ?? undefined,
+    memberLoanLimit: row.member_loan_limit != null ? Number(row.member_loan_limit) : undefined,
     loanShareMultiplier:
       row.loan_share_multiplier != null ? Number(row.loan_share_multiplier) : 2.0,
     treasuryReservePercent:
@@ -574,7 +574,7 @@ function mapAppSettingsFromDb(row: DbAppSettings): AppSettings {
       row.max_pool_concentration_percent != null
         ? Number(row.max_pool_concentration_percent)
         : 0,
-    cycleYear: row.cycle_year ?? undefined,
+    cycleYear: row.cycle_year != null ? Number(row.cycle_year) : undefined,
     treasurerFeePercent:
       row.treasurer_fee_percent != null ? Number(row.treasurer_fee_percent) : 10,
     customDividendFees: row.custom_dividend_fees ?? [],
