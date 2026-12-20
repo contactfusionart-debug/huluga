@@ -285,7 +285,25 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       setVoidedLoans(loansData.filter((loan) => loan.voided && inGroup((loan as any).groupId)));
       setApplications(appsData.filter((a:any) => inGroup(a.groupId)));
       setMembers(membersData.filter((m:any) => inGroup(m.groupId)));
-      setSettings(settingsData);
+      // Merge active group's isolated policy/settings over global settings
+      const groups = Array.isArray((settingsData as any).groups) ? (settingsData as any).groups : [];
+      const activeGroup: any = groups.find((g:any) => g?.id === activeGroupId) || groups[0];
+      const mergedSettings = {
+        ...settingsData,
+        activeGroupId,
+        organizationName: activeGroup?.name || settingsData.organizationName,
+        currencySymbol: activeGroup?.currencySymbol || settingsData.currencySymbol,
+        shareValue: activeGroup?.shareValue ?? settingsData.shareValue,
+        defaultMonthlyInterestRate: activeGroup?.defaultMonthlyInterestRate ?? settingsData.defaultMonthlyInterestRate,
+        memberLoanLimit: activeGroup?.memberLoanLimit ?? settingsData.memberLoanLimit,
+        loanShareMultiplier: activeGroup?.loanShareMultiplier ?? settingsData.loanShareMultiplier,
+        treasuryReservePercent: activeGroup?.treasuryReservePercent ?? settingsData.treasuryReservePercent,
+        maxPoolConcentrationPercent: activeGroup?.maxPoolConcentrationPercent ?? settingsData.maxPoolConcentrationPercent,
+        treasurerFeePercent: activeGroup?.treasurerFeePercent ?? settingsData.treasurerFeePercent,
+        customDividendFees: activeGroup?.customDividendFees ?? settingsData.customDividendFees,
+        coMakerLoanThreshold: activeGroup?.coMakerLoanThreshold ?? settingsData.coMakerLoanThreshold,
+      };
+      setSettings(mergedSettings as any);
     } catch (err: any) {
       const msg = err?.message || 'Failed to refresh application data.';
       setError(msg);
@@ -1264,8 +1282,13 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         const isCommittedPaidNow =
           input.enrollmentMode === 'committed' && input.advanceInterestPaidNow !== false;
 
+        const userKey = (currentUser as any)?.authUserId || currentUser?.id;
+        let activeGroupId = (settings as any)?.activeGroupId || '00000000-0000-0000-0000-000000000001';
+        try { if (userKey && typeof window !== 'undefined') { const v = window.localStorage.getItem(`huluga_active_group_${userKey}`); if (v) activeGroupId = v; } } catch {}
+
         const newProfile: UserProfile = {
           id,
+          groupId: activeGroupId,
           username,
           generatedPassword: generated.password,
           fullName,
@@ -1301,7 +1324,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
               input.notes?.trim() ||
               `Initial share capital (${sharesCount} ${sharesCount === 1 ? 'share' : 'shares'})`,
             date: joinedDate,
-          });
+            groupId: activeGroupId,
+          } as any);
         } else if (input.enrollmentMode === 'committed' && capitalAmount > 0) {
           if (isCommittedPaidNow) {
             const interestRate = settings.defaultMonthlyInterestRate ?? 10.0;
@@ -1322,7 +1346,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
                   input.notes
                 ),
                 date: joinedDate,
-              });
+                groupId: activeGroupId,
+              } as any);
             }
           } else if (adapterRef.current.treasurerAddCommittedShares) {
             await adapterRef.current.treasurerAddCommittedShares({

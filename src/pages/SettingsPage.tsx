@@ -106,7 +106,21 @@ export const SettingsPage: React.FC = () => {
     setIsSaving(true);
     try {
       const active = groups.find((g:any) => g.id === activeGroupId) || groups[0];
-      const nextGroups = groups.map((g:any) => g.id === (active?.id) ? { ...g, name: cleanName, shareValue: sValue, defaultMonthlyInterestRate: rate, currencySymbol: cleanCurrency } : g);
+      const nextGroups = groups.map((g:any) => g.id === (active?.id) ? {
+        ...g,
+        name: cleanName,
+        shareValue: sValue,
+        defaultMonthlyInterestRate: rate,
+        currencySymbol: cleanCurrency,
+        memberLoanLimit: limit,
+        coMakerLoanThreshold: coThreshold,
+        // keep existing per-group policy fields if present
+        loanShareMultiplier: g.loanShareMultiplier ?? settings?.loanShareMultiplier,
+        treasuryReservePercent: g.treasuryReservePercent ?? settings?.treasuryReservePercent,
+        maxPoolConcentrationPercent: g.maxPoolConcentrationPercent ?? settings?.maxPoolConcentrationPercent,
+        treasurerFeePercent: g.treasurerFeePercent ?? settings?.treasurerFeePercent,
+        customDividendFees: g.customDividendFees ?? settings?.customDividendFees,
+      } : g);
       await updateSettings({
         organizationName: cleanName,
         currencySymbol: cleanCurrency,

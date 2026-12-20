@@ -1714,6 +1714,18 @@ export class SupabaseAdapter implements DatabaseAdapter {
       error = fallback.error;
     }
 
+    // If no row was updated (missing row), try upsert.
+    if (!error && !data) {
+      const up = await client.from('app_settings').upsert(fullRow, { onConflict: 'id' }).select().maybeSingle();
+      data = up.data as any;
+      error = up.error as any;
+      if (error && /column .* does not exist|schema cache/i.test(error.message)) {
+        const up2 = await client.from('app_settings').upsert(baseRow, { onConflict: 'id' }).select().maybeSingle();
+        data = up2.data as any;
+        error = up2.error as any;
+      }
+    }
+
     if (error) throw new Error(`Supabase updateSettings failed: ${error.message}`);
     if (!data) {
       const { data: sessionData } = await client.auth.getSession();

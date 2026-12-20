@@ -32,7 +32,7 @@ function setStoredActiveGroup(user: any, groupId: string) {
 }
 
 export const MyGroupsPage: React.FC = () => {
-  const { settings, updateSettings, refreshData } = useData();
+  const { settings, updateSettings, refreshData, enrollMember } = useData();
   const { showToast } = useToast();
   const { currentUser } = useAuth();
   const [groups, setGroups] = useState<HulugaGroup[]>([]);
@@ -140,6 +140,13 @@ export const MyGroupsPage: React.FC = () => {
   const [inviteLink, setInviteLink] = useState('');
   const [inviting, setInviting] = useState(false);
 
+  // Enroll member directly into active group
+  const [enrollName, setEnrollName] = useState('');
+  const [enrollPhone, setEnrollPhone] = useState('');
+  const [enrollShares, setEnrollShares] = useState('1');
+  const [enrollMode, setEnrollMode] = useState<'paid'|'committed'>('paid');
+  const [enrolling, setEnrolling] = useState(false);
+
   const createInvite = async () => {
     const gid = inviteGroupId || activeGroupId || myGroups[0]?.id;
     if (!gid) { showToast('Create/select a group first.', 'error'); return; }
@@ -170,6 +177,29 @@ export const MyGroupsPage: React.FC = () => {
       setInviteName(''); setInviteEmail('');
     } catch (e: any) { showToast(e?.message || 'Could not create invite.', 'error'); }
     finally { setInviting(false); }
+  };
+
+  const doEnroll = async () => {
+    const parts = enrollName.trim().split(/s+/).filter(Boolean);
+    if (parts.length < 2) { showToast('Enter first and last name.', 'error'); return; }
+    const shares = Math.max(0, parseFloat(enrollShares) || 0);
+    if (shares <= 0) { showToast('Enter shares (at least 1).', 'error'); return; }
+    if (!activeGroupId) { showToast('Select a group first.', 'error'); return; }
+    setEnrolling(true);
+    try {
+      // ensure active group is the selected one
+      setStoredActiveGroup(currentUser, activeGroupId);
+      const firstName = parts[0];
+      const lastName = parts.slice(1).join(' ');
+      const created = await enrollMember({
+        firstName, lastName, phoneNumber: enrollPhone.trim() || undefined,
+        sharesCount: shares, enrollmentMode: enrollMode, advanceInterestPaidNow: true,
+      } as any);
+      showToast(`${created.fullName} added to this group.`, 'success');
+      setEnrollName(''); setEnrollPhone(''); setEnrollShares('1'); setEnrollMode('paid');
+    } catch (e:any) {
+      showToast(e?.message || 'Could not add member.', 'error');
+    } finally { setEnrolling(false); }
   };
 
   const currency = settings?.currencySymbol || 'PHP';
@@ -205,6 +235,18 @@ export const MyGroupsPage: React.FC = () => {
           );
         })}
       </div>
+      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Add member to active group</h3>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">Add a member directly to the active group. They can sign in later using the invite link.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="text-xs text-zinc-700 dark:text-zinc-300">Full name<input className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollName} onChange={(e)=>setEnrollName(e.target.value)} placeholder="First Last" /></label>
+          <label className="text-xs text-zinc-700 dark:text-zinc-300">Phone (optional)<input className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollPhone} onChange={(e)=>setEnrollPhone(e.target.value)} placeholder="09..." /></label>
+          <label className="text-xs text-zinc-700 dark:text-zinc-300">Shares<input type="number" min="1" step="1" className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollShares} onChange={(e)=>setEnrollShares(e.target.value)} /></label>
+          <label className="text-xs text-zinc-700 dark:text-zinc-300">Type<select className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollMode} onChange={(e)=>setEnrollMode(e.target.value as any)}><option value="paid">Paid capital</option><option value="committed">Committed (pays interest)</option></select></label>
+        </div>
+        <div className="flex gap-2"><Button variant="primary" size="md" className="min-h-[44px]" onClick={doEnroll} disabled={enrolling || !activeGroupId}>{enrolling ? 'Adding...' : 'Add member'}</Button></div>
+      </div>
+
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Invite member</h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">Create an invite link for a specific group. The member signs in with Google and joins that group.</p>

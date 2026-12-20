@@ -310,6 +310,14 @@ export interface HulugaGroup {
   createdAt?: string;
   ownerAuthUserId?: string;
   ownerProfileId?: string;
+  // Per-group policy/settings (isolated per group)
+  memberLoanLimit?: number;
+  loanShareMultiplier?: number;
+  treasuryReservePercent?: number;
+  maxPoolConcentrationPercent?: number;
+  treasurerFeePercent?: number;
+  customDividendFees?: DividendFee[];
+  coMakerLoanThreshold?: number;
 }
 
 export interface AppSettings {
