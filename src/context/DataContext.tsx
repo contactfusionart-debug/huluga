@@ -271,7 +271,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       ]);
 
       const DEFAULT_GROUP_ID = '00000000-0000-0000-0000-000000000001';
-      const activeGroupId = (settingsData as any).activeGroupId || DEFAULT_GROUP_ID;
+      const userKey = (currentUser as any)?.authUserId || currentUser?.id;
+      let perUser: string | null = null;
+      try { if (userKey && typeof window !== 'undefined') perUser = window.localStorage.getItem(`huluga_active_group_${userKey}`); } catch {}
+      const activeGroupId = perUser || (settingsData as any).activeGroupId || DEFAULT_GROUP_ID;
       const inGroup = (g?: string | null) => !g || g === activeGroupId; // legacy rows belong to default group
       setFundEntries(entriesData.filter((entry) => !entry.voided && inGroup((entry as any).groupId)));
       setVoidedFundEntries(entriesData.filter((entry) => entry.voided && inGroup((entry as any).groupId)));
@@ -301,10 +304,13 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     async (entry: Omit<FundEntry, 'id'>): Promise<FundEntry> => {
       setError(null);
       try {
+        const userKey = (currentUser as any)?.authUserId || currentUser?.id;
+        let activeGroupId = (settings as any)?.activeGroupId || '00000000-0000-0000-0000-000000000001';
+        try { if (userKey && typeof window !== 'undefined') { const v = window.localStorage.getItem(`huluga_active_group_${userKey}`); if (v) activeGroupId = v; } } catch {}
         const payload = {
           ...entry,
           recordedBy: entry.recordedBy || currentUser?.fullName || currentUser?.username || 'Treasurer',
-          groupId: (entry as any).groupId || (settings as any)?.activeGroupId || '00000000-0000-0000-0000-000000000001',
+          groupId: (entry as any).groupId || activeGroupId,
         } as any;
         const result = await adapterRef.current.addFundEntry(payload);
         await refreshData();

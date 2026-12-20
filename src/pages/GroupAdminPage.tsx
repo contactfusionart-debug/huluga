@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Shield, CheckCircle2, AlertTriangle } from 'lucide-react';
+﻿import React, { useEffect, useState } from 'react';
+import { Plus, Shield, CheckCircle2, AlertTriangle, UserPlus, Users } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
+import { getSharedSupabaseClient, isSupabaseConfigured } from '../services/supabaseAdapter';
 import type { HulugaGroup } from '../types';
 
 const DEFAULT_GROUP_ID = '00000000-0000-0000-0000-000000000001';
@@ -17,6 +18,9 @@ export const GroupAdminPage: React.FC = () => {
   const [groups, setGroups] = useState<HulugaGroup[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string>(DEFAULT_GROUP_ID);
   const [saving, setSaving] = useState(false);
+  const [promoteEmail, setPromoteEmail] = useState('');
+  const [promoting, setPromoting] = useState(false);
+  const [treasurers, setTreasurers] = useState<any[]>([]);
 
   useEffect(() => {
     if (!settings) return;
@@ -33,7 +37,17 @@ export const GroupAdminPage: React.FC = () => {
     setActiveGroupId(settings.activeGroupId || gs[0].id);
   }, [settings]);
 
-  const currency = settings?.currencySymbol || '?';
+  const loadTreasurers = async () => {
+    if (!isSupabaseConfigured()) return;
+    const client = getSharedSupabaseClient();
+    if (!client) return;
+    const { data } = await client.from('profiles').select('id,full_name,username,email,role,status,group_id,auth_user_id').eq('role','treasurer').order('created_at', { ascending: false });
+    setTreasurers((data || []).filter((p: any) => (p.email || '').toLowerCase() !== (authEmail || '').toLowerCase()));
+  };
+
+  useEffect(() => { void loadTreasurers(); }, [authEmail]);
+
+  const currency = settings?.currencySymbol || 'PHP';
 
   const save = async (nextGroups: HulugaGroup[], nextActiveId: string, message: string) => {
     setSaving(true);
@@ -54,6 +68,26 @@ export const GroupAdminPage: React.FC = () => {
       showToast(e?.message || 'Could not save group settings.', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const promoteTreasurer = async () => {
+    const email = promoteEmail.trim().toLowerCase();
+    if (!email || !email.includes('@')) { showToast('Enter a valid Gmail/email address.', 'error'); return; }
+    if (!isSupabaseConfigured()) { showToast('Supabase is not configured.', 'error'); return; }
+    setPromoting(true);
+    try {
+      const client = getSharedSupabaseClient();
+      if (!client) throw new Error('Supabase client unavailable');
+      const { error } = await client.rpc('promote_to_treasurer', { p_email: email });
+      if (error) throw error;
+      setPromoteEmail('');
+      showToast(`${email} is now a Treasurer. They can create up to 3 groups.`, 'success');
+      await loadTreasurers();
+    } catch (e: any) {
+      showToast(e?.message || 'Could not promote account.', 'error');
+    } finally {
+      setPromoting(false);
     }
   };
 
@@ -95,14 +129,51 @@ export const GroupAdminPage: React.FC = () => {
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
         title="Super Admin"
-        description="Manage Huluga groups. Each group is separate with its own members and records."
+        description="Promote treasurers and oversee Huluga groups. No member, loan, or share actions here."
         badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Shield className="w-3 h-3" />{authEmail || 'Super admin'}</span>}
-        actions={<Button variant="primary" size="sm" onClick={addGroup} disabled={saving} icon={<Plus className="w-3.5 h-3.5" />}>Add Huluga group</Button>}
       />
+
+      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <UserPlus className="w-4 h-4 text-emerald-600" />
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Promote to Treasurer</h3>
+        </div>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">The person must sign in with Google first. Enter their Gmail, then promote them. Each treasurer can create up to 3 groups.</p>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="email"
+            value={promoteEmail}
+            onChange={(e) => setPromoteEmail(e.target.value)}
+            placeholder="treasurer@gmail.com"
+            className="flex-1 h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
+          />
+          <Button variant="primary" size="md" className="min-h-[44px]" onClick={promoteTreasurer} disabled={promoting}>
+            {promoting ? 'Promoting...' : 'Make Treasurer'}
+          </Button>
+        </div>
+        {treasurers.length > 0 && (
+          <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
+            <div className="flex items-center gap-2 mb-2 text-xs font-medium text-zinc-700 dark:text-zinc-300"><Users className="w-3.5 h-3.5" />Treasurer accounts</div>
+            <div className="space-y-1">
+              {treasurers.map((t) => (
+                <div key={t.id} className="text-xs text-zinc-600 dark:text-zinc-400 flex justify-between gap-2 py-1">
+                  <span>{t.full_name || t.username} <span className="text-zinc-400">({t.email || 'no email'})</span></span>
+                  <span className="text-emerald-700 dark:text-emerald-400">{t.status}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-3 text-xs text-amber-900 dark:text-amber-200 flex gap-2">
         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-        <span>Groups are isolated. Before adding members or money, confirm the active group name at the top of the group card.</span>
+        <span>Groups are isolated. Each group has one treasurer owner. Treasurers manage their own groups (up to 3) from their account.</span>
+      </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Groups overview</h2>
+        <Button variant="outline" size="sm" onClick={addGroup} disabled={saving} icon={<Plus className="w-3.5 h-3.5" />}>Add group</Button>
       </div>
 
       <div className="grid gap-3">
@@ -114,11 +185,12 @@ export const GroupAdminPage: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{g.name || 'Untitled group'}</h3>
-                    {isActive && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" />Active group</span>}
+                    {isActive && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" />Active</span>}
                   </div>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Per share {currency}{Number(g.shareValue||0).toLocaleString()} ? Interest {Number(g.defaultMonthlyInterestRate||0)}% / month</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Per share {currency}{Number(g.shareValue||0).toLocaleString()}  • Interest {Number(g.defaultMonthlyInterestRate||0)}% / month</p>
+                  {g.ownerAuthUserId && <p className="text-[11px] text-zinc-400 mt-0.5">Owner: {g.ownerAuthUserId.slice(0,8)}…</p>}
                 </div>
-                {!isActive && <Button variant="outline" size="sm" onClick={() => switchGroup(g.id)} disabled={saving}>Switch to this group</Button>}
+                {!isActive && <Button variant="outline" size="sm" onClick={() => switchGroup(g.id)} disabled={saving}>Switch</Button>}
               </div>
 
               {isActive && (

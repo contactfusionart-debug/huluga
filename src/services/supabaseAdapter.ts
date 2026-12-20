@@ -128,6 +128,9 @@ export function isSupabaseConfigured(): boolean {
 // Database row representations
 interface DbProfile {
   id: string;
+  group_id?: string | null;
+  auth_user_id?: string | null;
+  email?: string | null;
   username: string;
   full_name: string;
   first_name?: string | null;
@@ -302,6 +305,8 @@ function mapProfileFromDb(row: DbProfile): UserProfile {
     username: row.username,
     fullName: row.full_name,
     groupId: (row as any).group_id ?? undefined,
+    authUserId: (row as any).auth_user_id ?? undefined,
+    email: (row as any).email ?? undefined,
     firstName: row.first_name || undefined,
     lastName: row.last_name || undefined,
     address: row.address || undefined,

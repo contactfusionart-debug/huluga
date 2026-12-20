@@ -23,6 +23,8 @@ import { DownloadsPage } from './pages/DownloadsPage';
 import { CoMakerPage } from './pages/CoMakerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { GroupAdminPage } from './pages/GroupAdminPage';
+import { MyGroupsPage } from './pages/MyGroupsPage';
+import { InviteClaimPage } from './pages/InviteClaimPage';
 import { LoginPage } from './pages/LoginPage';
 import type { UserProfile } from './types';
 
@@ -92,12 +94,15 @@ export function AppRoutes() {
               <Route path="/funds" element={<Navigate to="/shares" replace />} />
               <Route path="/dividends" element={<Navigate to="/shares?tab=dividends" replace />} />
               <Route path="/applications" element={<Navigate to="/loans?tab=applications" replace />} />
+              <Route path="/my-groups" element={<MyGroupsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
             <Route path="/admin" element={<Navigate to="/" replace />} />
           </>
         )}
       </Route>
+
+      <Route path="/invite/:token" element={<InviteClaimPage />} />
 
       {/* Authentication Route: Redirects to admin (super admin) or home */}
       <Route

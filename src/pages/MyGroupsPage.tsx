@@ -1,0 +1,174 @@
+import React, { useEffect, useState } from 'react';
+import { Plus, Users, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { PageHeader } from '../components/common/PageHeader';
+import { Button } from '../components/common/Button';
+import { useData } from '../context/DataContext';
+import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
+import { getSharedSupabaseClient, isSupabaseConfigured } from '../services/supabaseAdapter';
+import type { HulugaGroup } from '../types';
+
+const newId = () => (globalThis.crypto?.randomUUID?.() || `g_${Date.now()}_${Math.random().toString(16).slice(2)}`);
+
+export const MyGroupsPage: React.FC = () => {
+  const { settings, updateSettings, refreshData } = useData();
+  const { showToast } = useToast();
+  const { currentUser } = useAuth();
+  const [groups, setGroups] = useState<HulugaGroup[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const ownerAuthUserId = currentUser?.authUserId || undefined;
+
+  useEffect(() => {
+    if (!settings) return;
+    const all = settings.groups || [];
+    const mine = all.filter((g: any) => ownerAuthUserId && g.ownerAuthUserId === ownerAuthUserId);
+    setGroups(mine);
+  }, [settings, ownerAuthUserId]);
+
+  const allGroups: HulugaGroup[] = (settings?.groups || []) as HulugaGroup[];
+  const myGroups = allGroups.filter((g: any) => ownerAuthUserId && g.ownerAuthUserId === ownerAuthUserId);
+  const canCreate = myGroups.length < 3;
+  const activeGroupId = settings?.activeGroupId;
+
+  const saveAll = async (nextAll: HulugaGroup[], nextActiveId: string, message: string) => {
+    setSaving(true);
+    try {
+      const nextActive = nextAll.find((g) => g.id === nextActiveId) || nextAll[0];
+      await updateSettings({
+        ...settings,
+        organizationName: nextActive?.name || settings?.organizationName || 'Huluga Community Fund',
+        currencySymbol: nextActive?.currencySymbol || settings?.currencySymbol || 'PHP',
+        shareValue: Number(nextActive?.shareValue ?? 2000),
+        defaultMonthlyInterestRate: Number(nextActive?.defaultMonthlyInterestRate ?? 10),
+        activeGroupId: nextActive?.id || nextActiveId,
+        groups: nextAll,
+      } as any);
+      if (isSupabaseConfigured()) {
+        const client = getSharedSupabaseClient();
+        if (client) {
+          for (const g of nextAll.filter((x: any) => x.ownerAuthUserId === ownerAuthUserId)) {
+            await client.from('groups').upsert({
+              id: g.id, name: g.name, share_value: g.shareValue,
+              default_monthly_interest_rate: g.defaultMonthlyInterestRate,
+              currency_symbol: g.currencySymbol || 'PHP', is_active: g.isActive ?? true,
+              owner_auth_user_id: g.ownerAuthUserId || null, owner_profile_id: g.ownerProfileId || null,
+            }, { onConflict: 'id' });
+          }
+        }
+      }
+      await refreshData();
+      showToast(message, 'success');
+    } catch (e: any) {
+      showToast(e?.message || 'Could not save group.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const createGroup = async () => {
+    if (!ownerAuthUserId) { showToast('Sign in again to continue.', 'error'); return; }
+    if (!canCreate) { showToast('You can create up to 3 groups only.', 'error'); return; }
+    const g: HulugaGroup = { id: newId(), name: `Huluga Group ${myGroups.length + 1}`, shareValue: 2000, defaultMonthlyInterestRate: 10, currencySymbol: settings?.currencySymbol || 'PHP', isActive: true, ownerAuthUserId, ownerProfileId: currentUser?.id };
+    const nextAll = [...allGroups, g];
+    await saveAll(nextAll, g.id, `${g.name} created.`);
+  };
+
+  const updateMine = (id: string, patch: Partial<HulugaGroup>) => {
+    const nextAll = allGroups.map((g) => (g.id === id ? { ...g, ...patch } : g));
+    setGroups(nextAll.filter((g: any) => g.ownerAuthUserId === ownerAuthUserId));
+  };
+
+  const saveGroup = async (id: string) => {
+    const edited = groups.find(x => x.id === id);
+    if (!edited) return;
+    if (!edited.name.trim()) { showToast('Group name is required.', 'error'); return; }
+    if (!Number(edited.shareValue) || Number(edited.shareValue) <= 0) { showToast('Per-share amount must be greater than 0.', 'error'); return; }
+    const nextAll = allGroups.map((x) => (x.id === id ? { ...x, ...edited } : x));
+    await saveAll(nextAll, id, `${edited.name} saved.`);
+  };
+
+  const switchGroup = async (id: string) => { await saveAll(allGroups, id, 'Active group switched.'); };
+
+  const [inviteName, setInviteName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteGroupId, setInviteGroupId] = useState('');
+  const [inviteLink, setInviteLink] = useState('');
+  const [inviting, setInviting] = useState(false);
+
+  const createInvite = async () => {
+    const gid = inviteGroupId || activeGroupId || myGroups[0]?.id;
+    if (!gid) { showToast('Create/select a group first.', 'error'); return; }
+    if (!inviteName.trim()) { showToast('Enter member name.', 'error'); return; }
+    if (!isSupabaseConfigured()) { showToast('Supabase is not configured.', 'error'); return; }
+    setInviting(true);
+    try {
+      const client = getSharedSupabaseClient();
+      if (!client) throw new Error('Supabase client unavailable');
+      const raw = (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2)) + Math.random().toString(36).slice(2);
+      const enc = new TextEncoder().encode(raw);
+      const hashBuf = await crypto.subtle.digest('SHA-256', enc);
+      const hash = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      const { error } = await client.from('group_invites').insert({
+        group_id: gid, full_name: inviteName.trim(), invited_email: inviteEmail.trim().toLowerCase() || null,
+        role: 'member', token_hash: hash, invited_by_profile_id: currentUser?.id || null,
+        invited_by_auth_user_id: ownerAuthUserId || null, status: 'pending',
+      });
+      if (error) throw error;
+      const link = `${window.location.origin}${window.location.pathname}#/invite/${raw}`;
+      setInviteLink(link);
+      try { await navigator.clipboard.writeText(link); showToast('Invite link created and copied.', 'success'); } catch { showToast('Invite link created.', 'success'); }
+      setInviteName(''); setInviteEmail('');
+    } catch (e: any) { showToast(e?.message || 'Could not create invite.', 'error'); }
+    finally { setInviting(false); }
+  };
+
+  const currency = settings?.currencySymbol || 'PHP';
+
+  return (
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader title="My Groups" description="Create and manage up to 3 Huluga groups. Each group is separate and has its own members and records." badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Users className="w-3 h-3" />Treasurer</span>} actions={<Button variant="primary" size="sm" onClick={createGroup} disabled={saving || !canCreate} icon={<Plus className="w-3.5 h-3.5" />}>{canCreate ? 'Create group' : '3 groups max'}</Button>} />
+      <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-3 text-xs text-amber-900 dark:text-amber-200 flex gap-2"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>Each group has only one treasurer (you). Members can be invited to a specific group. Confirm the active group before adding members or money.</span></div>
+      {myGroups.length === 0 && <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">No groups yet. Create your first Huluga group.</div>}
+      <div className="grid gap-3">
+        {myGroups.map((g) => {
+          const isActive = g.id === activeGroupId;
+          const edited = groups.find(x => x.id === g.id) || g;
+          return (
+            <div key={g.id} className={`rounded-2xl border p-4 ${isActive ? 'border-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20 dark:border-emerald-800' : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'}`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2"><h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{edited.name || 'Untitled group'}</h3>{isActive && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" />Active</span>}</div>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Per share {currency}{Number(edited.shareValue || 0).toLocaleString()} • Interest {Number(edited.defaultMonthlyInterestRate || 0)}% / month</p>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">Group ID: {g.id.slice(0, 8)}…</p>
+                </div>
+                <div className="flex gap-2">{!isActive && <Button variant="outline" size="sm" onClick={() => switchGroup(g.id)} disabled={saving}>Use this group</Button>}</div>
+              </div>
+              <div className="mt-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="text-xs text-zinc-700 dark:text-zinc-300">Group name<input className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={edited.name} onChange={(e) => updateMine(g.id, { name: e.target.value })} /></label>
+                  <label className="text-xs text-zinc-700 dark:text-zinc-300">Per-share amount ({currency})<input type="number" min="1" step="100" className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={edited.shareValue} onChange={(e) => updateMine(g.id, { shareValue: parseFloat(e.target.value) || 0 })} /></label>
+                  <label className="text-xs text-zinc-700 dark:text-zinc-300">Monthly interest rate (%)<input type="number" min="0" step="0.1" className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={edited.defaultMonthlyInterestRate} onChange={(e) => updateMine(g.id, { defaultMonthlyInterestRate: parseFloat(e.target.value) || 0 })} /></label>
+                </div>
+                <div className="flex justify-end"><Button variant="primary" size="md" className="min-h-[44px] w-full sm:w-auto" onClick={() => saveGroup(g.id)} disabled={saving}>{saving ? 'Saving...' : 'Save group'}</Button></div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Invite member</h3>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">Create an invite link for a specific group. The member signs in with Google and joins that group.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className="text-xs text-zinc-700 dark:text-zinc-300">Member name<input className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={inviteName} onChange={(e) => setInviteName(e.target.value)} placeholder="Full name" /></label>
+          <label className="text-xs text-zinc-700 dark:text-zinc-300">Email (optional)<input className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="member@gmail.com" /></label>
+          <label className="text-xs text-zinc-700 dark:text-zinc-300">Group<select className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={inviteGroupId || activeGroupId || ''} onChange={(e) => setInviteGroupId(e.target.value)}>{myGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+          <Button variant="primary" size="md" className="min-h-[44px]" onClick={createInvite} disabled={inviting || myGroups.length === 0}>{inviting ? 'Creating...' : 'Create invite link'}</Button>
+          {inviteLink && <input readOnly className="flex-1 h-11 px-3 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800" value={inviteLink} onFocus={(e) => e.currentTarget.select()} />}
+        </div>
+      </div>
+    </div>
+  );
+};

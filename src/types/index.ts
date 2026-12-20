@@ -2,6 +2,8 @@ export type UserRole = 'treasurer' | 'member';
 
 export interface UserProfile {
   groupId?: string;
+  authUserId?: string;
+  email?: string;
   id: string;
   username: string;
   fullName: string;
@@ -23,6 +25,26 @@ export interface UserProfile {
   suspendedAt?: string;
   suspendedBy?: string;
   suspendReason?: string;
+}
+
+export interface GroupInvite {
+  id: string;
+  groupId: string;
+  invitedEmail?: string;
+  fullName: string;
+  phoneNumber?: string;
+  role: UserRole;
+  committedShares?: number;
+  committedCapital?: number;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  invitedByProfileId?: string;
+  invitedByAuthUserId?: string;
+  acceptedAuthUserId?: string;
+  acceptedProfileId?: string;
+  expiresAt: string;
+  acceptedAt?: string;
+  revokedAt?: string;
+  createdAt: string;
 }
 
 export interface MemberEditInput {
@@ -286,6 +308,8 @@ export interface HulugaGroup {
   currencySymbol?: string;
   isActive?: boolean;
   createdAt?: string;
+  ownerAuthUserId?: string;
+  ownerProfileId?: string;
 }
 
 export interface AppSettings {

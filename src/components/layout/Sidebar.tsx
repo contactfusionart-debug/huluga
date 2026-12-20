@@ -45,6 +45,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   { name: 'Co-Maker', to: '/co-maker', icon: ShieldCheck, isCoMakerBadge: true },
   { name: 'Members', to: '/members', icon: Users, treasurerOnly: true },
   { name: 'Analytics', to: '/analytics', icon: BarChart3, treasurerOnly: true },
+  { name: 'My Groups', to: '/my-groups', icon: Users, treasurerOnly: true },
   { name: 'Downloads', to: '/downloads', icon: FileDown },
   { name: 'Settings', to: '/settings', icon: Settings, treasurerNotice: true, treasurerOnly: true },
 ];

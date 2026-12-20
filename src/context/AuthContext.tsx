@@ -150,8 +150,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
             persistActiveUser(null);
             return;
           }
+          // Keep auth linkage for admin promotion / multi-group membership.
+          if (fallbackEmail || !(profileData as any).auth_user_id) {
+            void client.from('profiles').update({ auth_user_id: userId, email: fallbackEmail?.trim().toLowerCase() || (profileData as any).email || null }).eq('id', profileData.id);
+          }
           const profile: UserProfile = sanitizeUserForSession({
             id: profileData.id,
+            groupId: (profileData as any).group_id || undefined,
+            authUserId: (profileData as any).auth_user_id || userId,
+            email: (profileData as any).email || fallbackEmail?.trim().toLowerCase() || undefined,
             username: profileData.username,
             fullName: profileData.full_name,
             firstName: profileData.first_name || undefined,
@@ -175,14 +182,55 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
           const fallbackUsername =
             meta?.username ||
             (fallbackEmail ? fallbackEmail.split('@')[0] : `user_${userId.slice(0, 8)}`);
+          const emailLower = fallbackEmail?.trim().toLowerCase() || null;
+
+          // Create/link a basic profile row so super admin can promote this account.
+          let createdProfile: any = null;
+          try {
+            const baseProfile = {
+              auth_user_id: userId,
+              email: emailLower,
+              username: fallbackUsername,
+              full_name: meta?.full_name || meta?.name || fallbackUsername,
+              role: 'member' as const,
+              status: 'active' as const,
+              joined_date: toISODateString(new Date()),
+              avatar_url: meta?.avatar_url || undefined,
+            };
+            // If a profile was pre-created by admin promotion (by email), claim it.
+            if (emailLower) {
+              const { data: byEmail } = await client.from('profiles').select('*').ilike('email', emailLower).is('auth_user_id', null).limit(1).maybeSingle();
+              if (byEmail?.id) {
+                const { data: claimed } = await client.from('profiles').update({ auth_user_id: userId, avatar_url: baseProfile.avatar_url || byEmail.avatar_url }).eq('id', byEmail.id).select('*').maybeSingle();
+                createdProfile = claimed || byEmail;
+              }
+            }
+            if (!createdProfile) {
+              // Try insert with auth user id as profile id (simple case)
+              const { data: inserted } = await client.from('profiles').insert({ id: userId, ...baseProfile }).select('*').maybeSingle();
+              createdProfile = inserted;
+              if (!createdProfile) {
+                // fallback: insert without forcing id
+                const { data: inserted2 } = await client.from('profiles').insert(baseProfile).select('*').maybeSingle();
+                createdProfile = inserted2;
+              }
+            }
+          } catch {
+            // ignore - fallback below
+          }
+
+          const source = createdProfile || {};
           const fallbackProfile: UserProfile = sanitizeUserForSession({
-            id: userId,
-            username: fallbackUsername,
-            fullName: meta?.full_name || meta?.name || fallbackUsername,
-            role: 'member',
-            avatarUrl: meta?.avatar_url || undefined,
-            joinedDate: toISODateString(new Date()),
-            status: 'active',
+            id: source.id || userId,
+            username: source.username || fallbackUsername,
+            fullName: source.full_name || meta?.full_name || meta?.name || fallbackUsername,
+            role: source.role || 'member',
+            avatarUrl: source.avatar_url || meta?.avatar_url || undefined,
+            joinedDate: source.joined_date || toISODateString(new Date()),
+            status: source.status || 'active',
+            groupId: source.group_id || undefined,
+            authUserId: source.auth_user_id || userId,
+            email: source.email || emailLower || undefined,
           });
           setCurrentUser(fallbackProfile);
           persistActiveUser(fallbackProfile);
