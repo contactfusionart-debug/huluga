@@ -156,6 +156,7 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   const regularMembersCount = totalMembers - treasurersCount;
 
   // Filter members by role tab and search query
+  const hasAuthLinkedMembers = members.some((m) => (m as any).authUserId);
   const filteredMembers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase().replace(/^@/, '');
 
@@ -174,7 +175,7 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
       const matchUsername = m.username.toLowerCase().includes(query);
       return matchName || matchUsername;
     });
-  }, [members, roleTab, searchQuery, showUnverified]);
+  }, [members, roleTab, searchQuery, showUnverified, hasAuthLinkedMembers]);
 
   return (
     <div className={cn('space-y-6', className)} data-testid="members-page">
