@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Shield, CheckCircle2, AlertTriangle, UserPlus, Users, ArrowLeftRight } from 'lucide-react';
+import { Plus, Shield, CheckCircle2, AlertTriangle, Users, ArrowLeftRight } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { useData } from '../context/DataContext';
@@ -18,7 +18,6 @@ export const GroupAdminPage: React.FC = () => {
   const [groups, setGroups] = useState<HulugaGroup[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string>(DEFAULT_GROUP_ID);
   const [saving, setSaving] = useState(false);
-  const [promoteEmail, setPromoteEmail] = useState('');
   const [promoting, setPromoting] = useState(false);
   const [accounts, setAccounts] = useState<any[]>([]);
 
@@ -72,25 +71,6 @@ export const GroupAdminPage: React.FC = () => {
     }
   };
 
-  const promoteTreasurer = async () => {
-    const email = promoteEmail.trim().toLowerCase();
-    if (!email || !email.includes('@')) { showToast('Enter a valid Gmail/email address.', 'error'); return; }
-    if (!isSupabaseConfigured()) { showToast('Supabase is not configured.', 'error'); return; }
-    setPromoting(true);
-    try {
-      const client = getSharedSupabaseClient();
-      if (!client) throw new Error('Supabase client unavailable');
-      const { error } = await client.rpc('promote_to_treasurer', { p_email: email });
-      if (error) throw error;
-      setPromoteEmail('');
-      showToast(`${email} is now a Treasurer. They can create up to 3 groups.`, 'success');
-      await loadAccounts();
-    } catch (e: any) {
-      showToast(e?.message || 'Could not promote account.', 'error');
-    } finally {
-      setPromoting(false);
-    }
-  };
 
   const addGroup = async () => {
     const g: HulugaGroup = {
@@ -136,24 +116,11 @@ export const GroupAdminPage: React.FC = () => {
 
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
         <div className="flex items-center gap-2">
-          <UserPlus className="w-4 h-4 text-emerald-600" />
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Promote to Treasurer</h3>
+          <Users className="w-4 h-4 text-emerald-600" />
+          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Registered accounts</h3>
         </div>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">The person must sign in with Google first. Enter their Gmail, then promote them. Each treasurer can create up to 3 groups.</p>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="email"
-            value={promoteEmail}
-            onChange={(e) => setPromoteEmail(e.target.value)}
-            placeholder="treasurer@gmail.com"
-            className="flex-1 h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
-          />
-          <Button variant="primary" size="md" className="min-h-[44px]" onClick={promoteTreasurer} disabled={promoting}>
-            {promoting ? 'Promoting...' : 'Make Treasurer'}
-          </Button>
-        </div>
-        <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-center gap-2 mb-2 text-xs font-medium text-zinc-700 dark:text-zinc-300"><Users className="w-3.5 h-3.5" />Registered accounts</div>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">Accounts that signed in appear here. Use the switch button to change an account between Member and Treasurer.</p>
+        <div>
           {accounts.length === 0 ? (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">No accounts found yet. Ask the treasurer to sign in with Google first.</p>
           ) : (
