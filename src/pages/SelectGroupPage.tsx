@@ -48,13 +48,7 @@ export const SelectGroupPage: React.FC = () => {
           window.location.reload();
           return;
         }
-        if (!has && merged.length === 0 && uid) {
-          // Legacy account with no linked profile row found: default to main group.
-          window.localStorage.setItem('huluga_active_group_' + uid, '00000000-0000-0000-0000-000000000001');
-          window.location.hash = '#/';
-          window.location.reload();
-          return;
-        }
+        // No memberships: show onboarding screen (no auto-redirect).
       } catch {}
     };
     void load();
@@ -81,7 +75,10 @@ export const SelectGroupPage: React.FC = () => {
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">Select which Huluga group you want to manage right now.</p>
         </div>
         {loading ? <p className="text-sm text-zinc-500">Loading...</p> : items.length === 0 ? (
-          <p className="text-sm text-zinc-500">No group memberships found for this account.</p>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-4 space-y-2">
+            <p className="text-sm font-medium text-amber-900 dark:text-amber-200">No group access yet</p>
+            <p className="text-xs text-amber-800 dark:text-amber-300">If you are a member, ask your treasurer for an invite link. If you are a treasurer, sign in with Google then ask the super admin to promote your account. After that, you can create up to 3 groups.</p>
+          </div>
         ) : (
           <div className="space-y-2">
             {items.map((m) => (
@@ -97,7 +94,7 @@ export const SelectGroupPage: React.FC = () => {
             ))}
           </div>
         )}
-        <Button variant="outline" size="sm" onClick={() => navigate('/')}>Continue</Button>
+        <div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => window.location.reload()}>Check again</Button><Button variant="ghost" size="sm" onClick={() => { try { if (uid) { window.localStorage.removeItem('huluga_active_group_'+uid); window.localStorage.removeItem('huluga_active_profile_'+uid);} } catch {}; window.location.hash='#/login'; window.location.reload(); }}>Back to login</Button></div>
       </div>
     </div>
   );
