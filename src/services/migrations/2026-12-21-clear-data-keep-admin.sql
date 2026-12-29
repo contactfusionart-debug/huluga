@@ -25,9 +25,16 @@ delete from public.fund_entries;
 delete from public.announcements;
 delete from public.group_invites;
 
--- Remove members and treasurers (keep super admin profile only, if it exists)
-delete from public.profiles
-where lower(coalesce(email,'')) <> 'nftxpecialist@gmail.com';
+-- Remove members and treasurers (keep super admin profile only, if it exists).
+-- Profiles may not store email (auth.users does), so match the super admin by
+-- auth user id as well as by profile email.
+delete from public.profiles p
+where lower(coalesce(p.email, '')) <> 'nftxpecialist@gmail.com'
+  and not exists (
+    select 1 from auth.users u
+    where u.id = p.id
+      and lower(coalesce(u.email, '')) = 'nftxpecialist@gmail.com'
+  );
 
 -- Optional: remove groups too? (kept by default; uncomment to remove non-default groups)
 -- delete from public.groups where id <> '00000000-0000-0000-0000-000000000001';
