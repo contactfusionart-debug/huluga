@@ -231,6 +231,18 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     }
   }, [initialAdapter, dataSource]);
 
+  const resolveActiveGroupId = useCallback(() => {
+    const userKey = (currentUser as any)?.authUserId || currentUser?.id;
+    let gid = (settings as any)?.activeGroupId || '00000000-0000-0000-0000-000000000001';
+    try {
+      if (userKey && typeof window !== 'undefined') {
+        const v = window.localStorage.getItem(`huluga_active_group_${userKey}`);
+        if (v) gid = v;
+      }
+    } catch {}
+    return gid;
+  }, [currentUser, settings]);
+
   const refreshData = useCallback(async () => {
     // In Supabase mode, avoid firing unauthenticated queries before login
     if (!initialAdapter && dataSource === 'supabase' && !currentUser) {
@@ -275,7 +287,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       let perUser: string | null = null;
       try { if (userKey && typeof window !== 'undefined') perUser = window.localStorage.getItem(`huluga_active_group_${userKey}`); } catch {}
       const activeGroupId = perUser || (settingsData as any).activeGroupId || DEFAULT_GROUP_ID;
-      const inGroup = (g?: string | null) => !g || g === activeGroupId; // legacy rows belong to default group
+      const DEFAULT_GROUP = '00000000-0000-0000-0000-000000000001';
+      // Strict isolation: rows without a group_id belong ONLY to the default group.
+      const inGroup = (g?: string | null) => (g || DEFAULT_GROUP) === activeGroupId;
       setFundEntries(entriesData.filter((entry) => !entry.voided && inGroup((entry as any).groupId)));
       setVoidedFundEntries(entriesData.filter((entry) => entry.voided && inGroup((entry as any).groupId)));
       setShareRequests(shareRequestsData.filter((request) => !request.voided && inGroup((request as any).groupId)));
@@ -531,7 +545,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           interestRate,
           referenceNo,
           notes,
-        });
+          groupId: resolveActiveGroupId(),
+        } as any);
         await refreshData();
         return result;
       } catch (err: any) {
@@ -540,7 +555,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [currentUser, settings.shareValue, settings.defaultMonthlyInterestRate, refreshData]
+    [currentUser, settings.shareValue, settings.defaultMonthlyInterestRate, refreshData, resolveActiveGroupId]
   );
 
   const cancelShareRequest = useCallback(
@@ -676,7 +691,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           referenceNo,
           notes,
           paymentDate,
-        });
+          groupId: resolveActiveGroupId(),
+        } as any);
         await refreshData();
         return result;
       } catch (err: any) {
@@ -685,7 +701,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [currentUser, refreshData]
+    [currentUser, refreshData, resolveActiveGroupId]
   );
 
   const addCommittedSharesForMember = useCallback(
@@ -721,7 +737,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           referenceNo: input.referenceNo,
           notes: input.notes,
           paymentDate: input.paymentDate,
-        });
+          groupId: resolveActiveGroupId(),
+        } as any);
         await refreshData();
         return result;
       } catch (err: any) {
@@ -730,7 +747,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [members, currentUser, refreshData]
+    [members, currentUser, refreshData, resolveActiveGroupId]
   );
 
   const createLoanApplication = useCallback(
@@ -782,7 +799,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           }
         }
 
-        const result = await adapterRef.current.createLoanApplication(app);
+        const result = await adapterRef.current.createLoanApplication({
+          ...app,
+          groupId: (app as any).groupId || resolveActiveGroupId(),
+        } as any);
         await refreshData();
         return result;
       } catch (err: any) {
@@ -791,7 +811,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [members, loans, applications, fundEntries, settings, refreshData]
+    [members, loans, applications, fundEntries, settings, refreshData, resolveActiveGroupId]
   );
 
   const updateApplicationStatus = useCallback(
@@ -851,7 +871,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [applications, members, loans, fundEntries, settings, currentUser, refreshData]
+    [applications, members, loans, fundEntries, settings, currentUser, refreshData, resolveActiveGroupId]
   );
 
   const updateCoMakerStatus = useCallback(
@@ -947,7 +967,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
 
         const recordedBy =
           currentUser?.fullName || currentUser?.username || 'Maria Santos (Treasurer)';
-        const result = await adapterRef.current.disburseLoan(applicationId, recordedBy, options);
+        const result = await adapterRef.current.disburseLoan(applicationId, recordedBy, {
+          ...options,
+          groupId: targetApp?.groupId || resolveActiveGroupId(),
+        } as any);
         await refreshData();
         return result;
       } catch (err: any) {
@@ -956,7 +979,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [applications, members, loans, fundEntries, settings, currentUser, refreshData]
+    [applications, members, loans, fundEntries, settings, currentUser, refreshData, resolveActiveGroupId]
   );
 
   const recordPayment = useCallback(
@@ -965,12 +988,13 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       try {
         const paymentPayload = {
           ...payment,
+          groupId: (payment as any).groupId || resolveActiveGroupId(),
           recordedBy:
             payment.recordedBy ||
             currentUser?.fullName ||
             currentUser?.username ||
             'Maria Santos (Treasurer)',
-        };
+        } as any;
         const result = await adapterRef.current.recordPayment(paymentPayload);
         await refreshData();
         return result;
@@ -980,7 +1004,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [currentUser, refreshData]
+    [currentUser, refreshData, resolveActiveGroupId]
   );
 
   const getPayments = useCallback(

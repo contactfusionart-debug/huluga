@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Menu, X, ShieldCheck, LogOut, Receipt, UserPlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { DataContext } from '../../context/DataContext';
 import { Badge } from '../common/Badge';
 import { BrandMark } from '../common/BrandMark';
 import { ThemeToggle } from '../common/ThemeToggle';
@@ -21,7 +22,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onQuickEnrollMember,
   className,
 }) => {
-  const { currentUser, isTreasurer, logout } = useAuth();
+  const { currentUser, isTreasurer, logout, isSuperAdmin } = useAuth();
+  const data = useContext(DataContext);
+  const activeGroupName = !isSuperAdmin ? data?.settings?.organizationName : undefined;
 
   return (
     <header
@@ -59,6 +62,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 Fund &amp; Loans
               </span>
             </div>
+            {activeGroupName && (
+              <span
+                data-testid="active-group-badge"
+                title={`Active group: ${activeGroupName}`}
+                className="hidden md:inline-flex items-center max-w-[180px] truncate rounded-full border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
+              >
+                {activeGroupName}
+              </span>
+            )}
           </div>
         </div>
 

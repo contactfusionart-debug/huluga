@@ -108,7 +108,25 @@ export const MyGroupsPage: React.FC = () => {
   const createGroup = async () => {
     if (!ownerAuthUserId && !ownerProfileId) { showToast('Sign in again to continue.', 'error'); return; }
     if (myGroups.length >= 3) { showToast('You can create up to 3 groups only.', 'error'); return; }
-    const g: HulugaGroup = { id: newId(), name: `Huluga Group ${myGroups.length + 1}`, shareValue: 2000, defaultMonthlyInterestRate: 10, currencySymbol: settings?.currencySymbol || 'PHP', isActive: true, ownerAuthUserId, ownerProfileId };
+    const g: HulugaGroup = {
+      id: newId(),
+      name: `Huluga Group ${myGroups.length + 1}`,
+      shareValue: 2000,
+      defaultMonthlyInterestRate: 10,
+      currencySymbol: settings?.currencySymbol || 'PHP',
+      isActive: true,
+      ownerAuthUserId,
+      ownerProfileId,
+      // Each new group starts with its own copy of the current policies (then edits are isolated per group).
+      memberLoanLimit: settings?.memberLoanLimit,
+      loanShareMultiplier: settings?.loanShareMultiplier,
+      treasuryReservePercent: settings?.treasuryReservePercent,
+      maxPoolConcentrationPercent: settings?.maxPoolConcentrationPercent,
+      treasurerFeePercent: settings?.treasurerFeePercent,
+      customDividendFees: settings?.customDividendFees ? JSON.parse(JSON.stringify(settings.customDividendFees)) : undefined,
+      coMakerLoanThreshold: settings?.coMakerLoanThreshold,
+      createdAt: new Date().toISOString(),
+    };
     const nextAll = [...allGroups.filter((x:any)=>x.id !== g.id), g];
     await saveAll(nextAll, g.id, `${g.name} created.`, { switchActive: true });
   };
@@ -139,6 +157,42 @@ export const MyGroupsPage: React.FC = () => {
   const [inviteGroupId, setInviteGroupId] = useState('');
   const [inviteLink, setInviteLink] = useState('');
   const [inviting, setInviting] = useState(false);
+  const [pendingInvites, setPendingInvites] = useState<any[]>([]);
+
+  const myGroupIdsKey = myGroups.map((g) => g.id).sort().join(',');
+  const loadPendingInvites = async () => {
+    if (!isSupabaseConfigured()) { setPendingInvites([]); return; }
+    const ids = myGroups.map((g) => g.id);
+    if (ids.length === 0) { setPendingInvites([]); return; }
+    const client = getSharedSupabaseClient();
+    if (!client) return;
+    try {
+      const { data, error } = await client
+        .from('group_invites')
+        .select('id,group_id,full_name,invited_email,role,status,expires_at,created_at')
+        .in('group_id', ids)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false });
+      if (!error && Array.isArray(data)) setPendingInvites(data);
+    } catch { /* invites list is optional */ }
+  };
+
+  useEffect(() => {
+    void loadPendingInvites();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myGroupIdsKey, settings]);
+
+  const revokeInvite = async (id: string) => {
+    if (!isSupabaseConfigured()) return;
+    const client = getSharedSupabaseClient();
+    if (!client) return;
+    try {
+      const { error } = await client.from('group_invites').update({ status: 'revoked', revoked_at: new Date().toISOString() }).eq('id', id);
+      if (error) throw error;
+      setPendingInvites((prev) => prev.filter((inv) => inv.id !== id));
+      showToast('Invite link revoked.', 'success');
+    } catch (e:any) { showToast(e?.message || 'Could not revoke invite.', 'error'); }
+  };
 
   // Enroll member directly into active group
   const [enrollName, setEnrollName] = useState('');
@@ -175,6 +229,7 @@ export const MyGroupsPage: React.FC = () => {
       setInviteLink(link);
       try { await navigator.clipboard.writeText(link); showToast('Invite link created and copied.', 'success'); } catch { showToast('Invite link created.', 'success'); }
       setInviteName(''); setInviteEmail('');
+      void loadPendingInvites();
     } catch (e: any) { showToast(e?.message || 'Could not create invite.', 'error'); }
     finally { setInviting(false); }
   };
@@ -260,6 +315,32 @@ export const MyGroupsPage: React.FC = () => {
           {inviteLink && <input readOnly className="flex-1 h-11 px-3 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800" value={inviteLink} onFocus={(e) => e.currentTarget.select()} />}
         </div>
         {inviteLink && <p className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1"><Link2 className="w-3 h-3" />Send this link to the member. It works after they sign in with Google.</p>}
+      </div>
+
+      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Pending invites</h3>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">Members who have not signed in yet. Only invited people appear here until they accept.</p>
+        {pendingInvites.length === 0 ? (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">No pending invites.</p>
+        ) : (
+          <div className="space-y-2">
+            {pendingInvites.map((inv) => {
+              const grp = myGroups.find((g) => g.id === inv.group_id);
+              const expires = inv.expires_at ? new Date(inv.expires_at).toLocaleDateString() : '';
+              return (
+                <div key={inv.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">{inv.full_name || 'Unnamed invite'}</div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      {grp?.name || 'Group'} · {inv.invited_email || 'No email'} · expires {expires}
+                    </div>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => revokeInvite(inv.id)}>Revoke</Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

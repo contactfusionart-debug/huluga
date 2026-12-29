@@ -1001,6 +1001,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
     interestRate?: number;
     referenceNo?: string;
     notes?: string;
+    groupId?: string;
   }): Promise<ShareRequest> {
     if (!Number.isFinite(input.sharesCount) || input.sharesCount <= 0) {
       throw new Error('Shares count must be greater than 0.');
@@ -1015,7 +1016,15 @@ export class SupabaseAdapter implements DatabaseAdapter {
     if (error) throw new Error(error.message || 'Failed to submit share contribution request.');
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error('Failed to record share contribution request.');
-    return mapShareRequestFromDb(row as DbShareRequest);
+    let shareRow = row as any;
+    // RPCs were written before multi-group: stamp the active group when the row comes back without one.
+    if (!shareRow.group_id && input.groupId) {
+      try {
+        await client.from('share_requests').update({ group_id: input.groupId }).eq('id', shareRow.id);
+        shareRow = { ...shareRow, group_id: input.groupId };
+      } catch {}
+    }
+    return mapShareRequestFromDb(shareRow as DbShareRequest);
   }
 
   async cancelShareRequest(id: string): Promise<ShareRequest> {
@@ -1080,6 +1089,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
     referenceNo?: string;
     notes?: string;
     paymentDate?: string;
+    groupId?: string;
   }): Promise<FundEntry> {
     const client = this.getClient();
     const { data, error } = await client.rpc('treasurer_settle_committed_shares', {
@@ -1092,7 +1102,14 @@ export class SupabaseAdapter implements DatabaseAdapter {
     if (error) throw new Error(shareRpcError(error, input.paymentDate) || 'Failed to settle committed shares.');
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error('Failed to record committed share settlement.');
-    return mapFundEntryFromDb(row as DbFundEntry);
+    let entryRow = row as any;
+    if (!entryRow.group_id && input.groupId) {
+      try {
+        await client.from('fund_entries').update({ group_id: input.groupId }).eq('id', entryRow.id);
+        entryRow = { ...entryRow, group_id: input.groupId };
+      } catch {}
+    }
+    return mapFundEntryFromDb(entryRow as DbFundEntry);
   }
 
   async treasurerAddCommittedShares(input: {
@@ -1104,6 +1121,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
     referenceNo?: string;
     notes?: string;
     paymentDate?: string;
+    groupId?: string;
   }): Promise<ShareRequest> {
     const client = this.getClient();
     const { data, error } = await client.rpc('treasurer_create_committed_share_request', {
@@ -1117,7 +1135,17 @@ export class SupabaseAdapter implements DatabaseAdapter {
     if (error) throw new Error(shareRpcError(error, input.paymentDate) || 'Failed to add committed shares for member.');
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error('Failed to record committed share commitment.');
-    return mapShareRequestFromDb(row as DbShareRequest);
+    let reqRow = row as any;
+    if (!reqRow.group_id && input.groupId) {
+      try {
+        await client.from('share_requests').update({ group_id: input.groupId }).eq('id', reqRow.id);
+        if (reqRow.fund_entry_id) {
+          await client.from('fund_entries').update({ group_id: input.groupId }).eq('id', reqRow.fund_entry_id);
+        }
+        reqRow = { ...reqRow, group_id: input.groupId };
+      } catch {}
+    }
+    return mapShareRequestFromDb(reqRow as DbShareRequest);
   }
 
   // --- Loan Applications ---
@@ -1153,6 +1181,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       co_maker_id: app.coMakerId ?? null,
       co_maker_name: app.coMakerName ?? null,
       co_maker_status: app.coMakerStatus ?? (app.coMakerRequired ? 'pending' : 'none'),
+      group_id: (app as any).groupId ?? null,
     };
 
     const { data, error } = await client
@@ -1334,6 +1363,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       notes: `${app.purpose}${noteSuffix}`,
       co_maker_id: app.coMakerId ?? null,
       co_maker_name: app.coMakerName ?? null,
+      group_id: (appData as any).group_id ?? (options as any)?.groupId ?? null,
     };
 
     const { data: loanData, error: loanError } = await client
@@ -1560,6 +1590,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       payment_date: payment.paymentDate,
       reference_no: payment.referenceNo || null,
       notes: payment.notes || null,
+      group_id: (payment as any).groupId ?? (loanData as any).group_id ?? null,
     };
 
     const { data: paymentResult, error: paymentError } = await client

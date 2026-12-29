@@ -470,6 +470,22 @@ describe('Base UI Component Library', () => {
       fireEvent.click(toggleBtn);
       expect(handleToggle).toHaveBeenCalledTimes(1);
     });
+
+    it('shows the active group name badge from the active group settings', () => {
+      const dataValue: any = {
+        settings: { organizationName: 'Huluga Cebu Chapter' },
+      };
+      render(
+        <AuthProvider>
+          <DataContext.Provider value={dataValue}>
+            <Navbar />
+          </DataContext.Provider>
+        </AuthProvider>
+      );
+
+      const badge = screen.getByTestId('active-group-badge');
+      expect(badge.textContent).toContain('Huluga Cebu Chapter');
+    });
   });
 
   /* -------------------------------------------------------------------------
