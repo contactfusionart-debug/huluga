@@ -55,6 +55,7 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
     loans,
     applications,
     settings,
+    dataSource,
     updateMemberRole,
     updateMemberCreditLimit,
     reviewShareRequest,
@@ -663,7 +664,9 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
                   Administrative Role Management
                 </h4>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Update administrative responsibilities and treasury ledger privileges for this member.
+                  {dataSource === 'supabase'
+                    ? 'Account roles are managed by the Super Admin on the Admin dashboard.'
+                    : 'Update administrative responsibilities and treasury ledger privileges for this member.'}
                 </p>
               </div>
 
@@ -672,10 +675,12 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
                   <Button
                     variant="primary"
                     size="sm"
+                    disabled={dataSource === 'supabase'}
                     isLoading={isUpdatingRole}
                     onClick={() => handleRoleChange('treasurer')}
                     icon={<UserCheck className="w-4 h-4" />}
                     data-testid="promote-to-treasurer-btn"
+                    title={dataSource === 'supabase' ? 'Managed by Super Admin' : undefined}
                   >
                     Promote to Treasurer
                   </Button>
@@ -683,12 +688,18 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isSelf}
+                    disabled={isSelf || dataSource === 'supabase'}
                     isLoading={isUpdatingRole}
                     onClick={() => handleRoleChange('member')}
                     icon={<UserMinus className="w-4 h-4" />}
                     data-testid="demote-to-member-btn"
-                    title={isSelf ? 'Cannot demote yourself' : 'Demote to Member'}
+                    title={
+                      dataSource === 'supabase'
+                        ? 'Managed by Super Admin'
+                        : isSelf
+                          ? 'Cannot demote yourself'
+                          : 'Demote to Member'
+                    }
                   >
                     Demote to Member
                   </Button>

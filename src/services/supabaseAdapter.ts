@@ -691,6 +691,33 @@ export class SupabaseAdapter implements DatabaseAdapter {
     if (error) throw new Error(`Supabase getProfiles failed: ${error.message}`);
     const ownOrAll = (data as DbProfile[]).map(mapProfileFromDb);
 
+    // For treasurers, hydrate temporary passwords from the treasurer-only
+    // member_credentials table so enrolled members' credentials remain viewable
+    // on MemberCard without exposing them to other members via profiles.
+    if (ownOrAll.length > 0) {
+      try {
+        const { data: credsData, error: credsError } = await client
+          .from('member_credentials')
+          .select('profile_id, password');
+        if (!credsError && Array.isArray(credsData) && credsData.length > 0) {
+          const credByProfile = new Map<string, string>();
+          for (const row of credsData as Array<{ profile_id: string; password: string }>) {
+            if (row.profile_id && row.password) {
+              credByProfile.set(row.profile_id, row.password);
+            }
+          }
+          for (const p of ownOrAll) {
+            const pw = credByProfile.get(p.id);
+            if (pw && !p.generatedPassword) {
+              p.generatedPassword = pw;
+            }
+          }
+        }
+      } catch {
+        // Best-effort: members get 0 rows under RLS; older DBs may lack the table.
+      }
+    }
+
     // For non-treasurer members under strict RLS, profiles returns only their own row.
     // Merge safe non-PII directory entries (for co-maker nomination) via get_member_directory().
     if (ownOrAll.length <= 1 && typeof client.rpc === 'function') {

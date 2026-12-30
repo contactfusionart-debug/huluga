@@ -70,8 +70,9 @@ async function copyText(text: string): Promise<boolean> {
 
 export const DashboardPage: React.FC = () => {
   const { isTreasurer } = useAuth();
-  const { fundEntries, shareRequests = [], loans, applications, members, settings } = useData();
+  const { fundEntries, shareRequests = [], loans, applications, members, settings, dataSource } = useData();
   const { showToast } = useToast();
+  const needsGroupSetup = dataSource === 'supabase' && !settings?.activeGroupId;
 
   const [isQuickCapitalOpen, setIsQuickCapitalOpen] = useState(false);
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
@@ -264,6 +265,22 @@ export const DashboardPage: React.FC = () => {
       />
 
       <div className="space-y-5 sm:space-y-6" data-testid="treasurer-dashboard">
+        {needsGroupSetup && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+            <div>
+              <p className="text-sm font-semibold">Create your first Huluga group</p>
+              <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+                Set up a group with your per-share value and monthly interest rate before enrolling members or recording loans.
+              </p>
+            </div>
+            <Link
+              to="/my-groups"
+              className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 transition-colors"
+            >
+              Go to My Groups
+            </Link>
+          </div>
+        )}
         <BooksHealthBanner result={booksHealth} currency={currency} />
 
         {/* Hero Treasury Wallet Card + Mobile-First Quick Actions + 2x2 Reporting Grid */}
@@ -324,9 +341,10 @@ export const DashboardPage: React.FC = () => {
             >
               <button
                 type="button"
+                disabled={needsGroupSetup}
                 onClick={() => setIsQuickCapitalOpen(true)}
                 data-testid="treasurer-quick-add-capital-btn"
-                className="group flex flex-col items-center gap-1.5 py-2 px-1 rounded-2xl hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-colors cursor-pointer"
+                className="group flex flex-col items-center gap-1.5 py-2 px-1 rounded-2xl hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <span className="w-12 h-12 rounded-full bg-emerald-600 text-white group-hover:bg-emerald-700 flex items-center justify-center shadow-xs transition-colors">
                   <Plus className="w-5 h-5" aria-hidden="true" />
@@ -338,9 +356,10 @@ export const DashboardPage: React.FC = () => {
 
               <button
                 type="button"
+                disabled={needsGroupSetup}
                 onClick={() => setIsEnrollOpen(true)}
                 data-testid="treasurer-quick-enroll-btn"
-                className="group flex flex-col items-center gap-1.5 py-2 px-1 rounded-2xl hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-colors cursor-pointer"
+                className="group flex flex-col items-center gap-1.5 py-2 px-1 rounded-2xl hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
               >
                 <span className="w-12 h-12 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 group-hover:bg-zinc-800 dark:group-hover:bg-white flex items-center justify-center shadow-xs transition-colors">
                   <UserPlus className="w-5 h-5" aria-hidden="true" />

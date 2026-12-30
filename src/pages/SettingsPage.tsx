@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Building,
   Database,
@@ -9,6 +10,7 @@ import {
   Moon,
   Sun,
   Laptop,
+  AlertTriangle,
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
@@ -33,6 +35,8 @@ export const SettingsPage: React.FC = () => {
   const { currentUser } = useAuth();
   const { showToast } = useToast();
   const { theme, setTheme } = useTheme();
+  const navigate = useNavigate();
+  const needsGroupSetup = dataSource === 'supabase' && (!settings?.groups || settings.groups.length === 0);
 
   const [organizationName, setOrganizationName] = useState(settings?.organizationName || 'Huluga Community Fund');
   const [currencySymbol, setCurrencySymbol] = useState(settings?.currencySymbol || '₱');
@@ -62,11 +66,13 @@ export const SettingsPage: React.FC = () => {
       setCoMakerLoanThreshold(settings.coMakerLoanThreshold ?? 20000);
       const gs = (settings.groups && settings.groups.length > 0)
         ? settings.groups
-        : [{ id: 'default', name: settings.organizationName || 'Huluga Community Fund', shareValue: settings.shareValue ?? 2000, defaultMonthlyInterestRate: settings.defaultMonthlyInterestRate ?? 10, currencySymbol: settings.currencySymbol || '?' }];
+        : dataSource === 'supabase'
+          ? []
+          : [{ id: 'default', name: settings.organizationName || 'Huluga Community Fund', shareValue: settings.shareValue ?? 2000, defaultMonthlyInterestRate: settings.defaultMonthlyInterestRate ?? 10, currencySymbol: settings.currencySymbol || '₱' }];
       setGroups(gs);
-      setActiveGroupId(settings.activeGroupId || gs[0]?.id || 'default');
+      setActiveGroupId(settings.activeGroupId || gs[0]?.id || '');
     }
-  }, [settings]);
+  }, [settings, dataSource]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,6 +109,11 @@ export const SettingsPage: React.FC = () => {
       return;
     }
 
+    if (needsGroupSetup) {
+      showToast('Create a group in My Groups first before saving group settings.', 'error');
+      return;
+    }
+
     setIsSaving(true);
     try {
       const active = groups.find((g:any) => g.id === activeGroupId) || groups[0];
@@ -130,7 +141,16 @@ export const SettingsPage: React.FC = () => {
       setGroups(nextGroups);
       const uid = (currentUser as any)?.authUserId || currentUser?.id;
       const gid = active?.id || activeGroupId;
-      if (uid && gid) { try { window.localStorage.setItem('huluga_active_group_' + uid, gid); if (currentUser?.id) window.localStorage.setItem('huluga_active_profile_' + uid, currentUser.id); } catch {} }
+      if (uid && gid) {
+        try {
+          window.localStorage.setItem('huluga_active_group_' + uid, gid);
+          if (currentUser?.id && (currentUser as any)?.groupId === gid) {
+            window.localStorage.setItem('huluga_active_profile_' + uid, currentUser.id);
+          } else {
+            window.localStorage.removeItem('huluga_active_profile_' + uid);
+          }
+        } catch {}
+      }
       showToast('Organization settings updated successfully.', 'success');
     } catch (err: any) {
       showToast(err?.message || 'Failed to update organization settings.', 'error');
@@ -365,18 +385,18 @@ export const SettingsPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Huluga Group</p>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Each group is separate (its own members and records). Check the name before you save.</p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Each group is separate (its own members and records). Create or switch groups from My Groups.</p>
                   </div>
-                  <Button type="button" variant="outline" size="sm" onClick={() => {
-                    const id = (globalThis.crypto?.randomUUID?.() || String(Date.now()));
-                    const g = { id, name: `Huluga ${ (groups?.length||0) + 1 }`, shareValue: 2000, defaultMonthlyInterestRate: 10, currencySymbol: currencySymbol || 'PHP' };
-                    setGroups([...(groups||[]), g]);
-                    setActiveGroupId(id);
-                    setOrganizationName(g.name);
-                    setShareValue(g.shareValue);
-                    setDefaultMonthlyInterestRate(g.defaultMonthlyInterestRate);
-                  }}>Add group</Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => navigate('/my-groups')}>
+                    Manage Groups
+                  </Button>
                 </div>
+                {needsGroupSetup && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-3 flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+                    <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />Create your first group in My Groups before saving group settings.</span>
+                    <Button type="button" variant="primary" size="sm" onClick={() => navigate('/my-groups')}>Go to My Groups</Button>
+                  </div>
+                )}
                 <div className="space-y-2">
                   {(groups || []).map((g:any) => (
                     <div key={g.id} className={`rounded-lg border p-3 ${g.id === activeGroupId ? 'border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 dark:border-emerald-800' : 'border-zinc-200 dark:border-zinc-800'}`}>
@@ -425,6 +445,7 @@ export const SettingsPage: React.FC = () => {
                   variant="primary"
                   size="sm"
                   isLoading={isSaving}
+                  disabled={needsGroupSetup}
                   data-testid="save-settings-button"
                   icon={<Save className="w-3.5 h-3.5" />}
                 >
