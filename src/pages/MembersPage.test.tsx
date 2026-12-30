@@ -415,4 +415,40 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
       expect(screen.queryByTestId('members-list')).toBeNull();
     });
   });
+
+  describe('Non-Member Borrower Separation', () => {
+    it('excludes non-member borrowers from Total Members and shows them under the Non-Members tab', async () => {
+      await adapter.createProfile({
+        id: 'ext-borrower-1',
+        username: 'ext_roberto_1234',
+        fullName: 'Roberto Villanueva',
+        role: 'member',
+        joinedDate: '2026-12-10',
+        status: 'active',
+        isNonMember: true,
+        phoneNumber: '0917 555 0199',
+      });
+
+      renderMembersPage(mockTreasurer);
+
+      expect(await screen.findByTestId('member-card-user-1')).toBeDefined();
+
+      // Total Members stat still shows 4 (excludes non-member)
+      expect(screen.getByTestId('stat-total-members').textContent).toContain('4');
+      // Default "All" tab excludes non-member
+      expect(screen.queryByTestId('member-card-ext-borrower-1')).toBeNull();
+
+      // Non-Members tab appears with count 1
+      const nonMembersTab = screen.getByTestId('tab-non-members');
+      expect(nonMembersTab.textContent).toContain('Non-Members');
+      expect(nonMembersTab.textContent).toContain('1');
+
+      // Clicking Non-Members tab displays Roberto with Non-Member badge
+      fireEvent.click(nonMembersTab);
+      const nonMemberCard = await screen.findByTestId('member-card-ext-borrower-1');
+      expect(nonMemberCard.textContent).toContain('Roberto Villanueva');
+      expect(nonMemberCard.textContent).toContain('Non-Member');
+      expect(screen.queryByTestId('member-card-user-1')).toBeNull();
+    });
+  });
 });

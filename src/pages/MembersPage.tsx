@@ -52,7 +52,7 @@ export interface MembersPageProps {
   className?: string;
 }
 
-export type MemberRoleTab = 'all' | 'treasurer' | 'member';
+export type MemberRoleTab = 'all' | 'treasurer' | 'member' | 'non-member';
 
 export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   const { isTreasurer } = useAuth();
@@ -142,8 +142,16 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
     return ids;
   }, [loans, members]);
 
-  // Summary Metrics
-  const totalMembers = members.length;
+  // Summary Metrics (exclude external non-member borrowers from cooperative member counts)
+  const cooperativeMembers = useMemo(
+    () => members.filter((m) => !m.isNonMember),
+    [members]
+  );
+  const nonMembers = useMemo(
+    () => members.filter((m) => m.isNonMember),
+    [members]
+  );
+  const totalMembers = cooperativeMembers.length;
   const activeBorrowersCount = activeBorrowerIds.size;
 
   const totalMemberEquity = useMemo(() => {
@@ -153,8 +161,8 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   }, [fundEntries]);
 
   const treasurersCount = useMemo(() => {
-    return members.filter((m) => m.role === 'treasurer').length;
-  }, [members]);
+    return cooperativeMembers.filter((m) => m.role === 'treasurer').length;
+  }, [cooperativeMembers]);
 
   const regularMembersCount = totalMembers - treasurersCount;
 
@@ -163,12 +171,17 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
     const query = searchQuery.trim().toLowerCase().replace(/^@/, '');
 
     return members.filter((m) => {
-      // Role filter
-      if (roleTab === 'treasurer' && m.role !== 'treasurer') {
-        return false;
-      }
-      if (roleTab === 'member' && m.role !== 'member') {
-        return false;
+      // Role / membership filter
+      if (roleTab === 'non-member') {
+        if (!m.isNonMember) return false;
+      } else {
+        if (m.isNonMember) return false;
+        if (roleTab === 'treasurer' && m.role !== 'treasurer') {
+          return false;
+        }
+        if (roleTab === 'member' && m.role !== 'member') {
+          return false;
+        }
       }
 
       // Search filter
@@ -337,6 +350,27 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
               {regularMembersCount}
             </span>
           </button>
+
+          {nonMembers.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={roleTab === 'non-member'}
+              onClick={() => setRoleTab('non-member')}
+              data-testid="tab-non-members"
+              className={cn(
+                'px-3 py-1.5 text-xs font-medium rounded-lg transition-colors select-none flex items-center gap-1.5',
+                roleTab === 'non-member'
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 shadow-xs font-semibold'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
+              )}
+            >
+              <span>Non-Members</span>
+              <span className="font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300">
+                {nonMembers.length}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Search Input + Card/List View Switcher */}

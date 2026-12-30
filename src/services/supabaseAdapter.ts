@@ -139,6 +139,7 @@ interface DbProfile {
   last_name?: string | null;
   address?: string | null;
   role: 'treasurer' | 'member';
+  is_non_member?: boolean | null;
   avatar_url?: string | null;
   phone_number?: string | null;
   joined_date: string;
@@ -326,6 +327,7 @@ function mapProfileFromDb(row: DbProfile): UserProfile {
     lastName: row.last_name || undefined,
     address: row.address || undefined,
     role: row.role,
+    isNonMember: row.is_non_member ? true : undefined,
     avatarUrl: row.avatar_url || undefined,
     phoneNumber: row.phone_number || undefined,
     joinedDate: row.joined_date,
@@ -753,6 +755,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       last_name: profile.lastName || null,
       address: profile.address || null,
       role: profile.role,
+      is_non_member: Boolean(profile.isNonMember),
       avatar_url: profile.avatarUrl || null,
       phone_number: profile.phoneNumber || null,
       joined_date: profile.joinedDate,

@@ -189,7 +189,11 @@ export const MemberCard: React.FC<MemberCardProps> = ({
           <div className="flex flex-col items-end gap-1.5 shrink-0">
             <div className="flex items-center gap-1.5">
               <CreditScoreBadge creditScore={creditScore} size="sm" />
-              {member.role === 'treasurer' ? (
+              {member.isNonMember ? (
+                <Badge variant="amber" size="sm">
+                  Non-Member
+                </Badge>
+              ) : member.role === 'treasurer' ? (
                 <Badge variant="indigo" size="sm" dot>
                   Treasurer
                 </Badge>

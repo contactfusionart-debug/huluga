@@ -169,7 +169,7 @@ export const DashboardPage: React.FC = () => {
       totalCommittedShares,
       totalCommittedCapital,
       committedMembersCount: committedMembers.length,
-      totalMembersCount: members.length,
+      totalMembersCount: members.filter((m) => !m.isNonMember).length,
     };
   }, [fundEntries, shareRequests, loans, applications, members, shareValue]);
 

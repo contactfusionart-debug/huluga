@@ -472,4 +472,45 @@ describe('dividendEngine - allocation integrity', () => {
     expect(summary.grossInterestRevenue).toBe(200);
     expect(summary.netDistributableRevenue).toBe(200);
   });
+
+  it('excludes non-member borrowers from dividend payouts while distributing their loan interest to members', () => {
+    const built = [memberAt('a', 'Ana Reyes', 2)];
+    const nonMember: UserProfile = {
+      id: 'ext-1',
+      username: 'ext_roberto',
+      fullName: 'Roberto Villanueva',
+      role: 'member',
+      joinedDate: '2026-06-01',
+      status: 'active',
+      isNonMember: true,
+    };
+
+    const summary = calculateDividendSummary({
+      members: [...built.map((b) => b.member), nonMember],
+      fundEntries: [
+        built[0].entry,
+        {
+          id: 'repay-nm-1',
+          type: 'loan_repayment',
+          amount: 1000,
+          direction: 'inflow',
+          memberId: 'ext-1',
+          memberName: 'Roberto Villanueva',
+          recordedBy: 'treasurer',
+          description: 'Non-member loan interest repayment',
+          date: '2026-10-15',
+          principalPortion: 0,
+          interestPortion: 1000,
+        },
+      ],
+      loans: [],
+      settings: { ...settings, treasurerFeePercent: 0 },
+    });
+
+    expect(summary.memberRows.some((r) => r.memberId === 'ext-1')).toBe(false);
+    expect(summary.memberRows).toHaveLength(1);
+    expect(summary.grossInterestRevenue).toBe(1000);
+    expect(summary.memberRows[0].memberId).toBe('a');
+    expect(summary.memberRows[0].dividendEarned).toBe(1000);
+  });
 });

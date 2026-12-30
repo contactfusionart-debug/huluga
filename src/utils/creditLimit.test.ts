@@ -194,4 +194,28 @@ describe('getMemberCreditSummary', () => {
     expect(summary.maxLoanableAmount).toBe(0);
     expect(summary.blockReason).toContain('suspended');
   });
+
+  it('allows non-member borrowers without paid-up shares while enforcing treasury pool cap', () => {
+    const nonMember: UserProfile = { ...baseMember, id: 'ext-1', isNonMember: true };
+    const poolOnly: FundEntry[] = [
+      {
+        id: 'f1',
+        type: 'deposit',
+        amount: 20000,
+        direction: 'inflow',
+        date: '2026-10-01',
+        description: 'Pool liquidity',
+        recordedBy: 'u1',
+      },
+    ];
+    const summary = getMemberCreditSummary(nonMember, [], [], 50000, {
+      fundEntries: poolOnly,
+      settings: { memberLoanLimit: 50000, loanShareMultiplier: 2.0, treasuryReservePercent: 15 },
+    });
+
+    expect(summary.blockReason).toBeUndefined();
+    expect(summary.paidUpCapital).toBe(0);
+    expect(summary.availableFund).toBe(17000);
+    expect(summary.maxLoanableAmount).toBe(17000);
+  });
 });

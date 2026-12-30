@@ -11,6 +11,8 @@ export interface UserProfile {
   lastName?: string;
   address?: string;
   role: UserRole;
+  /** True when this profile represents an external (non-member) borrower tracked by the treasurer. */
+  isNonMember?: boolean;
   avatarUrl?: string;
   phoneNumber?: string;
   joinedDate: string;

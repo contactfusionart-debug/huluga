@@ -13,6 +13,7 @@ export interface LoanCardProps {
   loan: Loan;
   asOfDate?: Date;
   isTreasurer?: boolean;
+  isNonMember?: boolean;
   onRecordPayment?: (loan: Loan) => void;
   onViewLedger?: (loan: Loan) => void;
   onEditLoan?: (loan: Loan) => void;
@@ -24,6 +25,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
   loan,
   asOfDate,
   isTreasurer = false,
+  isNonMember = false,
   onRecordPayment,
   onViewLedger,
   onEditLoan,
@@ -51,7 +53,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
       <div>
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
           <div>
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-center flex-wrap gap-2">
               <h3
                 className={cn(
                   'text-base font-semibold text-zinc-950 dark:text-zinc-50 tracking-[-0.01em]',
@@ -60,6 +62,11 @@ export const LoanCard: React.FC<LoanCardProps> = ({
               >
                 {loan.borrowerName}
               </h3>
+              {isNonMember && (
+                <Badge variant="zinc" size="sm" data-testid={`non-member-loan-badge-${loan.id}`}>
+                  Non-Member
+                </Badge>
+              )}
               <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
                 {loan.id}
               </span>

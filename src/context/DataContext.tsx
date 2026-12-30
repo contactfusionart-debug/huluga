@@ -161,6 +161,11 @@ export interface DataContextValue {
   suspendMember?: (memberId: string, reason: string) => Promise<UserProfile>;
   reactivateMember?: (memberId: string, reason: string) => Promise<UserProfile>;
   enrollMember: (input: EnrollMemberInput) => Promise<UserProfile>;
+  createNonMemberBorrower?: (input: {
+    fullName: string;
+    phoneNumber?: string;
+    address?: string;
+  }) => Promise<UserProfile>;
   resetToMockData: () => Promise<void>;
   setDataSource: (source: DataSourceType) => Promise<void>;
 }
@@ -860,8 +865,20 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         const { bypassShareRequirement, ...appPayload } = app;
         const allowBypass = currentUser?.role === 'treasurer' && Boolean(bypassShareRequirement);
         const borrower = members.find((m) => m.id === appPayload.borrowerId);
+        // If a new non-member borrower was just registered before this call, `members` state
+        // may not have re-rendered yet; treat them as an active non-member when treasurer bypasses.
+        const effectiveBorrower =
+          borrower ??
+          (allowBypass
+            ? ({
+                id: appPayload.borrowerId,
+                fullName: appPayload.borrowerName,
+                status: 'active',
+                isNonMember: true,
+              } as UserProfile)
+            : undefined);
         const creditSummary = getMemberCreditSummary(
-          borrower,
+          effectiveBorrower,
           loans,
           applications,
           settings.memberLoanLimit,
@@ -1553,6 +1570,67 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     [settings.shareValue, settings.defaultMonthlyInterestRate, members, currentUser, refreshData, resolveActiveGroupId]
   );
 
+  const createNonMemberBorrower = useCallback(
+    async (input: {
+      fullName: string;
+      phoneNumber?: string;
+      address?: string;
+    }): Promise<UserProfile> => {
+      setError(null);
+      assertTreasurer('register non-member borrowers');
+      const fullName = input.fullName.trim();
+      if (fullName.length < 2) {
+        throw new Error('Non-member borrower full name is required.');
+      }
+      const activeGroupId = resolveActiveGroupId();
+      if (!activeGroupId) {
+        throw new Error('Create or select a group in My Groups before registering a non-member loan.');
+      }
+      try {
+        const parts = fullName.split(/\s+/).filter(Boolean);
+        const firstName = parts[0] || fullName;
+        const lastName = parts.slice(1).join(' ') || undefined;
+        const slug =
+          fullName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .slice(0, 18) || 'borrower';
+        const username = `ext_${slug}_${Math.floor(1000 + Math.random() * 9000)}`;
+        const id =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `00000000-0000-4000-8000-${Date.now().toString().padStart(12, '0').slice(-12)}`;
+
+        const newProfile: UserProfile = {
+          id,
+          groupId: activeGroupId,
+          username,
+          fullName,
+          firstName,
+          lastName,
+          address: input.address?.trim() || undefined,
+          phoneNumber: input.phoneNumber?.trim() || undefined,
+          role: 'member',
+          isNonMember: true,
+          joinedDate: toISODateString(new Date()),
+          status: 'active',
+          committedShares: 0,
+          committedCapital: 0,
+        };
+
+        const created = await adapterRef.current.createProfile(newProfile);
+        await refreshData();
+        return created;
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to register non-member borrower.';
+        setError(msg);
+        throw err;
+      }
+    },
+    [assertTreasurer, refreshData, resolveActiveGroupId]
+  );
+
   const resetToMockData = useCallback(async (): Promise<void> => {
     setError(null);
     try {
@@ -1638,6 +1716,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       suspendMember,
       reactivateMember,
       enrollMember,
+      createNonMemberBorrower,
       resetToMockData,
       setDataSource,
     }),
@@ -1685,6 +1764,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       suspendMember,
       reactivateMember,
       enrollMember,
+      createNonMemberBorrower,
       resetToMockData,
       setDataSource,
     ]

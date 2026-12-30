@@ -34,9 +34,14 @@ export type LoanTab = 'active' | 'paid';
 
 export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
   const { isTreasurer } = useAuth();
-  const { loans, voidedLoans = [], settings } = useData();
+  const { loans, voidedLoans = [], members, settings } = useData();
   const defaultRate = settings?.defaultMonthlyInterestRate ?? 5.0;
   const rateLabel = formatPercent(defaultRate);
+
+  const nonMemberIds = useMemo(
+    () => new Set(members.filter((m) => m.isNonMember).map((m) => m.id)),
+    [members]
+  );
 
   const [activeTab, setActiveTab] = useState<LoanTab>('active');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -293,6 +298,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
               key={loan.id}
               loan={loan}
               isTreasurer
+              isNonMember={nonMemberIds.has(loan.borrowerId)}
               onRecordPayment={handleOpenRecordPayment}
               onViewLedger={handleOpenLedger}
               onEditLoan={isTreasurer ? setEditingLoan : undefined}

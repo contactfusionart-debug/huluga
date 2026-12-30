@@ -58,7 +58,9 @@ export function getEligibleCoMakers(
   applications: LoanApplication[] = [],
   maxCoMakerLoans: number = MAX_CO_MAKER_LOANS
 ): CoMakerEligibility[] {
-  return allMembers.map((member) => {
+  return allMembers
+    .filter((member) => !member.isNonMember)
+    .map((member) => {
     const reasons: string[] = [];
 
     // 1. Cannot be the applicant

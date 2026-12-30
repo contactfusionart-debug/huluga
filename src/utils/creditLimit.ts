@@ -84,7 +84,7 @@ function matchesMember(
  * 5. Available treasury fund (net liquid pool - committed approved apps - cash reserve buffer)
  */
 export function getMemberCreditSummary(
-  member: Pick<UserProfile, 'id' | 'fullName' | 'creditLimit' | 'status'> | undefined,
+  member: Pick<UserProfile, 'id' | 'fullName' | 'creditLimit' | 'status' | 'isNonMember'> | undefined,
   loans: Loan[],
   applications: LoanApplication[],
   defaultGlobalLimit?: number,
@@ -159,7 +159,7 @@ export function getMemberCreditSummary(
   }
 
   // Determine effective member credit limit
-  const bypassShare = Boolean(options?.bypassShareRequirement);
+  const bypassShare = Boolean(options?.bypassShareRequirement) || Boolean(member?.isNonMember);
   let creditLimit = 0;
   let hasLimit = false;
 

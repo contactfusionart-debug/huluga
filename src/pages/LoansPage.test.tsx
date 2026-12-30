@@ -487,5 +487,80 @@ describe('Loan Management & Repayment Ledger Feature', () => {
       expect(benLoan).toBeDefined();
       expect(benLoan?.principalAmount).toBe(5000);
     });
+
+    it('allows treasurer to register and disburse a loan for a new and returning Non-Member borrower with custom interest rate', async () => {
+      renderLoansPage(mockTreasurer);
+
+      fireEvent.click(await screen.findByTestId('new-loan-button'));
+      expect(await screen.findByRole('heading', { name: 'Register & Disburse Loan' })).toBeDefined();
+
+      // Switch to Non-Member borrower mode
+      fireEvent.click(screen.getByTestId('borrower-type-non-member'));
+      expect(await screen.findByTestId('non-member-borrower-section')).toBeDefined();
+
+      // Share bypass checkbox is hidden because non-members automatically bypass paid-up share requirement
+      expect(screen.queryByTestId('treasurer-bypass-share-checkbox')).toBeNull();
+
+      // Fill new non-member details
+      fireEvent.change(screen.getByTestId('non-member-name-input'), {
+        target: { value: 'Roberto Villanueva' },
+      });
+      fireEvent.change(screen.getByTestId('non-member-phone-input'), {
+        target: { value: '0917 555 0199' },
+      });
+      fireEvent.change(screen.getByTestId('non-member-address-input'), {
+        target: { value: 'Brgy. Poblacion' },
+      });
+
+      // Set principal ₱10,000, custom monthly rate 12%, custom loan date
+      fireEvent.change(screen.getByTestId('loan-amount-input'), { target: { value: '10000' } });
+      fireEvent.change(screen.getByTestId('loan-interest-rate-input'), { target: { value: '12' } });
+      fireEvent.change(screen.getByTestId('loan-date-input'), { target: { value: '2026-12-01' } });
+      fireEvent.change(screen.getByTestId('loan-purpose-input'), {
+        target: { value: 'External vendor working capital' },
+      });
+
+      // Confirm & disburse
+      fireEvent.click(screen.getByTestId('submit-loan-application-button'));
+      const confirmPanel = await screen.findByTestId('loan-confirm-panel');
+      expect(confirmPanel.textContent).toContain('Roberto Villanueva');
+      expect(confirmPanel.textContent).toContain('Non-Member');
+      expect(confirmPanel.textContent).toContain('12.0%');
+
+      fireEvent.click(screen.getByTestId('confirm-loan-submit'));
+      const successPanel = await screen.findByTestId('loan-success-panel');
+      expect(successPanel.textContent).toContain('Loan Disbursed Successfully!');
+      expect(successPanel.textContent).toContain('Non-Member');
+
+      fireEvent.click(screen.getByTestId('close-loan-success'));
+      await waitFor(() => {
+        expect(screen.queryByTestId('loan-success-panel')).toBeNull();
+      });
+
+      // Verify profile was created with isNonMember = true
+      const profiles = await adapter.getProfiles();
+      const roberto = profiles.find((p) => p.fullName === 'Roberto Villanueva');
+      expect(roberto).toBeDefined();
+      expect(roberto?.isNonMember).toBe(true);
+      expect(roberto?.phoneNumber).toBe('0917 555 0199');
+      expect(roberto?.address).toBe('Brgy. Poblacion');
+
+      // Verify active loan was created with 12% interest rate and shows Non-Member badge on LoansPage
+      const loans = await adapter.getLoans();
+      const robertoLoan = loans.find((l) => l.borrowerId === roberto?.id);
+      expect(robertoLoan).toBeDefined();
+      expect(robertoLoan?.principalAmount).toBe(10000);
+      expect(robertoLoan?.monthlyInterestRate).toBe(12);
+      expect(robertoLoan?.startDate).toBe('2026-12-01');
+
+      const badge = await screen.findByTestId(`non-member-loan-badge-${robertoLoan!.id}`);
+      expect(badge.textContent).toContain('Non-Member');
+
+      // Open modal again and verify Roberto appears as a returning Non-Member option
+      fireEvent.click(screen.getByTestId('new-loan-button'));
+      fireEvent.click(await screen.findByTestId('borrower-type-non-member'));
+      const nonMemberSelect = (await screen.findByTestId('non-member-select')) as HTMLSelectElement;
+      expect(nonMemberSelect.textContent).toContain('Roberto Villanueva');
+    });
   });
 });

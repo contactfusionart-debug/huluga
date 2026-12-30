@@ -156,7 +156,8 @@ export function calculateDividendSummary({
   // --- 3. Shares and points --------------------------------------------------
   const months = getCycleMonths(cycleYear).filter((m) => m.start <= measuredOn);
   const isFinal = today >= cycle.endDate;
-  const memberStats = withLedgerOnlyHolders(members, fundEntries).map((member) => {
+  const shareholderMembers = members.filter((m) => !m.isNonMember);
+  const memberStats = withLedgerOnlyHolders(shareholderMembers, fundEntries).map((member) => {
     const memberContribs = fundEntries.filter(
       (e) =>
         e.type === 'contribution' &&

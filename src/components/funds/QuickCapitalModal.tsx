@@ -103,7 +103,7 @@ const ShareCapitalForm: React.FC<QuickCapitalModalProps> = ({
   const memberOptions = useMemo(
     () =>
       members
-        .filter((m) => m.status === 'active' || m.id === defaultMemberId)
+        .filter((m) => !m.isNonMember && (m.status === 'active' || m.id === defaultMemberId))
         .sort((a, b) => a.fullName.localeCompare(b.fullName)),
     [members, defaultMemberId]
   );

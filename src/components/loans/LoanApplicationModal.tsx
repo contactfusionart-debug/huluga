@@ -8,6 +8,8 @@ import {
   Banknote,
   Smartphone,
   CheckCircle2,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
@@ -20,7 +22,7 @@ import { formatCurrency, formatPercent, toISODateString } from '../../utils/form
 import { validatePaymentDate } from '../../utils/shareEntry';
 import { getMemberCreditSummary } from '../../utils/creditLimit';
 import { getEligibleCoMakers, isCoMakerRequired } from '../../utils/coMaker';
-import type { DisbursementMethod, LoanApplication } from '../../types';
+import type { DisbursementMethod, LoanApplication, UserProfile } from '../../types';
 import { cn } from '../../utils/cn';
 
 export interface LoanApplicationModalProps {
@@ -40,10 +42,27 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   onSuccess,
 }) => {
   const { currentUser, isTreasurer } = useAuth();
-  const { members, settings, createLoanApplication, disburseLoan, fundEntries, loans, applications } = useData();
+  const {
+    members,
+    settings,
+    createNonMemberBorrower,
+    createLoanApplication,
+    disburseLoan,
+    fundEntries,
+    loans,
+    applications,
+  } = useData();
   const { showToast } = useToast();
 
+  const groupMembers = useMemo(() => members.filter((m) => !m.isNonMember), [members]);
+  const nonMembers = useMemo(() => members.filter((m) => m.isNonMember), [members]);
+
+  const [borrowerType, setBorrowerType] = useState<'member' | 'non-member'>('member');
   const [borrowerId, setBorrowerId] = useState<string>('');
+  const [nonMemberFullName, setNonMemberFullName] = useState<string>('');
+  const [nonMemberPhone, setNonMemberPhone] = useState<string>('');
+  const [nonMemberAddress, setNonMemberAddress] = useState<string>('');
+  const [customInterestRate, setCustomInterestRate] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
   const [purpose, setPurpose] = useState<string>('');
   const [coMakerId, setCoMakerId] = useState<string>('');
@@ -58,6 +77,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const [step, setStep] = useState<'form' | 'confirm' | 'success'>('form');
   const [createdSummary, setCreatedSummary] = useState<{
     borrowerName: string;
+    isNonMember: boolean;
     amount: number;
     monthlyInterest: number;
     rate: number;
@@ -78,6 +98,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const defaultMonthlyRate = settings?.defaultMonthlyInterestRate ?? 5.0;
   const loanLimit = settings?.memberLoanLimit;
   const coMakerThreshold = settings?.coMakerLoanThreshold ?? 20000;
+  const isNonMemberLoan = isTreasurer && borrowerType === 'non-member';
 
   // Net Liquid Fund Pool available in Treasury
   const netLiquidPool = useMemo(() => {
@@ -91,12 +112,20 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   }, [fundEntries]);
 
   const resetForm = () => {
-    const initialBorrower =
-      defaultBorrowerId ||
-      (isTreasurer
-        ? (members.find((m) => m.id === currentUser?.id)?.id ?? members[0]?.id ?? '')
-        : (currentUser?.id ?? members[0]?.id ?? ''));
+    const defaultTarget = defaultBorrowerId ? members.find((m) => m.id === defaultBorrowerId) : undefined;
+    const startAsNonMember = Boolean(isTreasurer && defaultTarget?.isNonMember);
+    const initialBorrower = startAsNonMember
+      ? defaultTarget!.id
+      : defaultBorrowerId ||
+        (isTreasurer
+          ? (groupMembers.find((m) => m.id === currentUser?.id)?.id ?? groupMembers[0]?.id ?? '')
+          : (currentUser?.id ?? groupMembers[0]?.id ?? ''));
+    setBorrowerType(startAsNonMember ? 'non-member' : 'member');
     setBorrowerId(initialBorrower);
+    setNonMemberFullName('');
+    setNonMemberPhone('');
+    setNonMemberAddress('');
+    setCustomInterestRate(String(defaultMonthlyRate));
     setAmount('');
     setPurpose('');
     setCoMakerId('');
@@ -124,29 +153,53 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  // If members finish loading while modal is open and no borrower is selected yet, pick the first member
+  // If members finish loading while modal is open and no borrower is selected yet, pick the first group member
   useEffect(() => {
-    if (isOpen && step === 'form' && !borrowerId && members.length > 0) {
+    if (isOpen && step === 'form' && borrowerType === 'member' && !borrowerId && groupMembers.length > 0) {
       const initialBorrower =
         defaultBorrowerId ||
         (isTreasurer
-          ? (members.find((m) => m.id === currentUser?.id)?.id ?? members[0]?.id ?? '')
-          : (currentUser?.id ?? members[0]?.id ?? ''));
+          ? (groupMembers.find((m) => m.id === currentUser?.id)?.id ?? groupMembers[0]?.id ?? '')
+          : (currentUser?.id ?? groupMembers[0]?.id ?? ''));
       if (initialBorrower) setBorrowerId(initialBorrower);
     }
-  }, [isOpen, step, borrowerId, members, defaultBorrowerId, isTreasurer, currentUser]);
+  }, [isOpen, step, borrowerType, borrowerId, groupMembers, defaultBorrowerId, isTreasurer, currentUser]);
+
+  // Effective monthly interest rate (treasurer can customize per loan, defaults to group rate)
+  const effectiveMonthlyRate = useMemo(() => {
+    if (!isTreasurer) return defaultMonthlyRate;
+    const parsed = parseFloat(customInterestRate);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : defaultMonthlyRate;
+  }, [isTreasurer, customInterestRate, defaultMonthlyRate]);
 
   // Selected borrower info
-  const selectedBorrower = useMemo(() => {
+  const selectedBorrower = useMemo<UserProfile | undefined>(() => {
+    if (isNonMemberLoan) {
+      if (borrowerId && borrowerId !== '__new__') {
+        const existing = nonMembers.find((m) => m.id === borrowerId);
+        if (existing) return existing;
+      }
+      return {
+        id: '__new__',
+        username: 'non-member',
+        fullName: nonMemberFullName.trim() || 'New Non-Member',
+        role: 'member',
+        joinedDate: toISODateString(new Date()),
+        status: 'active',
+        isNonMember: true,
+      };
+    }
     if (isTreasurer) {
-      return members.find((m) => m.id === borrowerId) || members[0];
+      return groupMembers.find((m) => m.id === borrowerId) || groupMembers[0];
     }
     return (
-      members.find((m) => m.id === borrowerId) ||
+      groupMembers.find((m) => m.id === borrowerId) ||
       (currentUser?.id === borrowerId ? currentUser : undefined) ||
-      members[0]
+      groupMembers[0]
     );
-  }, [members, borrowerId, currentUser, isTreasurer]);
+  }, [isNonMemberLoan, nonMembers, borrowerId, nonMemberFullName, groupMembers, currentUser, isTreasurer]);
+
+  const effectiveBypassShare = isTreasurer && (waiveShareRequirement || isNonMemberLoan);
 
   const baseCreditSummary = useMemo(
     () =>
@@ -164,9 +217,9 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
         fundEntries,
         settings,
         netLiquidPool,
-        bypassShareRequirement: isTreasurer && waiveShareRequirement,
+        bypassShareRequirement: effectiveBypassShare,
       }),
-    [selectedBorrower, loans, applications, loanLimit, fundEntries, settings, netLiquidPool, isTreasurer, waiveShareRequirement]
+    [selectedBorrower, loans, applications, loanLimit, fundEntries, settings, netLiquidPool, effectiveBypassShare]
   );
 
   // Parsed amount and live interest calculations
@@ -176,8 +229,8 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   }, [amount]);
 
   const monthlyInterest = useMemo(() => {
-    return Math.round(parsedAmount * (defaultMonthlyRate / 100) * 100) / 100;
-  }, [parsedAmount, defaultMonthlyRate]);
+    return Math.round(parsedAmount * (effectiveMonthlyRate / 100) * 100) / 100;
+  }, [parsedAmount, effectiveMonthlyRate]);
 
   const isCoMakerTriggered = useMemo(() => {
     return isCoMakerRequired(parsedAmount, coMakerThreshold);
@@ -201,8 +254,22 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {};
 
-    if (!borrowerId) {
+    const creatingNewNonMember =
+      isNonMemberLoan && (borrowerId === '__new__' || !nonMembers.some((m) => m.id === borrowerId));
+
+    if (creatingNewNonMember) {
+      if (nonMemberFullName.trim().length < 2) {
+        newErrors.nonMemberName = 'Enter the non-member borrower’s full name (at least 2 characters).';
+      }
+    } else if (!borrowerId) {
       newErrors.borrowerId = 'Please select a borrower';
+    }
+
+    if (isTreasurer) {
+      const parsedRate = parseFloat(customInterestRate);
+      if (!Number.isFinite(parsedRate) || parsedRate <= 0 || parsedRate > 100) {
+        newErrors.interestRate = 'Monthly interest rate must be between 0.1% and 100%.';
+      }
     }
 
     const numAmount = parseFloat(amount);
@@ -272,22 +339,40 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     setSubmitError(null);
     try {
       const numAmount = parseFloat(amount);
-      const borrowerName = selectedBorrower?.fullName || currentUser?.fullName || 'Member';
       const selectedCoMaker = eligibleCoMakers.find((c) => c.member.id === coMakerId)?.member;
       const shouldDisburseNow = Boolean(isTreasurer && disburseNow && !isCoMakerNeeded);
 
+      let resolvedBorrowerId = selectedBorrower?.id || currentUser?.id || borrowerId;
+      let resolvedBorrowerName = selectedBorrower?.fullName || currentUser?.fullName || 'Member';
+
+      const creatingNewNonMember =
+        isNonMemberLoan && (borrowerId === '__new__' || !nonMembers.some((m) => m.id === borrowerId));
+
+      if (creatingNewNonMember) {
+        if (!createNonMemberBorrower) {
+          throw new Error('Creating non-member borrowers is not supported by the active data source.');
+        }
+        const createdProfile = await createNonMemberBorrower({
+          fullName: nonMemberFullName.trim(),
+          phoneNumber: nonMemberPhone.trim() || undefined,
+          address: nonMemberAddress.trim() || undefined,
+        });
+        resolvedBorrowerId = createdProfile.id;
+        resolvedBorrowerName = createdProfile.fullName;
+      }
+
       const created = await createLoanApplication({
-        borrowerId: selectedBorrower?.id || currentUser?.id || borrowerId,
-        borrowerName,
+        borrowerId: resolvedBorrowerId,
+        borrowerName: resolvedBorrowerName,
         requestedAmount: numAmount,
         purpose: purpose.trim(),
-        monthlyInterestRate: defaultMonthlyRate,
+        monthlyInterestRate: effectiveMonthlyRate,
         coMakerRequired: isCoMakerNeeded,
         coMakerId: isCoMakerNeeded ? coMakerId : undefined,
         coMakerName: isCoMakerNeeded ? (selectedCoMaker?.fullName || selectedCoMaker?.username) : undefined,
         coMakerStatus: isCoMakerNeeded ? 'pending' : 'none',
         appliedDate: isTreasurer ? loanDate : undefined,
-        bypassShareRequirement: isTreasurer && waiveShareRequirement,
+        bypassShareRequirement: effectiveBypassShare,
       });
 
       if (shouldDisburseNow) {
@@ -296,10 +381,10 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
             method: disbursementMethod,
             referenceNo: disbursementRefNo.trim() || undefined,
             loanDate,
-            bypassShareRequirement: isTreasurer && waiveShareRequirement,
+            bypassShareRequirement: effectiveBypassShare,
           });
           showToast(
-            `Loan of ${formatCurrency(numAmount)} registered and disbursed to ${borrowerName}.`,
+            `Loan of ${formatCurrency(numAmount)} registered and disbursed to ${resolvedBorrowerName}.`,
             'success'
           );
         } catch (disbErr: any) {
@@ -322,17 +407,18 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
 
       if (isTreasurer) {
         setCreatedSummary({
-          borrowerName,
+          borrowerName: resolvedBorrowerName,
+          isNonMember: isNonMemberLoan,
           amount: numAmount,
           monthlyInterest,
-          rate: defaultMonthlyRate,
+          rate: effectiveMonthlyRate,
           loanDate,
           purpose: purpose.trim(),
           disbursed: shouldDisburseNow,
           method: disbursementMethod,
           referenceNo: disbursementRefNo.trim() || undefined,
           coMakerWaived: Boolean(isCoMakerTriggered && waiveCoMaker),
-          shareBypassed: Boolean(isTreasurer && waiveShareRequirement),
+          shareBypassed: Boolean(isTreasurer && waiveShareRequirement && !isNonMemberLoan),
           coMakerName: isCoMakerNeeded ? (selectedCoMaker?.fullName || selectedCoMaker?.username) : undefined,
         });
         setStep('success');
@@ -389,7 +475,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
       ? 'Please review the loan details below before confirming.'
       : step === 'success'
         ? 'The loan record has been saved to the active group.'
-        : `Submit a new loan request. Incurred interest is fixed at ${formatPercent(defaultMonthlyRate)} monthly with open-ended principal repayment.`;
+        : `Submit a new loan request. Incurred interest is fixed at ${formatPercent(effectiveMonthlyRate)} monthly with open-ended principal repayment.`;
 
   return (
     <Modal
@@ -426,7 +512,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                 size="md"
                 onClick={handleSubmit}
                 isLoading={isSubmitting}
-                disabled={isTreasurer && members.length === 0}
+                disabled={isTreasurer && !isNonMemberLoan && groupMembers.length === 0}
                 className="min-h-[44px] sm:min-h-0"
                 data-testid="submit-loan-application-button"
               >
@@ -496,8 +582,13 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-4 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-zinc-500 dark:text-zinc-400">Borrower</span>
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+              <span className="flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
                 {selectedBorrower?.fullName || 'Member'}
+                {isNonMemberLoan && (
+                  <Badge variant="amber" size="sm">
+                    Non-Member
+                  </Badge>
+                )}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -509,7 +600,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-zinc-500 dark:text-zinc-400">Monthly Interest</span>
               <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                {formatCurrency(monthlyInterest)}/mo ({formatPercent(defaultMonthlyRate)})
+                {formatCurrency(monthlyInterest)}/mo ({formatPercent(effectiveMonthlyRate)})
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -526,7 +617,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                     : 'Not required'}
               </span>
             </div>
-            {isTreasurer && waiveShareRequirement && (
+            {isTreasurer && !isNonMemberLoan && waiveShareRequirement && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500 dark:text-zinc-400">Share Requirement</span>
                 <span className="font-medium text-amber-700 dark:text-amber-400">
@@ -567,6 +658,14 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           </div>
 
           <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2 text-xs">
+            {createdSummary.isNonMember && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Borrower Type</span>
+                <Badge variant="amber" size="sm">
+                  Non-Member
+                </Badge>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-zinc-500 dark:text-zinc-400">Principal</span>
               <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
@@ -609,72 +708,263 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           </div>
         )}
 
-        {/* Borrower Selection: Treasurer can pick member, regular member is locked to self */}
-        <div>
-          <label
-            htmlFor="borrower-select"
-            className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-          >
-            Borrower / Member
-          </label>
-          {isTreasurer ? (
-            members.length === 0 ? (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200 text-xs"
-                data-testid="no-members-loan-warning"
-              >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>No enrolled members in this group yet. Enroll a member first before registering a loan.</span>
-              </div>
-            ) : (
-              <div>
-                <select
-                  id="borrower-select"
-                  value={borrowerId}
-                  onChange={(e) => {
-                    setBorrowerId(e.target.value);
+        {/* Borrower Selection: Treasurer can pick Group Member or Non-Member; regular member is locked to self */}
+        <div className="space-y-3">
+          {isTreasurer && (
+            <div>
+              <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+                Borrower Type
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setBorrowerType('member');
+                    const fallbackId =
+                      groupMembers.find((m) => m.id === currentUser?.id)?.id ?? groupMembers[0]?.id ?? '';
+                    setBorrowerId(fallbackId);
                     setErrors((prev) => {
                       const next = { ...prev };
                       delete next.borrowerId;
+                      delete next.nonMemberName;
+                      delete next.amount;
                       return next;
                     });
+                    setSubmitError(null);
                   }}
-                  disabled={isSubmitting}
+                  data-testid="borrower-type-member"
                   className={cn(
-                    'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-zinc-300',
-                    errors.borrowerId
-                      ? 'border-rose-300 focus:ring-rose-500'
-                      : 'border-zinc-300 dark:border-zinc-700'
+                    'flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer',
+                    borrowerType === 'member'
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-300'
+                      : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300'
                   )}
-                  data-testid="borrower-select"
                 >
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.fullName} (@{m.username}){m.role === 'treasurer' ? ' · Treasurer' : ''}
-                    </option>
-                  ))}
-                </select>
-                {errors.borrowerId && (
-                  <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
-                    {errors.borrowerId}
-                  </p>
-                )}
+                  <Users className="w-3.5 h-3.5" />
+                  Group Member
+                </button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setBorrowerType('non-member');
+                    setBorrowerId('__new__');
+                    setErrors((prev) => {
+                      const next = { ...prev };
+                      delete next.borrowerId;
+                      delete next.nonMemberName;
+                      delete next.amount;
+                      return next;
+                    });
+                    setSubmitError(null);
+                  }}
+                  data-testid="borrower-type-non-member"
+                  className={cn(
+                    'flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer',
+                    borrowerType === 'non-member'
+                      ? 'border-amber-600 bg-amber-50 text-amber-900 dark:border-amber-500 dark:bg-amber-950/40 dark:text-amber-300'
+                      : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300'
+                  )}
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Non-Member
+                </button>
               </div>
-            )
+            </div>
+          )}
+
+          {isNonMemberLoan ? (
+            <div
+              className="rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 p-3.5 space-y-3"
+              data-testid="non-member-borrower-section"
+            >
+              {nonMembers.length > 0 && (
+                <div>
+                  <label
+                    htmlFor="non-member-select"
+                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                  >
+                    Select Non-Member Borrower
+                  </label>
+                  <select
+                    id="non-member-select"
+                    value={borrowerId}
+                    onChange={(e) => {
+                      setBorrowerId(e.target.value);
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.nonMemberName;
+                        delete next.amount;
+                        return next;
+                      });
+                    }}
+                    disabled={isSubmitting}
+                    data-testid="non-member-select"
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    <option value="__new__">+ New Non-Member Borrower</option>
+                    {nonMembers.map((nm) => (
+                      <option key={nm.id} value={nm.id}>
+                        {nm.fullName}
+                        {nm.phoneNumber ? ` (${nm.phoneNumber})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {(borrowerId === '__new__' || !nonMembers.some((m) => m.id === borrowerId)) && (
+                <div className="space-y-2.5">
+                  <div>
+                    <label
+                      htmlFor="non-member-name"
+                      className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                    >
+                      Non-Member Full Name <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="non-member-name"
+                      type="text"
+                      placeholder="e.g. Roberto Villanueva"
+                      value={nonMemberFullName}
+                      onChange={(e) => {
+                        setNonMemberFullName(e.target.value);
+                        setErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.nonMemberName;
+                          return next;
+                        });
+                      }}
+                      disabled={isSubmitting}
+                      data-testid="non-member-name-input"
+                      className={cn(
+                        'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500',
+                        errors.nonMemberName
+                          ? 'border-rose-300 focus:ring-rose-500'
+                          : 'border-zinc-300 dark:border-zinc-700'
+                      )}
+                    />
+                    {errors.nonMemberName && (
+                      <p className="mt-1 text-xs text-rose-600 dark:text-rose-400" data-testid="non-member-name-error">
+                        {errors.nonMemberName}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label
+                        htmlFor="non-member-phone"
+                        className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                      >
+                        Phone Number <span className="text-zinc-400 font-normal">(optional)</span>
+                      </label>
+                      <input
+                        id="non-member-phone"
+                        type="tel"
+                        placeholder="e.g. 0917 123 4567"
+                        value={nonMemberPhone}
+                        onChange={(e) => setNonMemberPhone(e.target.value)}
+                        disabled={isSubmitting}
+                        data-testid="non-member-phone-input"
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="non-member-address"
+                        className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                      >
+                        Address <span className="text-zinc-400 font-normal">(optional)</span>
+                      </label>
+                      <input
+                        id="non-member-address"
+                        type="text"
+                        placeholder="e.g. Brgy. Poblacion"
+                        value={nonMemberAddress}
+                        onChange={(e) => setNonMemberAddress(e.target.value)}
+                        disabled={isSubmitting}
+                        data-testid="non-member-address-input"
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <p className="text-[11px] text-amber-800 dark:text-amber-300/90 leading-relaxed">
+                Non-member borrowers do not hold shares or earn dividends; loan interest they pay flows into the group&apos;s dividend pool.
+              </p>
+            </div>
           ) : (
-            <div className="flex items-center justify-between p-3 rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-800/60">
-              <div className="flex flex-col">
-                <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  {currentUser?.fullName || 'Current Member'}
-                </span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
-                  Member ID: {currentUser?.id || 'N/A'}
-                </span>
-              </div>
-              <Badge variant="emerald" size="sm">
-                Active Member
-              </Badge>
+            <div>
+              <label
+                htmlFor="borrower-select"
+                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+              >
+                Borrower / Member
+              </label>
+              {isTreasurer ? (
+                groupMembers.length === 0 ? (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200 text-xs"
+                    data-testid="no-members-loan-warning"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>No enrolled members in this group yet. Enroll a member first, or switch to Non-Member above.</span>
+                  </div>
+                ) : (
+                  <div>
+                    <select
+                      id="borrower-select"
+                      value={borrowerId}
+                      onChange={(e) => {
+                        setBorrowerId(e.target.value);
+                        setErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.borrowerId;
+                          return next;
+                        });
+                      }}
+                      disabled={isSubmitting}
+                      className={cn(
+                        'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-zinc-300',
+                        errors.borrowerId
+                          ? 'border-rose-300 focus:ring-rose-500'
+                          : 'border-zinc-300 dark:border-zinc-700'
+                      )}
+                      data-testid="borrower-select"
+                    >
+                      {groupMembers.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.fullName} (@{m.username}){m.role === 'treasurer' ? ' · Treasurer' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.borrowerId && (
+                      <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                        {errors.borrowerId}
+                      </p>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div className="flex items-center justify-between p-3 rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-800/60">
+                  <div className="flex flex-col">
+                    <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {currentUser?.fullName || 'Current Member'}
+                    </span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+                      Member ID: {currentUser?.id || 'N/A'}
+                    </span>
+                  </div>
+                  <Badge variant="emerald" size="sm">
+                    Active Member
+                  </Badge>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -828,7 +1118,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                     {creditSummary.blockReason}
                   </p>
                 )}
-                {isTreasurer && members.length > 0 && selectedBorrower?.status !== 'suspended' && (
+                {isTreasurer && !isNonMemberLoan && groupMembers.length > 0 && selectedBorrower?.status !== 'suspended' && (
                   <label
                     className={cn(
                       'mt-2 flex items-start gap-2.5 cursor-pointer select-none rounded-lg border p-2.5 transition-colors',
@@ -861,6 +1151,11 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                     </span>
                   </label>
                 )}
+                {isNonMemberLoan && (
+                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                    Non-member loan: no share capital required; available treasury pool limit applies.
+                  </p>
+                )}
               </div>
             );
           })()}
@@ -871,7 +1166,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-4 space-y-3"
           data-testid="interest-calculation-preview"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-md bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
                 <Calculator className="w-4 h-4" />
@@ -880,10 +1175,57 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                 Live Interest Calculation Preview
               </span>
             </div>
-            <Badge variant="emerald" size="sm" className="font-mono tabular-nums">
-              Fixed Rate: {formatPercent(defaultMonthlyRate)} / mo
-            </Badge>
+            {isTreasurer ? (
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="loan-interest-rate"
+                  className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+                >
+                  Rate:
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="loan-interest-rate"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.5"
+                    min="0.1"
+                    max="100"
+                    value={customInterestRate}
+                    onChange={(e) => {
+                      setCustomInterestRate(e.target.value);
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.interestRate;
+                        return next;
+                      });
+                    }}
+                    disabled={isSubmitting}
+                    data-testid="loan-interest-rate-input"
+                    className={cn(
+                      'w-20 pl-2 pr-6 py-1 text-xs font-mono tabular-nums rounded-md border bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500',
+                      errors.interestRate
+                        ? 'border-rose-400'
+                        : 'border-zinc-300 dark:border-zinc-700'
+                    )}
+                  />
+                  <span className="absolute right-2 text-[11px] font-mono text-zinc-400 pointer-events-none">
+                    %
+                  </span>
+                </div>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">/ mo</span>
+              </div>
+            ) : (
+              <Badge variant="emerald" size="sm" className="font-mono tabular-nums">
+                Fixed Rate: {formatPercent(effectiveMonthlyRate)} / mo
+              </Badge>
+            )}
           </div>
+          {errors.interestRate && (
+            <p className="text-xs text-rose-600 dark:text-rose-400" data-testid="interest-rate-error">
+              {errors.interestRate}
+            </p>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div className="p-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
@@ -897,7 +1239,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
 
             <div className="p-3 rounded-lg bg-white dark:bg-zinc-900 border border-emerald-200/90 dark:border-emerald-800/60">
               <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 uppercase tracking-wider block">
-                Monthly Interest ({formatPercent(defaultMonthlyRate)})
+                Monthly Interest ({formatPercent(effectiveMonthlyRate)})
               </span>
               <span className="text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                 {formatCurrency(monthlyInterest)}
@@ -909,7 +1251,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           <div className="flex items-start gap-2 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed bg-zinc-100/60 dark:bg-zinc-800/60 p-2.5 rounded-lg border border-zinc-200/60 dark:border-zinc-700/60">
             <Info className="w-4 h-4 shrink-0 text-zinc-500 mt-0.5" />
             <span>
-              <strong>Open-ended loan:</strong> pay {formatPercent(defaultMonthlyRate)} monthly interest each cycle; pay down the principal at any time. No fixed maturity date or penalty for early principal repayment.
+              <strong>Open-ended loan:</strong> pay {formatPercent(effectiveMonthlyRate)} monthly interest each cycle; pay down the principal at any time. No fixed maturity date or penalty for early principal repayment.
             </span>
           </div>
 
@@ -1108,7 +1450,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
         )}
 
         {/* Treasurer Direct Disbursement Option */}
-        {isTreasurer && members.length > 0 && (
+        {isTreasurer && (isNonMemberLoan || groupMembers.length > 0) && (
           <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-4 space-y-3">
             <label className="flex items-start gap-2.5 cursor-pointer select-none">
               <input
@@ -1221,7 +1563,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           {/* Collapsible / Scrollable Terms Summary */}
           <div className="p-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 space-y-1.5 max-h-32 overflow-y-auto font-mono">
             <p className="font-semibold text-zinc-900 dark:text-zinc-100">Huluga Community Fund Agreement:</p>
-            <p>1. Fixed monthly interest accrues at {formatPercent(defaultMonthlyRate)} of the outstanding principal balance per cycle.</p>
+            <p>1. Fixed monthly interest accrues at {formatPercent(effectiveMonthlyRate)} of the outstanding principal balance per cycle.</p>
             <p>2. Repayments exceeding monthly interest reduce principal, immediately lowering subsequent interest charges.</p>
             <p>3. Borrowers agree to settle monthly interest on or before due date. Unpaid interest impacts member credit rating.</p>
             <p>4. Cooperative reserves the right to deduct unpaid defaulted balances from the borrower&apos;s share at cycle end (co-maker&apos;s share capital is excluded; only the co-maker&apos;s dividend profit share applies).</p>
