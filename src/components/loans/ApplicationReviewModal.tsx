@@ -16,10 +16,12 @@ import {
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Badge, type BadgeVariant } from '../common/Badge';
+import { PaymentDateField } from '../common/PaymentDateField';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
-import { formatCurrency, formatDate, formatPercent } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatPercent, toISODateString } from '../../utils/formatters';
+import { validatePaymentDate } from '../../utils/shareEntry';
 import { getMemberCreditSummary } from '../../utils/creditLimit';
 import { calculateCreditScore } from '../../utils/creditScore';
 import { CreditScoreBadge } from '../common/CreditScoreBadge';
@@ -57,6 +59,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
   const [reviewNotes, setReviewNotes] = useState<string>('');
   const [disbursementMethod, setDisbursementMethod] = useState<DisbursementMethod>('cash');
   const [disbursementRefNo, setDisbursementRefNo] = useState<string>('');
+  const [disbursementDate, setDisbursementDate] = useState<string>(() => toISODateString(new Date()));
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [activeAction, setActiveAction] = useState<'approve' | 'reject' | 'disburse' | null>(null);
   const [confirmAction, setConfirmAction] = useState<'approve' | 'reject' | 'disburse' | null>(null);
@@ -67,6 +70,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
       setReviewNotes(application.reviewNotes || '');
       setDisbursementMethod('cash');
       setDisbursementRefNo('');
+      setDisbursementDate(toISODateString(new Date()));
       setIsSubmitting(false);
       setActiveAction(null);
       setConfirmAction(null);
@@ -171,6 +175,12 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
       return;
     }
 
+    const dateErr = validatePaymentDate(disbursementDate);
+    if (dateErr) {
+      setActionError(dateErr);
+      return;
+    }
+
     setActionError(null);
     setConfirmAction('disburse');
   };
@@ -259,6 +269,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
       await disburseLoan(application.id, {
         method: disbursementMethod,
         referenceNo: trimmedRef || undefined,
+        loanDate: disbursementDate,
       });
       const methodNote =
         disbursementMethod === 'e-wallet'
@@ -687,6 +698,18 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
                 />
               </div>
             )}
+
+            <PaymentDateField
+              id="review-disbursement-date"
+              label="Loan Start / Disbursement Date"
+              value={disbursementDate}
+              onChange={(val) => {
+                setDisbursementDate(val);
+                setActionError(null);
+              }}
+              error={validatePaymentDate(disbursementDate)}
+              testId="review-disbursement-date-input"
+            />
           </div>
         )}
 

@@ -50,6 +50,7 @@ import {
   validateLoanVoidReason,
 } from '../utils/loanGuards';
 import { validateShareEditReason, validateShareVoidReason } from '../utils/shareRequestGuards';
+import { validatePaymentDate } from '../utils/shareEntry';
 
 export interface SupabaseConfig {
   url?: string;
@@ -1259,13 +1260,17 @@ export class SupabaseAdapter implements DatabaseAdapter {
   }
 
   async createLoanApplication(
-    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
+    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & { appliedDate?: string }
   ): Promise<LoanApplication> {
     if (!Number.isFinite(app.requestedAmount) || app.requestedAmount <= 0) {
       throw new Error('Requested loan amount must be greater than 0.');
     }
+    if (app.appliedDate) {
+      const dateErr = validatePaymentDate(app.appliedDate);
+      if (dateErr) throw new Error(dateErr);
+    }
     const client = this.getClient();
-    const todayStr = new Date().toISOString().split('T')[0];
+    const appliedDateStr = app.appliedDate || toISODateString(new Date());
     const row = {
       borrower_id: app.borrowerId,
       borrower_name: app.borrowerName,
@@ -1273,7 +1278,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       purpose: app.purpose,
       monthly_interest_rate: app.monthlyInterestRate ?? 5.0,
       status: 'pending',
-      applied_date: todayStr,
+      applied_date: appliedDateStr,
       co_maker_required: Boolean(app.coMakerRequired),
       co_maker_id: app.coMakerId ?? null,
       co_maker_name: app.coMakerName ?? null,
@@ -1396,12 +1401,16 @@ export class SupabaseAdapter implements DatabaseAdapter {
   async disburseLoan(
     applicationId: string,
     recordedBy: string,
-    options?: { method: 'cash' | 'e-wallet'; referenceNo?: string }
+    options?: { method: 'cash' | 'e-wallet'; referenceNo?: string; loanDate?: string }
   ): Promise<Loan> {
     const method = options?.method ?? 'cash';
     const refNo = options?.referenceNo?.trim();
     if (method === 'e-wallet' && !refNo) {
       throw new Error('Reference number is required for E-Wallet disbursements.');
+    }
+    if (options?.loanDate) {
+      const dateErr = validatePaymentDate(options.loanDate);
+      if (dateErr) throw new Error(dateErr);
     }
 
     const client = this.getClient();
@@ -1442,7 +1451,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
     }
 
     // 3. Create Loan
-    const todayStr = toISODateString(new Date());
+    const startDateStr = options?.loanDate || toISODateString(new Date());
     const methodLabel = method === 'e-wallet' ? 'E-Wallet' : 'Cash';
     const noteSuffix =
       method === 'e-wallet' ? ` [E-Wallet Ref: ${refNo}]` : ' [Cash]';
@@ -1453,7 +1462,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       borrower_name: app.borrowerName,
       principal_amount: app.requestedAmount,
       monthly_interest_rate: app.monthlyInterestRate ?? 5.0,
-      start_date: todayStr,
+      start_date: startDateStr,
       status: 'active',
       principal_paid: 0,
       interest_paid: 0,
@@ -1489,7 +1498,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
         memberName: app.borrowerName,
         recordedBy,
         description: `Loan disbursement (${methodLabel}): ${app.borrowerName} (${app.purpose})`,
-        date: todayStr,
+        date: startDateStr,
         referenceNo: refNo || `DISB-${newLoan.id.slice(-4).toUpperCase()}`,
         groupId: newLoan.groupId ?? (appData as any).group_id ?? (options as any)?.groupId ?? undefined,
       } as any);

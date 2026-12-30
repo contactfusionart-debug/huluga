@@ -90,7 +90,9 @@ export interface DatabaseAdapter {
 
   // Loan applications
   getLoanApplications(): Promise<LoanApplication[]>;
-  createLoanApplication(app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>): Promise<LoanApplication>;
+  createLoanApplication(
+    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & { appliedDate?: string }
+  ): Promise<LoanApplication>;
   updateApplicationStatus(
     id: string,
     status: ApplicationStatus,

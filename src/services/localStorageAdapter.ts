@@ -750,7 +750,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
   }
 
   async createLoanApplication(
-    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
+    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & { appliedDate?: string }
   ): Promise<LoanApplication> {
     if (!Number.isFinite(app.requestedAmount) || app.requestedAmount <= 0) {
       throw new Error('Requested loan amount must be greater than 0.');
@@ -760,7 +760,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       ...app,
       id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       status: 'pending',
-      appliedDate: toISODateString(new Date()),
+      appliedDate: app.appliedDate || toISODateString(new Date()),
     };
     apps.push(newApp);
     this.storage.setItem(STORAGE_KEYS.APPLICATIONS, JSON.stringify(apps));
@@ -818,12 +818,16 @@ export class LocalStorageAdapter implements DatabaseAdapter {
   async disburseLoan(
     applicationId: string,
     recordedBy: string,
-    options?: { method: 'cash' | 'e-wallet'; referenceNo?: string }
+    options?: { method: 'cash' | 'e-wallet'; referenceNo?: string; loanDate?: string }
   ): Promise<Loan> {
     const method = options?.method ?? 'cash';
     const refNo = options?.referenceNo?.trim();
     if (method === 'e-wallet' && !refNo) {
       throw new Error('Reference number is required for E-Wallet disbursements.');
+    }
+    if (options?.loanDate) {
+      const dateErr = validatePaymentDate(options.loanDate);
+      if (dateErr) throw new Error(dateErr);
     }
 
     const apps = await this.getLoanApplications();
@@ -843,7 +847,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     app.status = 'disbursed';
     this.storage.setItem(STORAGE_KEYS.APPLICATIONS, JSON.stringify(apps));
 
-    const todayStr = toISODateString(new Date());
+    const startDateStr = options?.loanDate || toISODateString(new Date());
     const methodLabel = method === 'e-wallet' ? 'E-Wallet' : 'Cash';
     const noteSuffix =
       method === 'e-wallet' ? ` [E-Wallet Ref: ${refNo}]` : ' [Cash]';
@@ -856,7 +860,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       borrowerName: app.borrowerName,
       principalAmount: app.requestedAmount,
       monthlyInterestRate: app.monthlyInterestRate ?? 5.0,
-      startDate: todayStr,
+      startDate: startDateStr,
       status: 'active',
       principalPaid: 0,
       interestPaid: 0,
@@ -878,7 +882,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       memberName: app.borrowerName,
       recordedBy,
       description: `Loan disbursement (${methodLabel}): ${app.borrowerName} (${app.purpose})`,
-      date: todayStr,
+      date: startDateStr,
       referenceNo: refNo || `DISB-${newLoan.id.slice(-4).toUpperCase()}`,
       groupId: newLoan.groupId,
     } as any);

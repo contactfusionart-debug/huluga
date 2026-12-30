@@ -126,7 +126,7 @@ export interface DataContextValue {
     paymentDate?: string;
   }) => Promise<ShareRequest>;
   createLoanApplication: (
-    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
+    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & { appliedDate?: string }
   ) => Promise<LoanApplication>;
   updateApplicationStatus: (
     id: string,
@@ -842,10 +842,14 @@ export const DataProvider: React.FC<DataProviderProps> = ({
 
   const createLoanApplication = useCallback(
     async (
-      app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'>
+      app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & { appliedDate?: string }
     ): Promise<LoanApplication> => {
       setError(null);
       try {
+        if (app.appliedDate) {
+          const dateErr = validatePaymentDate(app.appliedDate);
+          if (dateErr) throw new Error(dateErr);
+        }
         const borrower = members.find((m) => m.id === app.borrowerId);
         const creditSummary = getMemberCreditSummary(
           borrower,

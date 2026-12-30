@@ -364,5 +364,56 @@ describe('Loan Management & Repayment Ledger Feature', () => {
       );
       expect(disb).toBeDefined();
     });
+
+    it('allows treasurer to opt out of co-maker requirement and manually set a custom loan date', async () => {
+      renderLoansPage(mockTreasurer);
+
+      fireEvent.click(await screen.findByTestId('new-loan-button'));
+      expect(await screen.findByRole('heading', { name: 'Register & Disburse Loan' })).toBeDefined();
+
+      // Choose Ana Reyes (user-3) and enter ₱25,000 (>= ₱20,000 co-maker threshold)
+      fireEvent.change(screen.getByTestId('borrower-select'), { target: { value: 'user-3' } });
+      fireEvent.change(screen.getByTestId('loan-amount-input'), { target: { value: '25000' } });
+      fireEvent.change(screen.getByTestId('loan-purpose-input'), {
+        target: { value: 'Backdated store renovation loan' },
+      });
+
+      // Co-maker section appears with treasurer bypass checkbox
+      expect(await screen.findByTestId('co-maker-section')).toBeDefined();
+      expect(screen.getByTestId('co-maker-select')).toBeDefined();
+
+      // Treasurer opts out of co-maker requirement
+      fireEvent.click(screen.getByTestId('treasurer-waive-comaker-checkbox'));
+      expect(screen.queryByTestId('co-maker-select')).toBeNull();
+
+      // Manually set the loan date to a past date
+      const dateInput = screen.getByTestId('loan-date-input');
+      fireEvent.change(dateInput, { target: { value: '2026-11-15' } });
+
+      // Submit & disburse immediately without a co-maker
+      fireEvent.click(screen.getByTestId('submit-loan-application-button'));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('heading', { name: 'Register & Disburse Loan' })).toBeNull();
+      });
+
+      const loans = await adapter.getLoans();
+      const anaLoan = loans.find((l) => l.borrowerId === 'user-3' && l.principalAmount === 25000);
+      expect(anaLoan).toBeDefined();
+      expect(anaLoan?.startDate).toBe('2026-11-15');
+      expect(anaLoan?.coMakerId).toBeUndefined();
+
+      const apps = await adapter.getLoanApplications();
+      const anaApp = apps.find((a) => a.id === anaLoan?.applicationId);
+      expect(anaApp?.appliedDate).toBe('2026-11-15');
+      expect(anaApp?.coMakerRequired).toBe(false);
+
+      const entries = await adapter.getFundEntries();
+      const disb = entries.find(
+        (e) => e.type === 'loan_disbursement' && e.memberId === 'user-3' && e.amount === 25000
+      );
+      expect(disb).toBeDefined();
+      expect(disb?.date).toBe('2026-11-15');
+    });
   });
 });

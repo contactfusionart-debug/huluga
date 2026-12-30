@@ -226,6 +226,8 @@ export type DisbursementMethod = 'cash' | 'e-wallet';
 export interface DisbursementOptions {
   method: DisbursementMethod;
   referenceNo?: string;
+  /** Optional loan start/disbursement date (YYYY-MM-DD). Defaults to today. */
+  loanDate?: string;
 }
 
 export interface Loan {

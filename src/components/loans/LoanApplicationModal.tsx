@@ -3,10 +3,12 @@ import { Calculator, Info, AlertCircle, FileText, ShieldCheck, Banknote, Smartph
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
+import { PaymentDateField } from '../common/PaymentDateField';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
-import { formatCurrency, formatPercent } from '../../utils/formatters';
+import { formatCurrency, formatPercent, toISODateString } from '../../utils/formatters';
+import { validatePaymentDate } from '../../utils/shareEntry';
 import { getMemberCreditSummary } from '../../utils/creditLimit';
 import { getEligibleCoMakers, isCoMakerRequired } from '../../utils/coMaker';
 import type { DisbursementMethod, LoanApplication } from '../../types';
@@ -36,6 +38,8 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const [amount, setAmount] = useState<string>('');
   const [purpose, setPurpose] = useState<string>('');
   const [coMakerId, setCoMakerId] = useState<string>('');
+  const [waiveCoMaker, setWaiveCoMaker] = useState<boolean>(false);
+  const [loanDate, setLoanDate] = useState<string>(() => toISODateString(new Date()));
   const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
   const [acceptedPolicy, setAcceptedPolicy] = useState<boolean>(false);
   const [disburseNow, setDisburseNow] = useState<boolean>(false);
@@ -75,6 +79,8 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
       setAmount('');
       setPurpose('');
       setCoMakerId('');
+      setWaiveCoMaker(false);
+      setLoanDate(toISODateString(new Date()));
       setAcceptedTerms(Boolean(isTreasurer && defaultDisburseNow));
       setAcceptedPolicy(Boolean(isTreasurer && defaultDisburseNow));
       setDisburseNow(Boolean(isTreasurer && defaultDisburseNow));
@@ -118,9 +124,12 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     return Math.round(parsedAmount * (defaultMonthlyRate / 100) * 100) / 100;
   }, [parsedAmount, defaultMonthlyRate]);
 
-  const isCoMakerNeeded = useMemo(() => {
+  const isCoMakerTriggered = useMemo(() => {
     return isCoMakerRequired(parsedAmount, coMakerThreshold);
   }, [parsedAmount, coMakerThreshold]);
+
+  // Treasurer can opt out / waive the co-maker requirement for a loan
+  const isCoMakerNeeded = isCoMakerTriggered && !(isTreasurer && waiveCoMaker);
 
   const eligibleCoMakers = useMemo(() => {
     return getEligibleCoMakers(
@@ -158,6 +167,13 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
       newErrors.purpose = 'Loan purpose is required';
     } else if (purpose.trim().length < 5) {
       newErrors.purpose = 'Please provide a detailed purpose (at least 5 characters)';
+    }
+
+    if (isTreasurer) {
+      const dateErr = validatePaymentDate(loanDate);
+      if (dateErr) {
+        newErrors.loanDate = dateErr;
+      }
     }
 
     if (isCoMakerNeeded) {
@@ -211,6 +227,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
         coMakerId: isCoMakerNeeded ? coMakerId : undefined,
         coMakerName: isCoMakerNeeded ? (selectedCoMaker?.fullName || selectedCoMaker?.username) : undefined,
         coMakerStatus: isCoMakerNeeded ? 'pending' : 'none',
+        appliedDate: isTreasurer ? loanDate : undefined,
       });
 
       if (isTreasurer && disburseNow && !isCoMakerNeeded) {
@@ -218,6 +235,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           await disburseLoan(created.id, {
             method: disbursementMethod,
             referenceNo: disbursementRefNo.trim() || undefined,
+            loanDate,
           });
           showToast(
             `Loan of ${formatCurrency(numAmount)} registered and disbursed to ${borrowerName}.`,
@@ -572,6 +590,25 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           </div>
         </div>
 
+        {/* Loan Date (Treasurer can choose today or a past date) */}
+        {isTreasurer && (
+          <PaymentDateField
+            id="loan-date"
+            label="Loan Date"
+            value={loanDate}
+            onChange={(val) => {
+              setLoanDate(val);
+              setErrors((prev) => {
+                const next = { ...prev };
+                delete next.loanDate;
+                return next;
+              });
+            }}
+            error={errors.loanDate || validatePaymentDate(loanDate)}
+            testId="loan-date-input"
+          />
+        )}
+
         {/* Purpose Field */}
         <div>
           <label
@@ -610,73 +647,131 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
         </div>
 
         {/* Co-Maker Guarantee Requirement for High-Value Loans */}
-        {isCoMakerNeeded && (
+        {isCoMakerTriggered && (
           <div
-            className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/20 p-4 space-y-3"
+            className={cn(
+              'rounded-xl border p-4 space-y-3',
+              isTreasurer && waiveCoMaker
+                ? 'border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-800/40'
+                : 'border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/20'
+            )}
             data-testid="co-maker-section"
           >
             <div className="flex items-start gap-2.5">
-              <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <ShieldCheck
+                className={cn(
+                  'w-5 h-5 shrink-0 mt-0.5',
+                  isTreasurer && waiveCoMaker
+                    ? 'text-zinc-500 dark:text-zinc-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                )}
+              />
               <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-900 dark:text-amber-300">
-                  Co-Maker Guarantee Required (Loans &ge; {formatCurrency(coMakerThreshold)})
+                <h4
+                  className={cn(
+                    'text-xs font-semibold uppercase tracking-wider',
+                    isTreasurer && waiveCoMaker
+                      ? 'text-zinc-700 dark:text-zinc-300'
+                      : 'text-amber-900 dark:text-amber-300'
+                  )}
+                >
+                  Co-Maker Guarantee {isTreasurer && waiveCoMaker ? '(Waived by Treasurer)' : `Required (Loans ≥ ${formatCurrency(coMakerThreshold)})`}
                 </h4>
-                <p className="text-xs text-amber-800 dark:text-amber-400/90 mt-0.5 leading-relaxed">
-                  High-value loans require an active co-maker with at least 1 paid-up share (₱5,000) and no overdue loans. Your nominated co-maker must digitally accept joint liability in their Member Dashboard before this loan can be approved.
+                <p
+                  className={cn(
+                    'text-xs mt-0.5 leading-relaxed',
+                    isTreasurer && waiveCoMaker
+                      ? 'text-zinc-600 dark:text-zinc-400'
+                      : 'text-amber-800 dark:text-amber-400/90'
+                  )}
+                >
+                  {isTreasurer && waiveCoMaker
+                    ? 'Co-maker requirement has been opted out by the Treasurer for this loan. No guarantor endorsement is required.'
+                    : 'High-value loans require an active co-maker with at least 1 paid-up share (₱5,000) and no overdue loans. Your nominated co-maker must digitally accept joint liability in their Member Dashboard before this loan can be approved.'}
                 </p>
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="co-maker-select"
-                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
-              >
-                Select Co-Maker / Guarantor <span className="text-rose-500">*</span>
+            {isTreasurer && (
+              <label className="flex items-start gap-2.5 cursor-pointer select-none rounded-lg border border-zinc-200/80 dark:border-zinc-700/80 bg-white/80 dark:bg-zinc-900/60 p-2.5">
+                <input
+                  type="checkbox"
+                  checked={waiveCoMaker}
+                  disabled={isSubmitting}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setWaiveCoMaker(checked);
+                    if (checked) {
+                      setCoMakerId('');
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.coMaker;
+                        return next;
+                      });
+                    }
+                  }}
+                  data-testid="treasurer-waive-comaker-checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-zinc-300 dark:border-zinc-700 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+                <span className="text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+                  <strong className="text-zinc-900 dark:text-zinc-100">Treasurer override: Do not require a co-maker</strong>{' '}
+                  (opt out of guarantor requirement for this loan).
+                </span>
               </label>
-              <select
-                id="co-maker-select"
-                data-testid="co-maker-select"
-                value={coMakerId}
-                onChange={(e) => {
-                  setCoMakerId(e.target.value);
-                  setErrors((prev) => {
-                    const next = { ...prev };
-                    delete next.coMaker;
-                    return next;
-                  });
-                }}
-                disabled={isSubmitting}
-                className={cn(
-                  'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-zinc-300',
-                  errors.coMaker
-                    ? 'border-rose-300 focus:ring-rose-500'
-                    : 'border-zinc-300 dark:border-zinc-700'
-                )}
-              >
-                <option value="">-- Choose an eligible co-maker --</option>
-                {eligibleCoMakers.map((cand) => (
-                  <option
-                    key={cand.member.id}
-                    value={cand.member.id}
-                    disabled={!cand.isEligible}
-                  >
-                    {cand.member.fullName || cand.member.username}{' '}
-                    {cand.isEligible
-                      ? `(${formatCurrency(cand.paidUpCapital)} shares • Good Standing)`
-                      : `(Ineligible: ${cand.reasons[0]})`}
-                  </option>
-                ))}
-              </select>
-              {errors.coMaker && (
-                <p
-                  className="mt-1 text-xs text-rose-600 dark:text-rose-400"
-                  data-testid="co-maker-error"
+            )}
+
+            {isCoMakerNeeded && (
+              <div>
+                <label
+                  htmlFor="co-maker-select"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
                 >
-                  {errors.coMaker}
-                </p>
-              )}
-            </div>
+                  Select Co-Maker / Guarantor <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  id="co-maker-select"
+                  data-testid="co-maker-select"
+                  value={coMakerId}
+                  onChange={(e) => {
+                    setCoMakerId(e.target.value);
+                    setErrors((prev) => {
+                      const next = { ...prev };
+                      delete next.coMaker;
+                      return next;
+                    });
+                  }}
+                  disabled={isSubmitting}
+                  className={cn(
+                    'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 transition-colors focus:outline-none focus:ring-2 focus:ring-zinc-950 dark:focus:ring-zinc-300',
+                    errors.coMaker
+                      ? 'border-rose-300 focus:ring-rose-500'
+                      : 'border-zinc-300 dark:border-zinc-700'
+                  )}
+                >
+                  <option value="">-- Choose an eligible co-maker --</option>
+                  {eligibleCoMakers.map((cand) => (
+                    <option
+                      key={cand.member.id}
+                      value={cand.member.id}
+                      disabled={!cand.isEligible}
+                    >
+                      {cand.member.fullName || cand.member.username}{' '}
+                      {cand.isEligible
+                        ? `(${formatCurrency(cand.paidUpCapital)} shares • Good Standing)`
+                        : `(Ineligible: ${cand.reasons[0]})`}
+                    </option>
+                  ))}
+                </select>
+                {errors.coMaker && (
+                  <p
+                    className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                    data-testid="co-maker-error"
+                  >
+                    {errors.coMaker}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
 
