@@ -314,4 +314,55 @@ describe('Loan Management & Repayment Ledger Feature', () => {
       fireEvent.click(screen.getByTestId('close-ledger-button'));
     });
   });
+
+  describe('Treasurer Creating / Registering Loans Directly', () => {
+    it('allows a treasurer (including an external account-level treasurer) to register and disburse a loan from LoansPage', async () => {
+      // Simulate a super-admin-promoted treasurer whose own profile is not in the group's members list
+      const externalTreasurer: UserProfile = {
+        id: 'external-treasurer-id',
+        username: 'group_owner',
+        fullName: 'Group Owner Treasurer',
+        role: 'treasurer',
+        joinedDate: '2026-01-01',
+        status: 'active',
+      };
+
+      renderLoansPage(externalTreasurer);
+
+      const newLoanBtn = await screen.findByTestId('new-loan-button');
+      fireEvent.click(newLoanBtn);
+
+      expect(await screen.findByRole('heading', { name: 'Register & Disburse Loan' })).toBeDefined();
+
+      // Borrower select should default to an actual group member (not external-treasurer-id)
+      const borrowerSelect = screen.getByTestId('borrower-select') as HTMLSelectElement;
+      expect(borrowerSelect.value).not.toBe('external-treasurer-id');
+      expect(borrowerSelect.value).toBe('user-1');
+
+      // Pick Ana Reyes (user-3) and disburse ₱5,000 via Cash
+      fireEvent.change(borrowerSelect, { target: { value: 'user-3' } });
+      fireEvent.change(screen.getByTestId('loan-amount-input'), { target: { value: '5000' } });
+      fireEvent.change(screen.getByTestId('loan-purpose-input'), {
+        target: { value: 'Working capital for grocery stall' },
+      });
+
+      fireEvent.click(screen.getByTestId('submit-loan-application-button'));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('heading', { name: 'Register & Disburse Loan' })).toBeNull();
+      });
+
+      const loans = await adapter.getLoans();
+      const anaLoan = loans.find((l) => l.borrowerId === 'user-3');
+      expect(anaLoan).toBeDefined();
+      expect(anaLoan?.status).toBe('active');
+      expect(anaLoan?.principalAmount).toBe(5000);
+
+      const fundEntries = await adapter.getFundEntries();
+      const disb = fundEntries.find(
+        (e) => e.type === 'loan_disbursement' && e.memberId === 'user-3' && e.amount === 5000
+      );
+      expect(disb).toBeDefined();
+    });
+  });
 });

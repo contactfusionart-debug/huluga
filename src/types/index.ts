@@ -145,6 +145,7 @@ export type ShareRequestType = 'paid' | 'committed';
 export type AnnouncementCategory = 'info' | 'important' | 'payment';
 
 export interface Announcement {
+  groupId?: string;
   id: string;
   title: string;
   message: string;

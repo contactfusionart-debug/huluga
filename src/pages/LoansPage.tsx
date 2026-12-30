@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   HandCoins,
+  Plus,
   Search,
   Coins,
   Percent,
@@ -11,9 +12,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
+import { Button } from '../components/common/Button';
 import { StatCard } from '../components/common/StatCard';
 import { EmptyState } from '../components/common/EmptyState';
 import { LoanCard } from '../components/loans/LoanCard';
+import { LoanApplicationModal } from '../components/loans/LoanApplicationModal';
 import { RecordPaymentModal } from '../components/loans/RecordPaymentModal';
 import { LoanLedgerView } from '../components/loans/LoanLedgerView';
 import { EditLoanModal } from '../components/loans/EditLoanModal';
@@ -43,6 +46,7 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
   const [voidingLoan, setVoidingLoan] = useState<Loan | null>(null);
   const [isRecordPaymentModalOpen, setIsRecordPaymentModalOpen] = useState<boolean>(false);
   const [isLedgerModalOpen, setIsLedgerModalOpen] = useState<boolean>(false);
+  const [isNewLoanModalOpen, setIsNewLoanModalOpen] = useState<boolean>(false);
 
   const scopedLoans = loans;
 
@@ -128,6 +132,17 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
             Manage member loan portfolios with automatic {rateLabel} monthly interest calculations and waterfall repayment tracking.
           </p>
         </div>
+        {isTreasurer && (
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => setIsNewLoanModalOpen(true)}
+            icon={<Plus className="w-4 h-4" />}
+            data-testid="new-loan-button"
+          >
+            New Loan
+          </Button>
+        )}
       </div>
 
       {/* Portfolio Overview Stat Cards */}
@@ -309,6 +324,13 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
 
       <EditLoanModal loan={editingLoan} onClose={() => setEditingLoan(null)} />
       <VoidLoanModal loan={voidingLoan} onClose={() => setVoidingLoan(null)} />
+
+      {/* Treasurer New / Direct Loan Modal */}
+      <LoanApplicationModal
+        isOpen={isNewLoanModalOpen}
+        onClose={() => setIsNewLoanModalOpen(false)}
+        defaultDisburseNow
+      />
     </div>
   );
 };

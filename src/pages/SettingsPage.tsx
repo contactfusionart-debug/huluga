@@ -121,16 +121,12 @@ export const SettingsPage: React.FC = () => {
         treasurerFeePercent: g.treasurerFeePercent ?? settings?.treasurerFeePercent,
         customDividendFees: g.customDividendFees ?? settings?.customDividendFees,
       } : g);
+      // Save the policy on this group's entry only; never overwrite the shared
+      // top-level app_settings values that other groups could inherit.
       await updateSettings({
-        organizationName: cleanName,
-        currencySymbol: cleanCurrency,
-        defaultMonthlyInterestRate: rate,
-        shareValue: sValue,
-        memberLoanLimit: limit,
-        coMakerLoanThreshold: coThreshold,
         activeGroupId: active?.id || activeGroupId,
         groups: nextGroups,
-      });
+      } as any);
       setGroups(nextGroups);
       const uid = (currentUser as any)?.authUserId || currentUser?.id;
       const gid = active?.id || activeGroupId;

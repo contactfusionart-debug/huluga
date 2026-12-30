@@ -332,12 +332,48 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
     });
   });
 
-  describe('Member Invite Flow (replaces manual enrollment)', () => {
-    it('shows Invite Member button (invite-link flow) instead of manual enrollment', async () => {
+  describe('Treasurer Member Enrollment & Invite Flow', () => {
+    it('shows both Enroll Member and Invite Member buttons for treasurers and enrolls a member with paid shares', async () => {
       renderMembersPage(mockTreasurer);
+
       const inviteBtn = await screen.findByTestId('invite-member-button');
       expect(inviteBtn.textContent).toContain('Invite Member');
+
+      const enrollBtn = screen.getByTestId('enroll-member-button');
+      expect(enrollBtn.textContent).toContain('Enroll Member');
+
+      // Open the enrollment modal and enroll a new member
+      fireEvent.click(enrollBtn);
+      expect(await screen.findByText('Enroll New Member')).toBeDefined();
+
+      fireEvent.change(screen.getByTestId('enroll-firstname-input'), { target: { value: 'Elena' } });
+      fireEvent.change(screen.getByTestId('enroll-lastname-input'), { target: { value: 'Bautista' } });
+      fireEvent.change(screen.getByTestId('enroll-shares-input'), { target: { value: '2' } });
+
+      fireEvent.click(screen.getByTestId('submit-enroll-member'));
+
+      await waitFor(() => {
+        expect(screen.queryByText('Enroll New Member')).toBeNull();
+      });
+
+      expect(await screen.findByText('Elena Bautista')).toBeDefined();
+
+      const profiles = await adapter.getProfiles();
+      const elena = profiles.find((p) => p.fullName === 'Elena Bautista');
+      expect(elena).toBeDefined();
+      expect(elena?.role).toBe('member');
+
+      const entries = await adapter.getFundEntries();
+      const contrib = entries.find((e) => e.memberId === elena?.id && e.type === 'contribution');
+      expect(contrib).toBeDefined();
+      expect(contrib?.sharesCount).toBe(2);
+    });
+
+    it('hides Enroll Member and Invite Member buttons for regular members', async () => {
+      renderMembersPage(mockMemberJuan);
+      await screen.findByText('Member Directory');
       expect(screen.queryByTestId('enroll-member-button')).toBeNull();
+      expect(screen.queryByTestId('invite-member-button')).toBeNull();
     });
   });
 

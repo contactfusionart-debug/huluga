@@ -21,6 +21,7 @@ import type {
   LoanPaymentVoidInput,
   AppSettings,
   DisbursementOptions,
+  HulugaGroup,
 } from '../types';
 
 export interface DatabaseAdapter {
@@ -121,15 +122,19 @@ export interface DatabaseAdapter {
   getSettings(): Promise<AppSettings>;
   updateSettings(settings: Partial<AppSettings>): Promise<AppSettings>;
 
-  // Cooperative announcements / notice board
+  // Cooperative announcements / notice board (scoped to the active group)
   getAnnouncements?(): Promise<Announcement[]>;
   createAnnouncement?(input: {
     title: string;
     message: string;
     category: AnnouncementCategory;
     createdBy: string;
+    groupId?: string;
   }): Promise<Announcement>;
   deleteAnnouncement?(id: string): Promise<void>;
+
+  /** Groups visible to the signed-in account (Supabase `groups` table). Optional. */
+  getGroups?(): Promise<HulugaGroup[]>;
 
   // Mock / Reset
   resetToMockData(): Promise<void>;

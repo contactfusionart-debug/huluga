@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import {
   Users,
   UserPlus,
+  Link2,
   Search,
   HandCoins,
   Wallet,
@@ -31,6 +32,7 @@ import {
 } from '../components/common/Table';
 import { MemberCard, getInitials } from '../components/members/MemberCard';
 import { MemberDetailModal } from '../components/members/MemberDetailModal';
+import { EnrollMemberModal } from '../components/members/EnrollMemberModal';
 import { useNavigate } from 'react-router-dom';
 import { calculateLoanSummary } from '../services/interestEngine';
 import { getMemberDueStatus, type MemberDueStatus } from '../utils/paymentAlerts';
@@ -54,16 +56,17 @@ export type MemberRoleTab = 'all' | 'treasurer' | 'member';
 
 export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   const { isTreasurer } = useAuth();
-  const { members, fundEntries, loans, settings } = useData();
+  const { members, fundEntries, loans, settings, dataSource } = useData();
   const shareValue = settings?.shareValue || DEFAULT_SHARE_VALUE;
   const currency = settings?.currencySymbol || '₱';
+  const needsGroupSetup = dataSource === 'supabase' && !settings?.activeGroupId;
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [roleTab, setRoleTab] = useState<MemberRoleTab>('all');
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
   const [selectedMember, setSelectedMember] = useState<UserProfile | null>(null);
+  const [isEnrollModalOpen, setIsEnrollModalOpen] = useState<boolean>(false);
   const navigate = useNavigate();
-  const [showUnverified, setShowUnverified] = useState(false);
 
   const memberMetricsMap = useMemo(() => {
     const map = new Map<
@@ -156,7 +159,6 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   const regularMembersCount = totalMembers - treasurersCount;
 
   // Filter members by role tab and search query
-  const hasAuthLinkedMembers = members.some((m) => (m as any).authUserId);
   const filteredMembers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase().replace(/^@/, '');
 
@@ -175,7 +177,7 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
       const matchUsername = m.username.toLowerCase().includes(query);
       return matchName || matchUsername;
     });
-  }, [members, roleTab, searchQuery, showUnverified, hasAuthLinkedMembers]);
+  }, [members, roleTab, searchQuery]);
 
   return (
     <div className={cn('space-y-6', className)} data-testid="members-page">
@@ -197,20 +199,44 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
             <span className="font-mono tabular-nums font-medium">{totalMembers} Members Enrolled</span>
           </div>
-          <button type="button" onClick={() => setShowUnverified(v => !v)} className="text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 underline underline-offset-2">
-            {showUnverified ? 'Hide not signed in' : 'Show not signed in'}
-          </button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => navigate('/my-groups')}
-            icon={<UserPlus className="w-4 h-4" />}
-            data-testid="invite-member-button"
-          >
-            Invite Member
-          </Button>
+          {isTreasurer && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/my-groups')}
+                icon={<Link2 className="w-4 h-4" />}
+                data-testid="invite-member-button"
+              >
+                Invite Member
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setIsEnrollModalOpen(true)}
+                disabled={needsGroupSetup}
+                title={needsGroupSetup ? 'Create a group in My Groups first' : undefined}
+                icon={<UserPlus className="w-4 h-4" />}
+                data-testid="enroll-member-button"
+              >
+                Enroll Member
+              </Button>
+            </>
+          )}
         </div>
       </div>
+
+      {needsGroupSetup && isTreasurer && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>Create or select your active Huluga group before enrolling members.</span>
+          </div>
+          <Button variant="primary" size="sm" onClick={() => navigate('/my-groups')}>
+            Go to My Groups
+          </Button>
+        </div>
+      )}
 
       {/* Summary Stats Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -569,7 +595,11 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
         onClose={() => setSelectedMember(null)}
       />
 
-
+      {/* Treasurer Enroll Member Modal */}
+      <EnrollMemberModal
+        isOpen={isEnrollModalOpen}
+        onClose={() => setIsEnrollModalOpen(false)}
+      />
     </div>
   );
 };

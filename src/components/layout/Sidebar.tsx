@@ -47,6 +47,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   { name: 'Analytics', to: '/analytics', icon: BarChart3, treasurerOnly: true },
   { name: 'My Groups', to: '/my-groups', icon: Users, treasurerOnly: true },
   { name: 'Downloads', to: '/downloads', icon: FileDown },
+  { name: 'Switch Group', to: '/select-group', icon: Users },
   { name: 'Settings', to: '/settings', icon: Settings, treasurerNotice: true, treasurerOnly: true },
 ];
 

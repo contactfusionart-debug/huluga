@@ -8,6 +8,7 @@ import {
 } from '../services/supabaseAdapter';
 import { loadOwnProfile } from '../services/ownProfile';
 import { toISODateString } from '../utils/formatters';
+import { getPendingInvite, rememberPendingInviteFromLocation } from '../utils/pendingInvite';
 
 export const ACTIVE_USER_STORAGE_KEY = 'huluga_active_user';
 export const SUPER_ADMIN_EMAIL = 'nftxpecialist@gmail.com';
@@ -139,11 +140,33 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
     const hydrateSupabaseSession = async (userId: string, fallbackEmail?: string, meta?: Record<string, any>) => {
       try {
         setAuthEmail(fallbackEmail?.trim().toLowerCase() || null);
+        const pendingInvite = getPendingInvite();
         const profileData = await loadOwnProfile(client, userId);
 
         if (!active) return;
 
-        if (profileData) {
+        if (!profileData && pendingInvite) {
+          // Invitee signed in with Google but has no profile yet. Keep a lightweight
+          // session identity so the invite page can call claim_group_invite, and do
+          // not auto-enrol this account into any group.
+          const inviteUsername =
+            meta?.username ||
+            (fallbackEmail ? fallbackEmail.split('@')[0] : `user_${userId.slice(0, 8)}`);
+          const inviteEmail = fallbackEmail?.trim().toLowerCase() || undefined;
+          const inviteProfile: UserProfile = sanitizeUserForSession({
+            id: userId,
+            authUserId: userId,
+            email: inviteEmail,
+            username: inviteUsername,
+            fullName: meta?.full_name || meta?.name || inviteUsername,
+            role: 'member',
+            joinedDate: toISODateString(new Date()),
+            status: 'active',
+            avatarUrl: meta?.avatar_url || undefined,
+          });
+          setCurrentUser(inviteProfile);
+          persistActiveUser(inviteProfile);
+        } else if (profileData) {
           if (profileData.status === 'suspended') {
             void client.auth.signOut();
             setCurrentUser(null);
@@ -599,6 +622,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
       try {
         const client = getSharedSupabaseClient();
         if (client) {
+          // Preserve an invite link across the OAuth redirect: the hash fragment
+          // (#/invite/<token>) is not sent to Google, so keep it in localStorage.
+          if (typeof window !== 'undefined') {
+            rememberPendingInviteFromLocation();
+          }
           const redirectTo =
             typeof window !== 'undefined'
               ? `${window.location.origin}${window.location.pathname}`
@@ -709,11 +737,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialUse
               if (authErr) {
                 return { success: false, error: authErr.message };
               }
-              // Clear temporary generated_password once the member sets a real Supabase Auth password
+              // Clear temporary credentials once the member sets a real Supabase Auth password
               await client
                 .from('profiles')
                 .update({ generated_password: null })
                 .eq('id', currentUser.id);
+              try {
+                await client.from('member_credentials').delete().eq('profile_id', currentUser.id);
+              } catch {
+                // credentials table may not exist yet on older deployments
+              }
             } else {
               const { error: rpcErr } = await client.rpc('member_change_password', {
                 p_profile_id: currentUser.id,

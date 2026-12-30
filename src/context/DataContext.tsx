@@ -232,16 +232,32 @@ export const DataProvider: React.FC<DataProviderProps> = ({
   }, [initialAdapter, dataSource]);
 
   const resolveActiveGroupId = useCallback(() => {
+    const DEFAULT_GROUP_ID = '00000000-0000-0000-0000-000000000001';
     const userKey = (currentUser as any)?.authUserId || currentUser?.id;
-    let gid = (settings as any)?.activeGroupId || '00000000-0000-0000-0000-000000000001';
+    const isSupabaseBacked =
+      adapterRef.current === supabaseAdapter || dataSource === 'supabase';
+    const knownGroups: any[] = Array.isArray((settings as any)?.groups)
+      ? ((settings as any).groups as any[])
+      : [];
+    const hasKnownGroups = knownGroups.length > 0;
+    const isKnown = (id?: string | null) =>
+      Boolean(id) && (!isSupabaseBacked || !hasKnownGroups || knownGroups.some((g) => g?.id === id));
+
+    let stored: string | null = null;
     try {
       if (userKey && typeof window !== 'undefined') {
-        const v = window.localStorage.getItem(`huluga_active_group_${userKey}`);
-        if (v) gid = v;
+        stored = window.localStorage.getItem(`huluga_active_group_${userKey}`);
       }
     } catch {}
-    return gid;
-  }, [currentUser, settings]);
+
+    if (stored && isKnown(stored)) return stored;
+    if (settings?.activeGroupId && isKnown(settings.activeGroupId)) return settings.activeGroupId;
+    if ((currentUser as any)?.groupId && isKnown((currentUser as any).groupId)) {
+      return (currentUser as any).groupId;
+    }
+    if (hasKnownGroups && knownGroups[0]?.id) return knownGroups[0].id;
+    return isSupabaseBacked ? '' : DEFAULT_GROUP_ID;
+  }, [currentUser, dataSource, settings]);
 
   const refreshData = useCallback(async () => {
     // In Supabase mode, avoid firing unauthenticated queries before login
@@ -286,36 +302,111 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       const userKey = (currentUser as any)?.authUserId || currentUser?.id;
       let perUser: string | null = null;
       try { if (userKey && typeof window !== 'undefined') perUser = window.localStorage.getItem(`huluga_active_group_${userKey}`); } catch {}
-      const activeGroupId = perUser || (settingsData as any).activeGroupId || DEFAULT_GROUP_ID;
-      const DEFAULT_GROUP = '00000000-0000-0000-0000-000000000001';
-      // Strict isolation: rows without a group_id belong ONLY to the default group.
-      const inGroup = (g?: string | null) => (g || DEFAULT_GROUP) === activeGroupId;
+      const isSupabaseBacked =
+        adapter === supabaseAdapter || dataSource === 'supabase';
+
+      // Authoritative group list: the `groups` table (already filtered by RLS to
+      // the caller's own groups / all groups for super admin), enriched with the
+      // per-group policy fields stored in app_settings.groups JSON.
+      const jsonGroups = Array.isArray((settingsData as any).groups) ? (settingsData as any).groups : [];
+      let tableGroups: any[] | null = null;
+      if (typeof (adapter as any).getGroups === 'function') {
+        try {
+          const fetched = await (adapter as any).getGroups();
+          if (Array.isArray(fetched)) tableGroups = fetched;
+        } catch {
+          tableGroups = null;
+        }
+      }
+      const groups: any[] = tableGroups
+        ? tableGroups.map((g: any) => {
+            const jsonEntry = jsonGroups.find((j: any) => j?.id === g.id) || {};
+            // DB columns win for name/share value/rate/currency/owner; JSON keeps
+            // the extra policy fields that have no dedicated column.
+            return { ...jsonEntry, ...g };
+          })
+        : jsonGroups;
+
+      // Resolve active group strictly against groups the user actually has access to
+      // in Supabase mode so a stale/unowned default group never blocks writes.
+      let activeGroupId: string;
+      if (isSupabaseBacked) {
+        if (perUser && groups.some((g: any) => g?.id === perUser)) {
+          activeGroupId = perUser;
+        } else if ((currentUser as any)?.groupId && groups.some((g: any) => g?.id === (currentUser as any).groupId)) {
+          activeGroupId = (currentUser as any).groupId;
+        } else if (groups.length > 0 && groups[0]?.id) {
+          activeGroupId = groups[0].id;
+        } else {
+          activeGroupId = '';
+        }
+        try {
+          if (userKey && typeof window !== 'undefined') {
+            if (activeGroupId) {
+              window.localStorage.setItem(`huluga_active_group_${userKey}`, activeGroupId);
+            } else if (perUser) {
+              window.localStorage.removeItem(`huluga_active_group_${userKey}`);
+            }
+          }
+        } catch {}
+      } else {
+        activeGroupId = perUser || (currentUser as any)?.groupId || DEFAULT_GROUP_ID;
+      }
+
+      // Strict isolation. In Supabase mode a row belongs to the active group only
+      // when its group_id matches exactly (rows with no group_id are unassigned,
+      // e.g. onboarding accounts, never part of any group). In local/demo mode
+      // legacy seed rows without a group_id still belong to the default group.
+      const inGroup = (g?: string | null) =>
+        isSupabaseBacked ? Boolean(activeGroupId) && g === activeGroupId : (g || DEFAULT_GROUP_ID) === activeGroupId;
       setFundEntries(entriesData.filter((entry) => !entry.voided && inGroup((entry as any).groupId)));
       setVoidedFundEntries(entriesData.filter((entry) => entry.voided && inGroup((entry as any).groupId)));
       setShareRequests(shareRequestsData.filter((request) => !request.voided && inGroup((request as any).groupId)));
       setVoidedShareRequests(shareRequestsData.filter((request) => request.voided && inGroup((request as any).groupId)));
-      setAnnouncements(announcementsData);
+      setAnnouncements(announcementsData.filter((a: any) => inGroup(a.groupId)));
       setLoans(loansData.filter((loan) => !loan.voided && inGroup((loan as any).groupId)));
       setVoidedLoans(loansData.filter((loan) => loan.voided && inGroup((loan as any).groupId)));
-      setApplications(appsData.filter((a:any) => inGroup(a.groupId)));
-      setMembers(membersData.filter((m:any) => inGroup(m.groupId)));
-      // Merge active group's isolated policy/settings over global settings
-      const groups = Array.isArray((settingsData as any).groups) ? (settingsData as any).groups : [];
-      const activeGroup: any = groups.find((g:any) => g?.id === activeGroupId) || groups[0];
+      setApplications(appsData.filter((a: any) => inGroup(a.groupId)));
+      setMembers(membersData.filter((m: any) => inGroup(m.groupId)));
+
+      // Match the active group strictly by id - never fall back to groups[0],
+      // which would show one group's settings while another group is active.
+      const activeGroup: any = groups.find((g: any) => g?.id === activeGroupId);
+      // Per-group policy isolation: in Supabase mode never inherit policy values
+      // from the shared top-level app_settings row when the active group has not
+      // set its own; use neutral defaults instead so one group's policy can never
+      // leak into another group.
+      const neutral = {
+        organizationName: 'Huluga Community Fund',
+        currencySymbol: '₱',
+        shareValue: 2000,
+        defaultMonthlyInterestRate: 10,
+        memberLoanLimit: 50000,
+        loanShareMultiplier: 2,
+        treasuryReservePercent: 15,
+        maxPoolConcentrationPercent: 0,
+        treasurerFeePercent: 10,
+        customDividendFees: [] as AppSettings['customDividendFees'],
+        coMakerLoanThreshold: 20000,
+      };
+      const fallback: any = isSupabaseBacked ? neutral : settingsData;
       const mergedSettings = {
         ...settingsData,
+        groups,
         activeGroupId,
-        organizationName: activeGroup?.name || settingsData.organizationName,
-        currencySymbol: activeGroup?.currencySymbol || settingsData.currencySymbol,
-        shareValue: activeGroup?.shareValue ?? settingsData.shareValue,
-        defaultMonthlyInterestRate: activeGroup?.defaultMonthlyInterestRate ?? settingsData.defaultMonthlyInterestRate,
-        memberLoanLimit: activeGroup?.memberLoanLimit ?? settingsData.memberLoanLimit,
-        loanShareMultiplier: activeGroup?.loanShareMultiplier ?? settingsData.loanShareMultiplier,
-        treasuryReservePercent: activeGroup?.treasuryReservePercent ?? settingsData.treasuryReservePercent,
-        maxPoolConcentrationPercent: activeGroup?.maxPoolConcentrationPercent ?? settingsData.maxPoolConcentrationPercent,
-        treasurerFeePercent: activeGroup?.treasurerFeePercent ?? settingsData.treasurerFeePercent,
-        customDividendFees: activeGroup?.customDividendFees ?? settingsData.customDividendFees,
-        coMakerLoanThreshold: activeGroup?.coMakerLoanThreshold ?? settingsData.coMakerLoanThreshold,
+        organizationName: activeGroup?.name || fallback.organizationName,
+        currencySymbol: activeGroup?.currencySymbol || fallback.currencySymbol,
+        shareValue: activeGroup?.shareValue ?? fallback.shareValue,
+        defaultMonthlyInterestRate:
+          activeGroup?.defaultMonthlyInterestRate ?? fallback.defaultMonthlyInterestRate,
+        memberLoanLimit: activeGroup?.memberLoanLimit ?? fallback.memberLoanLimit,
+        loanShareMultiplier: activeGroup?.loanShareMultiplier ?? fallback.loanShareMultiplier,
+        treasuryReservePercent: activeGroup?.treasuryReservePercent ?? fallback.treasuryReservePercent,
+        maxPoolConcentrationPercent:
+          activeGroup?.maxPoolConcentrationPercent ?? fallback.maxPoolConcentrationPercent,
+        treasurerFeePercent: activeGroup?.treasurerFeePercent ?? fallback.treasurerFeePercent,
+        customDividendFees: activeGroup?.customDividendFees ?? fallback.customDividendFees,
+        coMakerLoanThreshold: activeGroup?.coMakerLoanThreshold ?? fallback.coMakerLoanThreshold,
       };
       setSettings(mergedSettings as any);
     } catch (err: any) {
@@ -336,9 +427,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     async (entry: Omit<FundEntry, 'id'>): Promise<FundEntry> => {
       setError(null);
       try {
-        const userKey = (currentUser as any)?.authUserId || currentUser?.id;
-        let activeGroupId = (settings as any)?.activeGroupId || '00000000-0000-0000-0000-000000000001';
-        try { if (userKey && typeof window !== 'undefined') { const v = window.localStorage.getItem(`huluga_active_group_${userKey}`); if (v) activeGroupId = v; } } catch {}
+        const activeGroupId = resolveActiveGroupId();
         const payload = {
           ...entry,
           recordedBy: entry.recordedBy || currentUser?.fullName || currentUser?.username || 'Treasurer',
@@ -353,7 +442,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [currentUser, refreshData]
+    [currentUser, refreshData, resolveActiveGroupId]
   );
 
   /**
@@ -479,6 +568,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         const result = await adapterRef.current.createAnnouncement({
           ...input,
           createdBy,
+          groupId: resolveActiveGroupId(),
         });
         await refreshData();
         return result;
@@ -488,7 +578,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [currentUser, refreshData]
+    [currentUser, refreshData, resolveActiveGroupId]
   );
 
   const deleteAnnouncement = useCallback(
@@ -799,9 +889,14 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           }
         }
 
+        const activeGroupId = resolveActiveGroupId();
+        if (!activeGroupId) {
+          throw new Error('Create or select a group in My Groups before submitting a loan application.');
+        }
+
         const result = await adapterRef.current.createLoanApplication({
           ...app,
-          groupId: (app as any).groupId || resolveActiveGroupId(),
+          groupId: (app as any).groupId || activeGroupId,
         } as any);
         await refreshData();
         return result;
@@ -1108,7 +1203,50 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     async (newSettings: Partial<AppSettings>): Promise<AppSettings> => {
       setError(null);
       try {
-        const result = await adapterRef.current.updateSettings(newSettings);
+        let payload: Partial<AppSettings> = newSettings;
+        // Policy updates (dividend fee, loan limits, ...) are per group. When the
+        // caller does not replace the whole groups list, write the change onto the
+        // active group's entry so other groups' policies stay untouched.
+        const activeGid = resolveActiveGroupId();
+        const currentGroups: any[] = Array.isArray((settings as any)?.groups)
+          ? ((settings as any).groups as any[])
+          : [];
+        const isSupabaseBacked =
+          adapterRef.current === supabaseAdapter || dataSource === 'supabase';
+        if (
+          isSupabaseBacked &&
+          !('groups' in newSettings) &&
+          currentGroups.some((g) => g?.id === activeGid)
+        ) {
+          const policyKeys: (keyof AppSettings)[] = [
+            'memberLoanLimit',
+            'loanShareMultiplier',
+            'treasuryReservePercent',
+            'maxPoolConcentrationPercent',
+            'treasurerFeePercent',
+            'customDividendFees',
+            'coMakerLoanThreshold',
+            'shareValue',
+            'defaultMonthlyInterestRate',
+            'currencySymbol',
+            'organizationName',
+          ];
+          const patch: Record<string, any> = {};
+          let hasGroupPatch = false;
+          for (const key of policyKeys) {
+            if ((newSettings as any)[key] !== undefined) {
+              patch[key === 'organizationName' ? 'name' : key] = (newSettings as any)[key];
+              hasGroupPatch = true;
+            }
+          }
+          if (hasGroupPatch) {
+            const nextGroups = currentGroups.map((g) =>
+              g.id === activeGid ? { ...g, ...patch } : g
+            );
+            payload = { ...newSettings, groups: nextGroups } as Partial<AppSettings>;
+          }
+        }
+        const result = await adapterRef.current.updateSettings(payload);
         await refreshData();
         return result;
       } catch (err: any) {
@@ -1117,7 +1255,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [refreshData]
+    [refreshData, resolveActiveGroupId, settings, dataSource]
   );
 
   const updateMemberRole = useCallback(
@@ -1306,9 +1444,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         const isCommittedPaidNow =
           input.enrollmentMode === 'committed' && input.advanceInterestPaidNow !== false;
 
-        const userKey = (currentUser as any)?.authUserId || currentUser?.id;
-        let activeGroupId = (settings as any)?.activeGroupId || '00000000-0000-0000-0000-000000000001';
-        try { if (userKey && typeof window !== 'undefined') { const v = window.localStorage.getItem(`huluga_active_group_${userKey}`); if (v) activeGroupId = v; } } catch {}
+        const activeGroupId = resolveActiveGroupId();
+        if (!activeGroupId) {
+          throw new Error('Create or select a group in My Groups before enrolling a member.');
+        }
 
         const newProfile: UserProfile = {
           id,
@@ -1382,7 +1521,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
               recordedBy: currentUser?.fullName || currentUser?.username || 'Treasurer',
               notes: input.notes?.trim() || PENDING_INTEREST_NOTE,
               paymentDate: joinedDate,
-            });
+              groupId: activeGroupId,
+            } as any);
           }
         }
 
@@ -1394,7 +1534,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [settings.shareValue, settings.defaultMonthlyInterestRate, members, currentUser, refreshData]
+    [settings.shareValue, settings.defaultMonthlyInterestRate, members, currentUser, refreshData, resolveActiveGroupId]
   );
 
   const resetToMockData = useCallback(async (): Promise<void> => {

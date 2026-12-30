@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import {
   HashRouter,
   MemoryRouter,
@@ -6,6 +7,7 @@ import {
   Navigate,
   Outlet,
   useLocation,
+  useNavigate,
 } from 'react-router-dom';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -27,7 +29,33 @@ import { MyGroupsPage } from './pages/MyGroupsPage';
 import { InviteClaimPage } from './pages/InviteClaimPage';
 import { SelectGroupPage } from './pages/SelectGroupPage';
 import { LoginPage } from './pages/LoginPage';
+import { getPendingInvite } from './utils/pendingInvite';
 import type { UserProfile } from './types';
+
+/**
+ * After "Sign in with Google" from an invite link, the OAuth redirect drops the
+ * URL hash (#/invite/<token>). The token is kept in localStorage, so once the
+ * app is back on the dashboard/login root we send the invitee to the claim page.
+ * Only fires once per page load so the invitee can still choose to browse away.
+ */
+export function PendingInviteRedirect() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const routedRef = useRef(false);
+
+  useEffect(() => {
+    if (routedRef.current) return;
+    const token = getPendingInvite();
+    if (!token) return;
+    if (location.pathname.startsWith('/invite/')) return;
+    if (location.pathname === '/' || location.pathname === '/login') {
+      routedRef.current = true;
+      navigate(`/invite/${encodeURIComponent(token)}`, { replace: true });
+    }
+  }, [location.pathname, navigate]);
+
+  return null;
+}
 
 /**
  * Route wrapper for protected pages.
@@ -80,7 +108,9 @@ export function AppRoutes() {
   } catch {}
 
   return (
-    <Routes>
+    <>
+      <PendingInviteRedirect />
+      <Routes>
       {/* Protected routes wrapped in AppShell */}
       <Route element={<ProtectedLayout />}>
         {isSuperAdmin ? (
@@ -133,7 +163,8 @@ export function AppRoutes() {
           <Navigate to={isAuthenticated && currentUser ? (isSuperAdmin ? '/admin' : '/') : '/login'} replace />
         }
       />
-    </Routes>
+      </Routes>
+    </>
   );
 }
 

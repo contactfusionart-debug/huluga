@@ -24,6 +24,7 @@ import type {
   LoanPayment,
   LoanPaymentVoidInput,
   AppSettings,
+  HulugaGroup,
 } from '../types';
 import { calculateLoanSummary, parseLocalDate } from './interestEngine';
 import { toISODateString } from '../utils/formatters';
@@ -290,12 +291,25 @@ interface DbAppSettings {
 
 interface DbAnnouncement {
   id: string;
+  group_id?: string | null;
   title: string;
   message: string;
   category: AnnouncementCategory;
   is_active: boolean;
   created_by: string;
   created_at: string;
+}
+
+interface DbGroupRow {
+  id: string;
+  name: string;
+  share_value: number | string | null;
+  default_monthly_interest_rate: number | string | null;
+  currency_symbol?: string | null;
+  is_active?: boolean | null;
+  owner_auth_user_id?: string | null;
+  owner_profile_id?: string | null;
+  created_at?: string | null;
 }
 
 // Mappers between snake_case database schema and camelCase domain types
@@ -341,8 +355,17 @@ async function resolveProfileUuid(
 
   try {
     const { data: authData } = await client.auth.getUser();
-    if (authData?.user?.id && UUID_REGEX.test(authData.user.id)) {
-      return authData.user.id;
+    const uid = authData?.user?.id;
+    if (uid && UUID_REGEX.test(uid)) {
+      const { data: ownProfiles } = await client
+        .from('profiles')
+        .select('id')
+        .or(`id.eq.${uid},auth_user_id.eq.${uid}`)
+        .limit(2);
+      if (ownProfiles && ownProfiles.length > 0) {
+        const exact = ownProfiles.find((p) => p.id === uid);
+        return (exact?.id || ownProfiles[0].id) as string;
+      }
     }
   } catch {
     // ignore auth lookup errors
@@ -593,12 +616,28 @@ function mapAppSettingsFromDb(row: DbAppSettings): AppSettings {
 function mapAnnouncementFromDb(row: DbAnnouncement): Announcement {
   return {
     id: row.id,
+    groupId: row.group_id || undefined,
     title: row.title,
     message: row.message,
     category: row.category || 'info',
     isActive: row.is_active !== false,
     createdBy: row.created_by,
     createdAt: row.created_at,
+  };
+}
+
+function mapGroupFromDb(row: DbGroupRow): HulugaGroup {
+  return {
+    id: row.id,
+    name: row.name,
+    shareValue: row.share_value != null ? Number(row.share_value) : 0,
+    defaultMonthlyInterestRate:
+      row.default_monthly_interest_rate != null ? Number(row.default_monthly_interest_rate) : 0,
+    currencySymbol: row.currency_symbol || undefined,
+    isActive: row.is_active !== false,
+    ownerAuthUserId: row.owner_auth_user_id || undefined,
+    ownerProfileId: row.owner_profile_id || undefined,
+    createdAt: row.created_at || undefined,
   };
 }
 
@@ -693,31 +732,62 @@ export class SupabaseAdapter implements DatabaseAdapter {
       committed_shares: profile.committedShares ?? 0,
       committed_capital: profile.committedCapital ?? 0,
       credit_limit: profile.creditLimit ?? null,
-      generated_password: profile.generatedPassword || null,
+      // Temporary sign-in passwords are never stored on the profile row itself
+      // (members can read co-member profiles in their group). They go to the
+      // treasurer-only member_credentials table below.
+      generated_password: null,
       group_id: (profile as any).groupId || null,
     } as any;
 
-    const { data, error } = await client
+    let { data, error } = await client
       .from('profiles')
       .upsert(row)
       .select()
       .single();
 
+    // If another isolated group already holds this username (hidden by RLS),
+    // append a short random suffix and retry once so enrollment succeeds.
+    if (error && (error.code === '23505' || /profiles_username_key|duplicate key.*username/i.test(error.message || ''))) {
+      const retryRow = {
+        ...row,
+        username: `${row.username}_${Math.floor(1000 + Math.random() * 9000)}`,
+      };
+      const retry = await client
+        .from('profiles')
+        .upsert(retryRow)
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw new Error(`Supabase createProfile failed: ${error.message}`);
-    return mapProfileFromDb(data as DbProfile);
+    if (profile.generatedPassword) {
+      try {
+        await client
+          .from('member_credentials')
+          .upsert(
+            {
+              profile_id: (data as any).id,
+              username: (data as any).username,
+              password: profile.generatedPassword,
+            },
+            { onConflict: 'profile_id' }
+          );
+      } catch {
+        // If the credentials table is missing the member can still set a password later.
+      }
+    }
+    const mapped = mapProfileFromDb(data as DbProfile);
+    return profile.generatedPassword
+      ? { ...mapped, generatedPassword: profile.generatedPassword }
+      : mapped;
   }
 
-  async updateProfileRole(id: string, role: UserRole): Promise<UserProfile> {
-    const client = this.getClient();
-    const { data, error } = await client
-      .from('profiles')
-      .update({ role })
-      .eq('id', id)
-      .select()
-      .single();
-
-    if (error) throw new Error(`Supabase updateProfileRole failed: ${error.message}`);
-    return mapProfileFromDb(data as DbProfile);
+  async updateProfileRole(_id: string, _role: UserRole): Promise<UserProfile> {
+    // Account roles are changed only by the super admin, through the audited
+    // set_account_role RPC on the Super Admin dashboard.
+    throw new Error('Only the super admin can change account roles. Use the Super Admin dashboard.');
   }
 
   async updateMemberProfile(id: string, input: MemberEditInput): Promise<UserProfile> {
@@ -1394,7 +1464,8 @@ export class SupabaseAdapter implements DatabaseAdapter {
         description: `Loan disbursement (${methodLabel}): ${app.borrowerName} (${app.purpose})`,
         date: todayStr,
         referenceNo: refNo || `DISB-${newLoan.id.slice(-4).toUpperCase()}`,
-      });
+        groupId: newLoan.groupId ?? (appData as any).group_id ?? (options as any)?.groupId ?? undefined,
+      } as any);
     } catch (fundErr) {
       await client.from('loans').delete().eq('id', newLoan.id);
       await client
@@ -1660,7 +1731,8 @@ export class SupabaseAdapter implements DatabaseAdapter {
         category: 'loan_repayment',
         principalPortion: payment.principalPortion,
         interestPortion: payment.interestPortion,
-      });
+        groupId: loan.groupId ?? (loanData as any).group_id ?? (payment as any).groupId ?? undefined,
+      } as any);
     } catch (fundErr) {
       await client.from('loans').update(prevLoanState).eq('id', loan.id);
       await client.from('loan_payments').delete().eq('id', newPayment.id);
@@ -1672,7 +1744,8 @@ export class SupabaseAdapter implements DatabaseAdapter {
 
   // --- Settings ---
 
-  async getSettings(): Promise<AppSettings> {
+  /** Raw app_settings row (treasurer-only under RLS). Used when writing settings. */
+  private async getSettingsRaw(): Promise<AppSettings> {
     const client = this.getClient();
     const { data, error } = await client
       .from('app_settings')
@@ -1695,13 +1768,45 @@ export class SupabaseAdapter implements DatabaseAdapter {
     };
   }
 
+  async getSettings(): Promise<AppSettings> {
+    const client = this.getClient();
+    // Prefer the security-definer RPC: it returns only the caller's own groups
+    // (the raw row is only readable by treasurers and the super admin).
+    if (typeof (client as any).rpc === 'function') {
+      try {
+        const { data, error } = await (client as any).rpc('get_app_settings');
+        if (!error && data) {
+          const row = Array.isArray(data) ? data[0] : data;
+          if (row && typeof row === 'object') {
+            return mapAppSettingsFromDb(row as DbAppSettings);
+          }
+        }
+      } catch {
+        // Older database without the RPC: fall back to the table read below.
+      }
+    }
+    return this.getSettingsRaw();
+  }
+
   async updateSettings(settings: Partial<AppSettings>): Promise<AppSettings> {
     const client = this.getClient();
-    const current = await this.getSettings();
+    // The raw row is needed here so a treasurer's write never drops the other
+    // groups' entries from the shared groups JSON.
+    const current = await this.getSettingsRaw();
     const updated: AppSettings = {
       ...current,
       ...settings,
     };
+    // Never drop another group's entry from the shared app_settings.groups JSON:
+    // merge by id, with the caller's entries winning.
+    const mergedGroups: any[] = (() => {
+      const existing: any[] = Array.isArray(current.groups) ? (current.groups as any[]) : [];
+      const incoming: any[] = Array.isArray(settings.groups) ? (settings.groups as any[]) : existing;
+      const byId = new Map<string, any>();
+      for (const g of existing) if (g?.id) byId.set(g.id, g);
+      for (const g of incoming) if (g?.id) byId.set(g.id, { ...(byId.get(g.id) || {}), ...g });
+      return Array.from(byId.values());
+    })();
 
     const baseRow = {
       id: 1,
@@ -1723,7 +1828,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
       custom_dividend_fees: updated.customDividendFees ?? [],
       co_maker_loan_threshold: updated.coMakerLoanThreshold ?? 20000,
       active_group_id: updated.activeGroupId ?? null,
-      groups: updated.groups ?? [],
+      groups: mergedGroups,
     };
 
     let { data, error } = await client
@@ -1769,6 +1874,30 @@ export class SupabaseAdapter implements DatabaseAdapter {
         'Settings update was blocked by Supabase RLS (ensure your account role is "treasurer" and app_settings row id=1 exists).'
       );
     }
+    // Keep the authoritative `groups` table (used by RPC group_policy) in step
+    // with per-group name/share value/rate edits made on this screen. RLS only
+    // lets a treasurer update groups they own; other rows are left untouched.
+    if (Array.isArray(settings.groups) && settings.groups.length > 0) {
+      await Promise.all(
+        (settings.groups as any[]).map(async (g) => {
+          if (!g?.id || !g?.name) return;
+          try {
+            await client
+              .from('groups')
+              .update({
+                name: g.name,
+                share_value: g.shareValue,
+                default_monthly_interest_rate: g.defaultMonthlyInterestRate,
+                currency_symbol: g.currencySymbol || '₱',
+                is_active: g.isActive ?? true,
+              })
+              .eq('id', g.id);
+          } catch {
+            // group row may not exist for legacy local-only entries
+          }
+        })
+      );
+    }
     return mapAppSettingsFromDb(data as DbAppSettings);
   }
 
@@ -1794,6 +1923,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
     message: string;
     category: AnnouncementCategory;
     createdBy: string;
+    groupId?: string;
   }): Promise<Announcement> {
     const title = input.title.trim();
     const message = input.message.trim();
@@ -1801,15 +1931,17 @@ export class SupabaseAdapter implements DatabaseAdapter {
       throw new Error('Announcement title and message are required.');
     }
     const client = this.getClient();
+    const row: Record<string, any> = {
+      title,
+      message,
+      category: input.category || 'info',
+      is_active: true,
+      created_by: input.createdBy || 'Treasurer',
+    };
+    if (input.groupId) row.group_id = input.groupId;
     const { data, error } = await client
       .from('announcements')
-      .insert({
-        title,
-        message,
-        category: input.category || 'info',
-        is_active: true,
-        created_by: input.createdBy || 'Treasurer',
-      })
+      .insert(row)
       .select()
       .single();
 
@@ -1821,6 +1953,17 @@ export class SupabaseAdapter implements DatabaseAdapter {
     const client = this.getClient();
     const { error } = await client.from('announcements').delete().eq('id', id);
     if (error) throw new Error(`Supabase deleteAnnouncement failed: ${error.message}`);
+  }
+
+  /** Groups the signed-in account may see (RLS restricts to own memberships / ownership). */
+  async getGroups(): Promise<HulugaGroup[]> {
+    const client = this.getClient();
+    const { data, error } = await client
+      .from('groups')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(`Supabase getGroups failed: ${error.message}`);
+    return ((data || []) as DbGroupRow[]).map(mapGroupFromDb);
   }
 
   // --- Reset to mock data (for testing environments) ---
