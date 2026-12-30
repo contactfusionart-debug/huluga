@@ -430,6 +430,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     const requests = await this.getShareRequests();
     const newReq: ShareRequest = {
       id: `shreq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      groupId: (input as any).groupId,
       memberId: input.memberId,
       memberName: input.memberName,
       sharesCount,
@@ -514,9 +515,12 @@ export class LocalStorageAdapter implements DatabaseAdapter {
           ),
           date: paymentDate,
           referenceNo: req.referenceNo,
-        });
+          groupId: req.groupId || profile?.groupId,
+        } as any);
         req.fundEntryId = entry.id;
       } else {
+        const profiles = await this.getProfiles();
+        const profile = profiles.find((p) => p.id === req.memberId);
         const entry = await this.addFundEntry({
           type: 'contribution',
           amount: req.amount,
@@ -530,7 +534,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
             `Verified share contribution (${req.sharesCount} ${req.sharesCount === 1 ? 'share' : 'shares'} @ ₱${req.perShareValue}/share)`,
           date: paymentDate,
           referenceNo: req.referenceNo,
-        });
+          groupId: req.groupId || profile?.groupId,
+        } as any);
         req.fundEntryId = entry.id;
       }
     }
@@ -622,7 +627,11 @@ export class LocalStorageAdapter implements DatabaseAdapter {
 
     const currentShares = Math.round((profile.committedShares || 0) * 100) / 100;
     const settings = await this.getSettings();
-    const shareValue = settings.shareValue || 2000;
+    const targetGroupId = (input as any).groupId || profile.groupId;
+    const groupCfg = Array.isArray(settings.groups)
+      ? settings.groups.find((g) => g.id === targetGroupId)
+      : undefined;
+    const shareValue = groupCfg?.shareValue || settings.shareValue || 2000;
     const currentCapital =
       Math.round((profile.committedCapital || currentShares * shareValue) * 100) / 100;
 
@@ -674,7 +683,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       ),
       date: paymentDate,
       referenceNo: input.referenceNo?.trim() || undefined,
-    });
+      groupId: targetGroupId,
+    } as any);
   }
 
   async treasurerAddCommittedShares(input: {
@@ -686,13 +696,20 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     referenceNo?: string;
     notes?: string;
     paymentDate?: string;
+    groupId?: string;
   }): Promise<ShareRequest> {
     const paymentDate = input.paymentDate || toISODateString(new Date());
     const dateError = validatePaymentDate(paymentDate);
     if (dateError) throw new Error(dateError);
     const settings = await this.getSettings();
-    const perShareValue = settings.shareValue || 2000;
-    const interestRate = settings.defaultMonthlyInterestRate ?? 10.0;
+    const profiles = await this.getProfiles();
+    const memberProfile = profiles.find((p) => p.id === input.memberId);
+    const targetGroupId = input.groupId || memberProfile?.groupId;
+    const groupCfg = Array.isArray(settings.groups)
+      ? settings.groups.find((g) => g.id === targetGroupId)
+      : undefined;
+    const perShareValue = groupCfg?.shareValue || settings.shareValue || 2000;
+    const interestRate = groupCfg?.defaultMonthlyInterestRate ?? settings.defaultMonthlyInterestRate ?? 10.0;
 
     const createdReq = await this.createShareRequest({
       memberId: input.memberId,
@@ -708,7 +725,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
           ? undefined
           : PENDING_INTEREST_NOTE),
       requestedDate: paymentDate,
-    });
+      groupId: targetGroupId,
+    } as any);
 
     if (input.paidNow) {
       return this.reviewShareRequest(
@@ -832,6 +850,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
 
     const newLoan: Loan = {
       id: `loan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      groupId: app.groupId || (options as any)?.groupId,
       applicationId: app.id,
       borrowerId: app.borrowerId,
       borrowerName: app.borrowerName,
@@ -861,7 +880,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       description: `Loan disbursement (${methodLabel}): ${app.borrowerName} (${app.purpose})`,
       date: todayStr,
       referenceNo: refNo || `DISB-${newLoan.id.slice(-4).toUpperCase()}`,
-    });
+      groupId: newLoan.groupId,
+    } as any);
 
     return newLoan;
   }
@@ -1111,7 +1131,8 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       category: 'loan_repayment',
       principalPortion: payment.principalPortion,
       interestPortion: payment.interestPortion,
-    });
+      groupId: loan.groupId || (payment as any).groupId,
+    } as any);
 
     return newPayment;
   }
@@ -1150,6 +1171,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     message: string;
     category: AnnouncementCategory;
     createdBy: string;
+    groupId?: string;
   }): Promise<Announcement> {
     const title = input.title.trim();
     const message = input.message.trim();
@@ -1159,6 +1181,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     const items = await this.getAnnouncements();
     const created: Announcement = {
       id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      groupId: input.groupId,
       title,
       message,
       category: input.category || 'info',
