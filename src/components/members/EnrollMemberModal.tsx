@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { UserPlus, Minus, Plus, AlertCircle, KeyRound } from 'lucide-react';
+import {
+  UserPlus,
+  Minus,
+  Plus,
+  AlertCircle,
+  KeyRound,
+  ShieldCheck,
+  CheckCircle2,
+  Copy,
+  Check,
+} from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { PaymentDateField } from '../common/PaymentDateField';
@@ -42,6 +52,18 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
   const [paymentToday, setPaymentToday] = useState<PaymentToday>('full');
   const [notes, setNotes] = useState('');
   const [joinedDate, setJoinedDate] = useState(() => toISODateString(new Date()));
+  const [step, setStep] = useState<'form' | 'confirm' | 'success'>('form');
+  const [enrolledSummary, setEnrolledSummary] = useState<{
+    fullName: string;
+    username: string;
+    password?: string;
+    sharesCount: number;
+    capitalTotal: number;
+    monthlyInterest: number;
+    paymentToday: PaymentToday;
+    joinedDate: string;
+  } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -103,6 +125,9 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
     setPaymentToday('full');
     setNotes('');
     setJoinedDate(toISODateString(new Date()));
+    setStep('form');
+    setEnrolledSummary(null);
+    setCopiedCreds(false);
     setError(null);
   };
 
@@ -113,7 +138,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -133,6 +158,11 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
       return;
     }
 
+    setStep('confirm');
+  };
+
+  const handleConfirmEnroll = async () => {
+    setError(null);
     setIsSubmitting(true);
     try {
       const parsedCreditLimit = creditLimit.trim() ? parseFloat(creditLimit) : undefined;
@@ -155,29 +185,230 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
 
       showToast(
         enrollmentMode === 'paid'
-          ? `${enrolled.fullName} enrolled with ${numericShares} paid share(s) (${formatCurrency(capitalTotal, currency)}).`
+          ? `Enrollment successful! ${enrolled.fullName} enrolled with ${numericShares} paid share(s) (${formatCurrency(capitalTotal, currency)}).`
           : advanceInterestPaidNow
-            ? `${enrolled.fullName} enrolled with ${numericShares} committed share(s) & ${formatCurrency(monthlyInterest, currency)} advance interest (${formatPercent(monthlyRate)}) recorded.`
-            : `${enrolled.fullName} enrolled with ${numericShares} committed share(s) in Pending Payment status until ${formatCurrency(monthlyInterest, currency)} advance interest is paid.`,
+            ? `Enrollment successful! ${enrolled.fullName} enrolled with ${numericShares} committed share(s) & ${formatCurrency(monthlyInterest, currency)} advance interest (${formatPercent(monthlyRate)}) recorded.`
+            : `Enrollment successful! ${enrolled.fullName} enrolled with ${numericShares} committed share(s) in Pending Payment status.`,
         'success'
       );
-      resetForm();
-      onClose();
+      setEnrolledSummary({
+        fullName: enrolled.fullName,
+        username: enrolled.username,
+        password: enrolled.generatedPassword,
+        sharesCount: numericShares,
+        capitalTotal,
+        monthlyInterest,
+        paymentToday,
+        joinedDate,
+      });
+      setStep('success');
     } catch (err: any) {
       setError(err?.message || 'Failed to enroll member.');
+      setStep('form');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleCopyCredentials = async () => {
+    if (!enrolledSummary) return;
+    const text = `Username: ${enrolledSummary.username}\nPassword: ${enrolledSummary.password || 'Set by user'}`;
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedCreds(true);
+      setTimeout(() => setCopiedCreds(false), 1800);
+    } catch {
+      // Clipboard may be unavailable
+    }
+  };
+
+  const selectedOption = paymentOptions.find((o) => o.value === paymentToday) || paymentOptions[0];
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Enroll New Member"
-      description="Add the member's details, their shares, and what they are paying."
-      size="lg"
+      title={
+        step === 'confirm'
+          ? 'Confirm Member Enrollment'
+          : step === 'success'
+            ? 'Enrollment Successful'
+            : 'Enroll New Member'
+      }
+      description={
+        step === 'confirm'
+          ? 'Please review the member details and initial payment before confirming.'
+          : step === 'success'
+            ? 'The member profile and initial share record have been saved.'
+            : "Add the member's details, their shares, and what they are paying."
+      }
+      size={step === 'form' ? 'lg' : 'md'}
     >
+      {step === 'confirm' ? (
+        <div className="space-y-4" data-testid="enroll-confirm-panel">
+          <div className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200 text-xs">
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>
+              Are you sure you want to enroll <strong>{firstName.trim()} {lastName.trim()}</strong>?
+              {paymentToday === 'full'
+                ? ` This will immediately record ${capitalText} in paid share capital.`
+                : paymentToday === 'interest'
+                  ? ` This will activate ${numericShares} committed share(s) and record ${interestText} in advance interest.`
+                  : ` This will enroll the member with ${numericShares} committed share(s) pending advance interest payment.`}
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-4 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Member Name</span>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                {firstName.trim()} {lastName.trim()}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Username</span>
+              <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100">
+                @{previewUsername}
+              </span>
+            </div>
+            {phoneNumber.trim() && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Phone</span>
+                <span className="font-mono text-zinc-900 dark:text-zinc-100">{phoneNumber.trim()}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-700/60">
+              <span className="text-zinc-500 dark:text-zinc-400">Shares</span>
+              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                {numericShares} {numericShares === 1 ? 'share' : 'shares'} ({capitalText})
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Payment Today</span>
+              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                {selectedOption.label} ({selectedOption.amount})
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Date Joined</span>
+              <span className="font-mono text-zinc-900 dark:text-zinc-100">{joinedDate}</span>
+            </div>
+            {creditLimit.trim() && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Custom Credit Limit</span>
+                <span className="font-mono text-zinc-900 dark:text-zinc-100">
+                  {formatCurrency(parseFloat(creditLimit) || 0, currency)}
+                </span>
+              </div>
+            )}
+            {notes.trim() && (
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400 shrink-0">Notes</span>
+                <span className="text-right text-zinc-800 dark:text-zinc-200">{notes.trim()}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => setStep('form')}
+              data-testid="cancel-enroll-confirm"
+            >
+              Go Back
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              isLoading={isSubmitting}
+              onClick={handleConfirmEnroll}
+              icon={<UserPlus className="w-4 h-4" />}
+              data-testid="confirm-enroll-member"
+            >
+              Confirm &amp; Enroll
+            </Button>
+          </div>
+        </div>
+      ) : step === 'success' && enrolledSummary ? (
+        <div className="space-y-4" data-testid="enroll-success-panel">
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs">
+              <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+                Enrollment Successful!
+              </p>
+              <p className="text-emerald-800 dark:text-emerald-300 leading-relaxed">
+                <strong>{enrolledSummary.fullName}</strong> has been enrolled with{' '}
+                <strong>
+                  {enrolledSummary.sharesCount}{' '}
+                  {enrolledSummary.sharesCount === 1 ? 'share' : 'shares'}
+                </strong>{' '}
+                {enrolledSummary.paymentToday === 'full'
+                  ? `(${formatCurrency(enrolledSummary.capitalTotal, currency)} paid capital recorded).`
+                  : enrolledSummary.paymentToday === 'interest'
+                    ? `(committed capital ${formatCurrency(enrolledSummary.capitalTotal, currency)}; ${formatCurrency(enrolledSummary.monthlyInterest, currency)} advance interest recorded).`
+                    : `(pending ${formatCurrency(enrolledSummary.monthlyInterest, currency)} advance interest payment).`}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                <KeyRound className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Member Login Credentials</span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleCopyCredentials}
+                icon={copiedCreds ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                data-testid="copy-enrolled-credentials"
+              >
+                {copiedCreds ? 'Copied' : 'Copy'}
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono">
+              <span className="text-zinc-600 dark:text-zinc-400">
+                Username:{' '}
+                <strong className="text-zinc-900 dark:text-zinc-100">{enrolledSummary.username}</strong>
+              </span>
+              {enrolledSummary.password && (
+                <span className="text-zinc-600 dark:text-zinc-400">
+                  Password:{' '}
+                  <strong className="text-zinc-900 dark:text-zinc-100">{enrolledSummary.password}</strong>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={resetForm}
+              data-testid="enroll-another-member"
+            >
+              Enroll Another
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleClose}
+              data-testid="close-enroll-success"
+            >
+              Done
+            </Button>
+          </div>
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {error && (
           <div className="flex items-start gap-2 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300">
@@ -483,6 +714,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({ isOpen, on
           </Button>
         </div>
       </form>
+      )}
     </Modal>
   );
 };

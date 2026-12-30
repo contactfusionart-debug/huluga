@@ -151,7 +151,10 @@ describe('Full End-to-End Huluga Workflow Simulation', () => {
     fireEvent.change(screen.getByTestId('enroll-shares-input'), { target: { value: '4' } });
     expect(screen.getByTestId('enroll-shares-total').textContent).toContain('₱20,000.00');
     fireEvent.click(screen.getByTestId('submit-enroll-member'));
-    await waitFor(() => expect(screen.queryByText('Enroll New Member')).toBeNull());
+    fireEvent.click(await screen.findByTestId('confirm-enroll-member'));
+    expect(await screen.findByTestId('enroll-success-panel')).toBeDefined();
+    fireEvent.click(screen.getByTestId('close-enroll-success'));
+    await waitFor(() => expect(screen.queryByTestId('enroll-success-panel')).toBeNull());
     expect(await screen.findByText('Ana Paid')).toBeDefined();
 
     // 2b. Ben Committed: 2 committed shares @ ₱5,000 (advance interest paid upfront = ₱1,000)
@@ -162,7 +165,10 @@ describe('Full End-to-End Huluga Workflow Simulation', () => {
     fireEvent.change(screen.getByTestId('enroll-shares-input'), { target: { value: '2' } });
     fireEvent.click(screen.getByTestId('enroll-mode-committed'));
     fireEvent.click(screen.getByTestId('submit-enroll-member'));
-    await waitFor(() => expect(screen.queryByText('Enroll New Member')).toBeNull());
+    fireEvent.click(await screen.findByTestId('confirm-enroll-member'));
+    expect(await screen.findByTestId('enroll-success-panel')).toBeDefined();
+    fireEvent.click(screen.getByTestId('close-enroll-success'));
+    await waitFor(() => expect(screen.queryByTestId('enroll-success-panel')).toBeNull());
     expect(await screen.findByText('Ben Committed')).toBeDefined();
 
     // 2c. Cara Later: 2 committed shares @ ₱5,000 (nothing paid yet -> pending advance interest ₱1,000)
@@ -173,7 +179,10 @@ describe('Full End-to-End Huluga Workflow Simulation', () => {
     fireEvent.change(screen.getByTestId('enroll-shares-input'), { target: { value: '2' } });
     fireEvent.click(screen.getByTestId('enroll-mode-pay-later'));
     fireEvent.click(screen.getByTestId('submit-enroll-member'));
-    await waitFor(() => expect(screen.queryByText('Enroll New Member')).toBeNull());
+    fireEvent.click(await screen.findByTestId('confirm-enroll-member'));
+    expect(await screen.findByTestId('enroll-success-panel')).toBeDefined();
+    fireEvent.click(screen.getByTestId('close-enroll-success'));
+    await waitFor(() => expect(screen.queryByTestId('enroll-success-panel')).toBeNull());
     expect(await screen.findByText('Cara Later')).toBeDefined();
 
     // Total paid equity must be ₱20,000 ONLY (committed capital is NOT cash on hand!)

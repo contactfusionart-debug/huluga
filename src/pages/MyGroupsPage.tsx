@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Users, CheckCircle2, AlertTriangle, Link2 } from 'lucide-react';
+import { Plus, Users, CheckCircle2, AlertTriangle, Link2, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
+import { Modal } from '../components/common/Modal';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
@@ -226,7 +227,15 @@ export const MyGroupsPage: React.FC = () => {
   const [enrollShares, setEnrollShares] = useState('1');
   const [enrollMode, setEnrollMode] = useState<'paid'|'committed'>('paid');
   const [enrolling, setEnrolling] = useState(false);
-  const [lastEnrolled, setLastEnrolled] = useState<{ fullName: string; username: string; password?: string } | null>(null);
+  const [confirmEnrollOpen, setConfirmEnrollOpen] = useState(false);
+  const [lastEnrolled, setLastEnrolled] = useState<{
+    fullName: string;
+    username: string;
+    password?: string;
+    groupName: string;
+    shares: number;
+    mode: 'paid' | 'committed';
+  } | null>(null);
 
   const createInvite = async () => {
     const gid = inviteGroupId || activeGroupId || myGroups[0]?.id;
@@ -261,6 +270,15 @@ export const MyGroupsPage: React.FC = () => {
     finally { setInviting(false); }
   };
 
+  const requestEnrollConfirm = () => {
+    const parts = enrollName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length < 2) { showToast('Enter first and last name.', 'error'); return; }
+    const shares = Math.max(0, parseFloat(enrollShares) || 0);
+    if (shares <= 0) { showToast('Enter shares (at least 1).', 'error'); return; }
+    if (!activeGroupId || !activeGroup) { showToast('Create and select a group above first.', 'error'); return; }
+    setConfirmEnrollOpen(true);
+  };
+
   const doEnroll = async () => {
     const parts = enrollName.trim().split(/\s+/).filter(Boolean);
     if (parts.length < 2) { showToast('Enter first and last name.', 'error'); return; }
@@ -281,8 +299,12 @@ export const MyGroupsPage: React.FC = () => {
         fullName: created.fullName,
         username: created.username,
         password: created.generatedPassword,
+        groupName: activeGroup.name,
+        shares,
+        mode: enrollMode,
       });
-      showToast(`${created.fullName} added to ${activeGroup.name}.`, 'success');
+      setConfirmEnrollOpen(false);
+      showToast(`Enrollment successful! ${created.fullName} added to ${activeGroup.name}.`, 'success');
       setEnrollName(''); setEnrollPhone(''); setEnrollShares('1'); setEnrollMode('paid');
     } catch (e:any) {
       showToast(e?.message || 'Could not add member.', 'error');
@@ -347,15 +369,83 @@ export const MyGroupsPage: React.FC = () => {
           <label className="text-xs text-zinc-700 dark:text-zinc-300">Type<select className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollMode} onChange={(e)=>setEnrollMode(e.target.value as any)} disabled={!activeGroup || enrolling}><option value="paid">Paid capital</option><option value="committed">Committed (pays interest)</option></select></label>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="md" className="min-h-[44px]" onClick={doEnroll} disabled={enrolling || !activeGroup}>{enrolling ? 'Enrolling...' : 'Enroll member'}</Button>
+          <Button variant="primary" size="md" className="min-h-[44px]" onClick={requestEnrollConfirm} disabled={enrolling || !activeGroup} data-testid="my-groups-enroll-btn">{enrolling ? 'Enrolling...' : 'Enroll member'}</Button>
         </div>
         {lastEnrolled && (
-          <div className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-200">
-            <strong>{lastEnrolled.fullName}</strong> enrolled. Username: <code className="font-mono font-semibold">{lastEnrolled.username}</code>
-            {lastEnrolled.password && <> · Temporary password: <code className="font-mono font-semibold">{lastEnrolled.password}</code></>}
+          <div
+            data-testid="my-groups-enroll-success"
+            className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <div className="font-semibold text-sm text-emerald-950 dark:text-emerald-100">
+                Enrollment Successful!
+              </div>
+              <div>
+                <strong>{lastEnrolled.fullName}</strong> has been enrolled in <strong>{lastEnrolled.groupName}</strong> ({lastEnrolled.shares} {lastEnrolled.shares === 1 ? 'share' : 'shares'}, {lastEnrolled.mode === 'paid' ? 'paid capital' : 'committed shares'}).
+              </div>
+              <div>
+                Username: <code className="font-mono font-semibold">{lastEnrolled.username}</code>
+                {lastEnrolled.password && <> · Temporary password: <code className="font-mono font-semibold">{lastEnrolled.password}</code></>}
+              </div>
+            </div>
           </div>
         )}
       </div>
+
+      <Modal
+        isOpen={confirmEnrollOpen}
+        onClose={() => { if (!enrolling) setConfirmEnrollOpen(false); }}
+        title="Confirm Member Enrollment"
+        description="Please verify the details before enrolling this member."
+        size="sm"
+      >
+        <div className="space-y-4" data-testid="my-groups-enroll-confirm-modal">
+          <div className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200 text-xs">
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>
+              Are you sure you want to enroll <strong>{enrollName.trim()}</strong> into{' '}
+              <strong>{activeGroup?.name || 'this group'}</strong>?
+            </span>
+          </div>
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Active Group</span>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">{activeGroup?.name}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Member Name</span>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">{enrollName.trim()}</span>
+            </div>
+            {enrollPhone.trim() && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Phone</span>
+                <span className="font-mono text-zinc-900 dark:text-zinc-100">{enrollPhone.trim()}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Shares</span>
+              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                {parseFloat(enrollShares) || 0} ({currency}{((parseFloat(enrollShares) || 0) * Number(activeGroup?.shareValue || 0)).toLocaleString()})
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Type</span>
+              <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                {enrollMode === 'paid' ? 'Paid capital' : 'Committed (advance interest paid)'}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+            <Button variant="outline" size="sm" disabled={enrolling} onClick={() => setConfirmEnrollOpen(false)}>
+              Go Back
+            </Button>
+            <Button variant="primary" size="sm" isLoading={enrolling} onClick={doEnroll} data-testid="my-groups-confirm-enroll-btn">
+              Confirm &amp; Enroll
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 space-y-3">
         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Invite member</h3>

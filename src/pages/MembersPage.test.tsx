@@ -352,8 +352,27 @@ describe('Member Directory, Profiles & Role Management Feature', () => {
 
       fireEvent.click(screen.getByTestId('submit-enroll-member'));
 
+      // Confirmation step appears before committing enrollment
+      expect(await screen.findByTestId('enroll-confirm-panel')).toBeDefined();
+      expect(screen.getByText(/Are you sure you want to enroll/i)).toBeDefined();
+
+      // Cancel guard: Go Back returns to form without saving
+      fireEvent.click(screen.getByTestId('cancel-enroll-confirm'));
+      expect(await screen.findByTestId('enroll-firstname-input')).toBeDefined();
+
+      // Proceed to confirm enrollment
+      fireEvent.click(screen.getByTestId('submit-enroll-member'));
+      fireEvent.click(await screen.findByTestId('confirm-enroll-member'));
+
+      // Enrollment Successful screen appears with credentials
+      const successPanel = await screen.findByTestId('enroll-success-panel');
+      expect(successPanel.textContent).toContain('Enrollment Successful!');
+      expect(successPanel.textContent).toContain('Elena Bautista');
+
+      // Close modal via Done
+      fireEvent.click(screen.getByTestId('close-enroll-success'));
       await waitFor(() => {
-        expect(screen.queryByText('Enroll New Member')).toBeNull();
+        expect(screen.queryByTestId('enroll-success-panel')).toBeNull();
       });
 
       expect(await screen.findByText('Elena Bautista')).toBeDefined();
