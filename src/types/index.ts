@@ -228,6 +228,8 @@ export interface DisbursementOptions {
   referenceNo?: string;
   /** Optional loan start/disbursement date (YYYY-MM-DD). Defaults to today. */
   loanDate?: string;
+  /** Treasurer override: bypass the paid-up share capital requirement during disbursement. */
+  bypassShareRequirement?: boolean;
 }
 
 export interface Loan {

@@ -438,5 +438,54 @@ describe('Loan Management & Repayment Ledger Feature', () => {
       expect(disb).toBeDefined();
       expect(disb?.date).toBe('2026-11-15');
     });
+
+    it('allows treasurer to bypass the paid-up share capital requirement for a member with ₱0 paid shares', async () => {
+      // Add a new member with 0 paid-up share capital (e.g. committed-only or unpaid member)
+      await adapter.createProfile({
+        id: 'user-no-paid-shares',
+        username: 'unpaid_member',
+        fullName: 'Ben Unpaid',
+        role: 'member',
+        joinedDate: '2026-12-01',
+        status: 'active',
+        committedShares: 2,
+        committedCapital: 4000,
+      });
+
+      renderLoansPage(mockTreasurer);
+
+      fireEvent.click(await screen.findByTestId('new-loan-button'));
+      expect(await screen.findByRole('heading', { name: 'Register & Disburse Loan' })).toBeDefined();
+
+      fireEvent.change(screen.getByTestId('borrower-select'), {
+        target: { value: 'user-no-paid-shares' },
+      });
+      fireEvent.change(screen.getByTestId('loan-amount-input'), { target: { value: '5000' } });
+      fireEvent.change(screen.getByTestId('loan-purpose-input'), {
+        target: { value: 'Emergency medical loan without paid shares' },
+      });
+
+      // Without bypass, submitting is blocked
+      fireEvent.click(screen.getByTestId('submit-loan-application-button'));
+      expect(await screen.findByTestId('amount-error')).toBeDefined();
+      expect(screen.getByTestId('amount-error').textContent).toContain('No paid-up share capital');
+
+      // Enable treasurer bypass -> confirmation & disbursement succeed
+      fireEvent.click(screen.getByTestId('treasurer-bypass-share-checkbox'));
+      fireEvent.click(screen.getByTestId('submit-loan-application-button'));
+
+      const confirmPanel = await screen.findByTestId('loan-confirm-panel');
+      expect(confirmPanel.textContent).toContain('Bypassed by Treasurer');
+
+      fireEvent.click(screen.getByTestId('confirm-loan-submit'));
+      const successPanel = await screen.findByTestId('loan-success-panel');
+      expect(successPanel.textContent).toContain('Loan Disbursed Successfully!');
+      expect(successPanel.textContent).toContain('Bypassed by Treasurer');
+
+      const loans = await adapter.getLoans();
+      const benLoan = loans.find((l) => l.borrowerId === 'user-no-paid-shares');
+      expect(benLoan).toBeDefined();
+      expect(benLoan?.principalAmount).toBe(5000);
+    });
   });
 });

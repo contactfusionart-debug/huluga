@@ -60,6 +60,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
   const [disbursementMethod, setDisbursementMethod] = useState<DisbursementMethod>('cash');
   const [disbursementRefNo, setDisbursementRefNo] = useState<string>('');
   const [disbursementDate, setDisbursementDate] = useState<string>(() => toISODateString(new Date()));
+  const [bypassShareRequirement, setBypassShareRequirement] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [activeAction, setActiveAction] = useState<'approve' | 'reject' | 'disburse' | null>(null);
   const [confirmAction, setConfirmAction] = useState<'approve' | 'reject' | 'disburse' | null>(null);
@@ -71,6 +72,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
       setDisbursementMethod('cash');
       setDisbursementRefNo('');
       setDisbursementDate(toISODateString(new Date()));
+      setBypassShareRequirement(false);
       setIsSubmitting(false);
       setActiveAction(null);
       setConfirmAction(null);
@@ -131,12 +133,19 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
   const monthlyInterest = Math.round(application.requestedAmount * (monthlyRate / 100) * 100) / 100;
   const borrower = members.find((m) => m.id === application.borrowerId);
   const otherApps = applications.filter((a) => a.id !== application.id);
-  const creditSummary = getMemberCreditSummary(
+  const baseCreditSummary = getMemberCreditSummary(
     borrower,
     loans,
     otherApps,
     settings?.memberLoanLimit,
     { fundEntries, settings, netLiquidPool }
+  );
+  const creditSummary = getMemberCreditSummary(
+    borrower,
+    loans,
+    otherApps,
+    settings?.memberLoanLimit,
+    { fundEntries, settings, netLiquidPool, bypassShareRequirement: isTreasurer && bypassShareRequirement }
   );
   const creditScore = calculateCreditScore(borrower, loans, fundEntries, []);
   const hasSufficientFunds = creditSummary.availableFund >= application.requestedAmount;
@@ -194,7 +203,9 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
 
     try {
       const notes = reviewNotes.trim() || 'Approved by Treasurer';
-      await updateApplicationStatus(application.id, 'approved', notes);
+      await updateApplicationStatus(application.id, 'approved', notes, {
+        bypassShareRequirement,
+      });
       showToast(
         `Loan application #${application.id} for ${application.borrowerName} has been approved.`,
         'success'
@@ -270,6 +281,7 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
         method: disbursementMethod,
         referenceNo: trimmedRef || undefined,
         loanDate: disbursementDate,
+        bypassShareRequirement,
       });
       const methodNote =
         disbursementMethod === 'e-wallet'
@@ -710,6 +722,28 @@ export const ApplicationReviewModal: React.FC<ApplicationReviewModalProps> = ({
               error={validatePaymentDate(disbursementDate)}
               testId="review-disbursement-date-input"
             />
+
+            {(baseCreditSummary.paidUpCapital <= 0 || baseCreditSummary.blockReason || application.requestedAmount > baseCreditSummary.availableCredit) && (
+              <label className="flex items-start gap-2.5 cursor-pointer select-none rounded-lg border border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/30 p-2.5">
+                <input
+                  type="checkbox"
+                  checked={bypassShareRequirement}
+                  disabled={isSubmitting}
+                  onChange={(e) => {
+                    setBypassShareRequirement(e.target.checked);
+                    setActionError(null);
+                  }}
+                  data-testid="review-bypass-share-checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-zinc-300 dark:border-zinc-700 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+                <span className="text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+                  <strong className="text-zinc-900 dark:text-zinc-100">
+                    Treasurer override: Bypass paid-up share / credit limit check
+                  </strong>{' '}
+                  for approving or disbursing this application (treasury pool limit still applies).
+                </span>
+              </label>
+            )}
           </div>
         )}
 

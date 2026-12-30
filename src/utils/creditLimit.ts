@@ -16,6 +16,8 @@ export interface CreditLimitOptions {
   netLiquidPool?: number;
   /** Optional reference date for deterministic interest accrual calculation. */
   asOfDate?: Date;
+  /** Treasurer override: bypass the paid-up share capital & share-based credit limit requirement (treasury pool & suspension checks still apply). */
+  bypassShareRequirement?: boolean;
 }
 
 export interface MemberCreditSummary {
@@ -157,10 +159,15 @@ export function getMemberCreditSummary(
   }
 
   // Determine effective member credit limit
+  const bypassShare = Boolean(options?.bypassShareRequirement);
   let creditLimit = 0;
   let hasLimit = false;
 
-  if (isCustomLimit) {
+  if (bypassShare) {
+    // Treasurer override: ignore share-based multiplier / zero-share cap; honor hard cap if configured
+    creditLimit = hardCap > 0 ? hardCap : 0;
+    hasLimit = creditLimit > 0;
+  } else if (isCustomLimit) {
     creditLimit = hardCap;
     hasLimit = creditLimit > 0;
   } else {
@@ -227,7 +234,7 @@ export function getMemberCreditSummary(
   } else if (hasFundData && availableFund <= 0) {
     maxLoanableAmount = 0;
     blockReason = 'No available funds in the treasury pool for lending right now.';
-  } else if (shareBasedLimit !== null && paidUpCapital <= 0 && !isCustomLimit) {
+  } else if (!bypassShare && shareBasedLimit !== null && paidUpCapital <= 0 && !isCustomLimit) {
     maxLoanableAmount = 0;
     blockReason = 'No paid-up share capital on record. At least 1 paid share is required to borrow.';
   } else if (hasLimit && availableCredit <= 0) {

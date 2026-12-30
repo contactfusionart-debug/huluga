@@ -126,12 +126,16 @@ export interface DataContextValue {
     paymentDate?: string;
   }) => Promise<ShareRequest>;
   createLoanApplication: (
-    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & { appliedDate?: string }
+    app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & {
+      appliedDate?: string;
+      bypassShareRequirement?: boolean;
+    }
   ) => Promise<LoanApplication>;
   updateApplicationStatus: (
     id: string,
     status: ApplicationStatus,
-    notes?: string
+    notes?: string,
+    options?: { bypassShareRequirement?: boolean }
   ) => Promise<LoanApplication>;
   updateCoMakerStatus: (
     id: string,
@@ -842,7 +846,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({
 
   const createLoanApplication = useCallback(
     async (
-      app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & { appliedDate?: string }
+      app: Omit<LoanApplication, 'id' | 'status' | 'appliedDate'> & {
+        appliedDate?: string;
+        bypassShareRequirement?: boolean;
+      }
     ): Promise<LoanApplication> => {
       setError(null);
       try {
@@ -850,41 +857,43 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           const dateErr = validatePaymentDate(app.appliedDate);
           if (dateErr) throw new Error(dateErr);
         }
-        const borrower = members.find((m) => m.id === app.borrowerId);
+        const { bypassShareRequirement, ...appPayload } = app;
+        const allowBypass = currentUser?.role === 'treasurer' && Boolean(bypassShareRequirement);
+        const borrower = members.find((m) => m.id === appPayload.borrowerId);
         const creditSummary = getMemberCreditSummary(
           borrower,
           loans,
           applications,
           settings.memberLoanLimit,
-          { fundEntries, settings }
+          { fundEntries, settings, bypassShareRequirement: allowBypass }
         );
         if (creditSummary.blockReason) {
           throw new Error(creditSummary.blockReason);
         }
         if (
           Number.isFinite(creditSummary.maxLoanableAmount) &&
-          app.requestedAmount > creditSummary.maxLoanableAmount
+          appPayload.requestedAmount > creditSummary.maxLoanableAmount
         ) {
           if (creditSummary.availableFund < creditSummary.availableCredit) {
             throw new Error(
-              `Requested amount (${formatCurrency(app.requestedAmount, settings.currencySymbol)}) exceeds available treasury fund (${formatCurrency(creditSummary.availableFund, settings.currencySymbol)}).`
+              `Requested amount (${formatCurrency(appPayload.requestedAmount, settings.currencySymbol)}) exceeds available treasury fund (${formatCurrency(creditSummary.availableFund, settings.currencySymbol)}).`
             );
           }
           throw new Error(
-            `Requested amount (${formatCurrency(app.requestedAmount, settings.currencySymbol)}) exceeds available credit limit (${formatCurrency(creditSummary.availableCredit, settings.currencySymbol)}).`
+            `Requested amount (${formatCurrency(appPayload.requestedAmount, settings.currencySymbol)}) exceeds available credit limit (${formatCurrency(creditSummary.availableCredit, settings.currencySymbol)}).`
           );
         }
 
-        if (app.coMakerRequired && app.coMakerId) {
+        if (appPayload.coMakerRequired && appPayload.coMakerId) {
           const coMakerEligibility = getEligibleCoMakers(
             members,
-            app.borrowerId,
+            appPayload.borrowerId,
             fundEntries,
             loans,
             new Date(),
             applications,
             MAX_CO_MAKER_LOANS
-          ).find((c) => c.member.id === app.coMakerId);
+          ).find((c) => c.member.id === appPayload.coMakerId);
           if (coMakerEligibility && !coMakerEligibility.isEligible) {
             throw new Error(
               coMakerEligibility.reasons[0] ||
@@ -899,8 +908,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         }
 
         const result = await adapterRef.current.createLoanApplication({
-          ...app,
-          groupId: (app as any).groupId || activeGroupId,
+          ...appPayload,
+          groupId: (appPayload as any).groupId || activeGroupId,
         } as any);
         await refreshData();
         return result;
@@ -910,14 +919,15 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         throw err;
       }
     },
-    [members, loans, applications, fundEntries, settings, refreshData, resolveActiveGroupId]
+    [currentUser, members, loans, applications, fundEntries, settings, refreshData, resolveActiveGroupId]
   );
 
   const updateApplicationStatus = useCallback(
     async (
       id: string,
       status: ApplicationStatus,
-      notes?: string
+      notes?: string,
+      options?: { bypassShareRequirement?: boolean }
     ): Promise<LoanApplication> => {
       setError(null);
       try {
@@ -927,6 +937,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
             if (targetApp.coMakerRequired && targetApp.coMakerStatus !== 'accepted') {
               throw new Error('Cannot approve: Nominated co-maker has not yet accepted the endorsement.');
             }
+            const allowBypass = currentUser?.role === 'treasurer' && Boolean(options?.bypassShareRequirement);
             const borrower = members.find((m) => m.id === targetApp.borrowerId);
             const otherApps = applications.filter((a) => a.id !== id);
             const creditSummary = getMemberCreditSummary(
@@ -934,7 +945,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
               loans,
               otherApps,
               settings.memberLoanLimit,
-              { fundEntries, settings }
+              { fundEntries, settings, bypassShareRequirement: allowBypass }
             );
             if (creditSummary.blockReason) {
               throw new Error(`Cannot approve: ${creditSummary.blockReason}`);
@@ -1037,6 +1048,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       try {
         const targetApp = applications.find((a) => a.id === applicationId);
         if (targetApp) {
+          const allowBypass = currentUser?.role === 'treasurer' && Boolean(options?.bypassShareRequirement);
           const borrower = members.find((m) => m.id === targetApp.borrowerId);
           const otherApps = applications.filter((a) => a.id !== applicationId);
           const creditSummary = getMemberCreditSummary(
@@ -1044,7 +1056,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
             loans,
             otherApps,
             settings.memberLoanLimit,
-            { fundEntries, settings }
+            { fundEntries, settings, bypassShareRequirement: allowBypass }
           );
           if (creditSummary.blockReason) {
             throw new Error(`Cannot disburse: ${creditSummary.blockReason}`);

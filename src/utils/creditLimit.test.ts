@@ -130,6 +130,16 @@ describe('getMemberCreditSummary', () => {
     expect(summary.creditLimit).toBe(0);
     expect(summary.maxLoanableAmount).toBe(0);
     expect(summary.blockReason).toContain('No paid-up share capital');
+
+    // With treasurer bypass enabled: zero paid-up shares is allowed up to org hard cap / available fund
+    const bypassed = getMemberCreditSummary(baseMember, [], [], 50000, {
+      fundEntries: poolOnly,
+      settings: { memberLoanLimit: 50000, loanShareMultiplier: 2.0, treasuryReservePercent: 15 },
+      bypassShareRequirement: true,
+    });
+    expect(bypassed.blockReason).toBeUndefined();
+    expect(bypassed.maxLoanableAmount).toBe(50000);
+    expect(bypassed.availableFund).toBe(85000);
   });
 
   it('caps maxLoanableAmount by available treasury fund and blocks when fund is empty', () => {

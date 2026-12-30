@@ -48,6 +48,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const [purpose, setPurpose] = useState<string>('');
   const [coMakerId, setCoMakerId] = useState<string>('');
   const [waiveCoMaker, setWaiveCoMaker] = useState<boolean>(false);
+  const [waiveShareRequirement, setWaiveShareRequirement] = useState<boolean>(false);
   const [loanDate, setLoanDate] = useState<string>(() => toISODateString(new Date()));
   const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
   const [acceptedPolicy, setAcceptedPolicy] = useState<boolean>(false);
@@ -66,6 +67,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     method: DisbursementMethod;
     referenceNo?: string;
     coMakerWaived: boolean;
+    shareBypassed: boolean;
     coMakerName?: string;
   } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -99,6 +101,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     setPurpose('');
     setCoMakerId('');
     setWaiveCoMaker(false);
+    setWaiveShareRequirement(false);
     setLoanDate(toISODateString(new Date()));
     setAcceptedTerms(Boolean(isTreasurer && defaultDisburseNow));
     setAcceptedPolicy(Boolean(isTreasurer && defaultDisburseNow));
@@ -145,7 +148,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     );
   }, [members, borrowerId, currentUser, isTreasurer]);
 
-  const creditSummary = useMemo(
+  const baseCreditSummary = useMemo(
     () =>
       getMemberCreditSummary(selectedBorrower, loans, applications, loanLimit, {
         fundEntries,
@@ -153,6 +156,17 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
         netLiquidPool,
       }),
     [selectedBorrower, loans, applications, loanLimit, fundEntries, settings, netLiquidPool]
+  );
+
+  const creditSummary = useMemo(
+    () =>
+      getMemberCreditSummary(selectedBorrower, loans, applications, loanLimit, {
+        fundEntries,
+        settings,
+        netLiquidPool,
+        bypassShareRequirement: isTreasurer && waiveShareRequirement,
+      }),
+    [selectedBorrower, loans, applications, loanLimit, fundEntries, settings, netLiquidPool, isTreasurer, waiveShareRequirement]
   );
 
   // Parsed amount and live interest calculations
@@ -273,6 +287,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
         coMakerName: isCoMakerNeeded ? (selectedCoMaker?.fullName || selectedCoMaker?.username) : undefined,
         coMakerStatus: isCoMakerNeeded ? 'pending' : 'none',
         appliedDate: isTreasurer ? loanDate : undefined,
+        bypassShareRequirement: isTreasurer && waiveShareRequirement,
       });
 
       if (shouldDisburseNow) {
@@ -281,6 +296,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
             method: disbursementMethod,
             referenceNo: disbursementRefNo.trim() || undefined,
             loanDate,
+            bypassShareRequirement: isTreasurer && waiveShareRequirement,
           });
           showToast(
             `Loan of ${formatCurrency(numAmount)} registered and disbursed to ${borrowerName}.`,
@@ -316,6 +332,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           method: disbursementMethod,
           referenceNo: disbursementRefNo.trim() || undefined,
           coMakerWaived: Boolean(isCoMakerTriggered && waiveCoMaker),
+          shareBypassed: Boolean(isTreasurer && waiveShareRequirement),
           coMakerName: isCoMakerNeeded ? (selectedCoMaker?.fullName || selectedCoMaker?.username) : undefined,
         });
         setStep('success');
@@ -509,6 +526,14 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                     : 'Not required'}
               </span>
             </div>
+            {isTreasurer && waiveShareRequirement && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Share Requirement</span>
+                <span className="font-medium text-amber-700 dark:text-amber-400">
+                  Bypassed by Treasurer
+                </span>
+              </div>
+            )}
             {disburseNow && !isCoMakerNeeded && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500 dark:text-zinc-400">Disbursement</span>
@@ -562,6 +587,12 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500 dark:text-zinc-400">Co-Maker</span>
                 <span className="text-zinc-700 dark:text-zinc-300">Waived by Treasurer</span>
+              </div>
+            )}
+            {createdSummary.shareBypassed && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Share Requirement</span>
+                <span className="text-zinc-700 dark:text-zinc-300">Bypassed by Treasurer</span>
               </div>
             )}
           </div>
@@ -796,6 +827,39 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                   <p className="text-xs text-amber-600 dark:text-amber-400">
                     {creditSummary.blockReason}
                   </p>
+                )}
+                {isTreasurer && members.length > 0 && selectedBorrower?.status !== 'suspended' && (
+                  <label
+                    className={cn(
+                      'mt-2 flex items-start gap-2.5 cursor-pointer select-none rounded-lg border p-2.5 transition-colors',
+                      !waiveShareRequirement && baseCreditSummary.paidUpCapital <= 0
+                        ? 'border-amber-300 bg-amber-50/80 dark:border-amber-800 dark:bg-amber-950/30'
+                        : 'border-zinc-200 bg-zinc-50/80 dark:border-zinc-700/80 dark:bg-zinc-900/60'
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={waiveShareRequirement}
+                      disabled={isSubmitting}
+                      onChange={(e) => {
+                        setWaiveShareRequirement(e.target.checked);
+                        setErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.amount;
+                          return next;
+                        });
+                        setSubmitError(null);
+                      }}
+                      data-testid="treasurer-bypass-share-checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-zinc-300 dark:border-zinc-700 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                    />
+                    <span className="text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+                      <strong className="text-zinc-900 dark:text-zinc-100">
+                        Treasurer override: Allow loan without paid-up share capital
+                      </strong>{' '}
+                      (bypasses the paid-share &amp; 2× share multiplier limit; treasury pool limit still applies).
+                    </span>
+                  </label>
                 )}
               </div>
             );
