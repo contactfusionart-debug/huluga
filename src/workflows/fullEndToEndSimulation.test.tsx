@@ -248,9 +248,12 @@ describe('Full End-to-End Huluga Workflow Simulation', () => {
       target: { value: 'Sari-sari store inventory restock' },
     });
     fireEvent.click(screen.getByTestId('submit-loan-application-button'));
-
+    expect(await screen.findByTestId('loan-confirm-panel')).toBeDefined();
+    fireEvent.click(screen.getByTestId('confirm-loan-submit'));
+    expect(await screen.findByTestId('loan-success-panel')).toBeDefined();
+    fireEvent.click(screen.getByTestId('close-loan-success'));
     await waitFor(() => {
-      expect(screen.queryByRole('heading', { name: 'Register & Disburse Loan' })).toBeNull();
+      expect(screen.queryByTestId('loan-success-panel')).toBeNull();
     });
 
     const loansAfterDirect = await adapter.getLoans();
@@ -297,8 +300,11 @@ describe('Full End-to-End Huluga Workflow Simulation', () => {
     fireEvent.click(screen.getByTestId('accept-terms-checkbox'));
     fireEvent.click(screen.getByTestId('accept-policy-checkbox'));
     fireEvent.click(screen.getByTestId('submit-loan-application-button'));
-
-    await waitFor(() => expect(screen.queryByText('Apply for Member Loan')).toBeNull());
+    expect(await screen.findByTestId('loan-confirm-panel')).toBeDefined();
+    fireEvent.click(screen.getByTestId('confirm-loan-submit'));
+    expect(await screen.findByTestId('loan-success-panel')).toBeDefined();
+    fireEvent.click(screen.getByTestId('close-loan-success'));
+    await waitFor(() => expect(screen.queryByTestId('loan-success-panel')).toBeNull());
     const appsAfterCoMaker = await adapter.getLoanApplications();
     const coMakerApp = appsAfterCoMaker.find((a) => a.requestedAmount === 20000)!;
     expect(coMakerApp.coMakerRequired).toBe(true);

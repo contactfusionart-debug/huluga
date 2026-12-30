@@ -48,6 +48,9 @@ export const SettingsPage: React.FC = () => {
   const [coMakerLoanThreshold, setCoMakerLoanThreshold] = useState<number>(
     settings?.coMakerLoanThreshold ?? 20000
   );
+  const [treasuryReservePercent, setTreasuryReservePercent] = useState<number>(
+    settings?.treasuryReservePercent ?? 15
+  );
   const [groups, setGroups] = useState<any[]>(settings?.groups ?? []);
   const [activeGroupId, setActiveGroupId] = useState<string>(settings?.activeGroupId ?? '');
 
@@ -64,6 +67,7 @@ export const SettingsPage: React.FC = () => {
       setShareValue(settings.shareValue ?? 2000);
       setMemberLoanLimit(settings.memberLoanLimit ?? 50000);
       setCoMakerLoanThreshold(settings.coMakerLoanThreshold ?? 20000);
+      setTreasuryReservePercent(settings.treasuryReservePercent ?? 15);
       const gs = (settings.groups && settings.groups.length > 0)
         ? settings.groups
         : dataSource === 'supabase'
@@ -83,6 +87,7 @@ export const SettingsPage: React.FC = () => {
     const sValue = Number(shareValue);
     const limit = Number(memberLoanLimit);
     const coThreshold = Number(coMakerLoanThreshold);
+    const reservePct = Number(treasuryReservePercent);
 
     if (!cleanName) {
       showToast('Organization name cannot be empty.', 'error');
@@ -109,6 +114,11 @@ export const SettingsPage: React.FC = () => {
       return;
     }
 
+    if (isNaN(reservePct) || reservePct < 0 || reservePct > 90) {
+      showToast('Treasury cash reserve must be between 0% and 90%.', 'error');
+      return;
+    }
+
     if (needsGroupSetup) {
       showToast('Create a group in My Groups first before saving group settings.', 'error');
       return;
@@ -125,9 +135,9 @@ export const SettingsPage: React.FC = () => {
         currencySymbol: cleanCurrency,
         memberLoanLimit: limit,
         coMakerLoanThreshold: coThreshold,
+        treasuryReservePercent: reservePct,
         // keep existing per-group policy fields if present
         loanShareMultiplier: g.loanShareMultiplier ?? settings?.loanShareMultiplier,
-        treasuryReservePercent: g.treasuryReservePercent ?? settings?.treasuryReservePercent,
         maxPoolConcentrationPercent: g.maxPoolConcentrationPercent ?? settings?.maxPoolConcentrationPercent,
         treasurerFeePercent: g.treasurerFeePercent ?? settings?.treasurerFeePercent,
         customDividendFees: g.customDividendFees ?? settings?.customDividendFees,
@@ -357,7 +367,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
 
                 {/* High-Value Loan Co-Maker Threshold */}
-                <div className="space-y-1.5 sm:col-span-2">
+                <div className="space-y-1.5">
                   <label
                     htmlFor="coMakerLoanThreshold"
                     className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
@@ -376,7 +386,32 @@ export const SettingsPage: React.FC = () => {
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-300 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                   />
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Loans at or above this amount require an eligible member guarantor before approval. Set to 0 to disable.
+                    Loans at or above this amount require a co-maker unless waived by the treasurer. Set to 0 to disable.
+                  </p>
+                </div>
+
+                {/* Treasury Cash Reserve % */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="treasuryReservePercent"
+                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  >
+                    Treasury Cash Reserve (%)
+                  </label>
+                  <input
+                    id="treasuryReservePercent"
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="90"
+                    value={treasuryReservePercent}
+                    disabled={isSaving}
+                    onChange={(e) => setTreasuryReservePercent(parseFloat(e.target.value) || 0)}
+                    data-testid="input-treasury-reserve"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-300 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                  />
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Percentage of cash on hand held back from lending (default 15%). Set to 0% to allow lending 100% of cash on hand.
                   </p>
                 </div>
               </div>

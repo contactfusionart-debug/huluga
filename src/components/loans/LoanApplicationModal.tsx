@@ -1,5 +1,14 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Calculator, Info, AlertCircle, FileText, ShieldCheck, Banknote, Smartphone } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Calculator,
+  Info,
+  AlertCircle,
+  FileText,
+  ShieldCheck,
+  Banknote,
+  Smartphone,
+  CheckCircle2,
+} from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
@@ -45,9 +54,24 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const [disburseNow, setDisburseNow] = useState<boolean>(false);
   const [disbursementMethod, setDisbursementMethod] = useState<DisbursementMethod>('cash');
   const [disbursementRefNo, setDisbursementRefNo] = useState<string>('');
+  const [step, setStep] = useState<'form' | 'confirm' | 'success'>('form');
+  const [createdSummary, setCreatedSummary] = useState<{
+    borrowerName: string;
+    amount: number;
+    monthlyInterest: number;
+    rate: number;
+    loanDate: string;
+    purpose: string;
+    disbursed: boolean;
+    method: DisbursementMethod;
+    referenceNo?: string;
+    coMakerWaived: boolean;
+    coMakerName?: string;
+  } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
 
   const defaultMonthlyRate = settings?.defaultMonthlyInterestRate ?? 5.0;
   const loanLimit = settings?.memberLoanLimit;
@@ -64,33 +88,50 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     return inflows - outflows;
   }, [fundEntries]);
 
-  // Reset form when modal opens
+  const resetForm = () => {
+    const initialBorrower =
+      defaultBorrowerId ||
+      (isTreasurer
+        ? (members.find((m) => m.id === currentUser?.id)?.id ?? members[0]?.id ?? '')
+        : (currentUser?.id ?? members[0]?.id ?? ''));
+    setBorrowerId(initialBorrower);
+    setAmount('');
+    setPurpose('');
+    setCoMakerId('');
+    setWaiveCoMaker(false);
+    setLoanDate(toISODateString(new Date()));
+    setAcceptedTerms(Boolean(isTreasurer && defaultDisburseNow));
+    setAcceptedPolicy(Boolean(isTreasurer && defaultDisburseNow));
+    setDisburseNow(Boolean(isTreasurer && defaultDisburseNow));
+    setDisbursementMethod('cash');
+    setDisbursementRefNo('');
+    setStep('form');
+    setCreatedSummary(null);
+    setErrors({});
+    setSubmitError(null);
+    setIsSubmitting(false);
+  };
+
+  // Reset form ONLY when modal opens (false -> true), never on background data refreshes
   useEffect(() => {
-    if (isOpen) {
-      // A treasurer promoted by the super admin may have a group_id = null account profile
-      // that is not in the active group's `members` list. Always prefer an actual member
-      // of the active group so borrower selection and credit checks target the right profile.
+    if (isOpen && !wasOpenRef.current) {
+      resetForm();
+    }
+    wasOpenRef.current = isOpen;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // If members finish loading while modal is open and no borrower is selected yet, pick the first member
+  useEffect(() => {
+    if (isOpen && step === 'form' && !borrowerId && members.length > 0) {
       const initialBorrower =
         defaultBorrowerId ||
         (isTreasurer
           ? (members.find((m) => m.id === currentUser?.id)?.id ?? members[0]?.id ?? '')
           : (currentUser?.id ?? members[0]?.id ?? ''));
-      setBorrowerId(initialBorrower);
-      setAmount('');
-      setPurpose('');
-      setCoMakerId('');
-      setWaiveCoMaker(false);
-      setLoanDate(toISODateString(new Date()));
-      setAcceptedTerms(Boolean(isTreasurer && defaultDisburseNow));
-      setAcceptedPolicy(Boolean(isTreasurer && defaultDisburseNow));
-      setDisburseNow(Boolean(isTreasurer && defaultDisburseNow));
-      setDisbursementMethod('cash');
-      setDisbursementRefNo('');
-      setErrors({});
-      setSubmitError(null);
-      setIsSubmitting(false);
+      if (initialBorrower) setBorrowerId(initialBorrower);
     }
-  }, [isOpen, defaultBorrowerId, defaultDisburseNow, isTreasurer, currentUser, members]);
+  }, [isOpen, step, borrowerId, members, defaultBorrowerId, isTreasurer, currentUser]);
 
   // Selected borrower info
   const selectedBorrower = useMemo(() => {
@@ -160,7 +201,11 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     } else if (creditSummary.hasLimit && numAmount > creditSummary.availableCredit) {
       newErrors.amount = `Requested amount exceeds available credit of ${formatCurrency(creditSummary.availableCredit)} (Limit: ${formatCurrency(creditSummary.creditLimit)}, Used: ${formatCurrency(creditSummary.usedCredit)})`;
     } else if (numAmount > creditSummary.availableFund) {
-      newErrors.amount = `Requested amount exceeds available treasury fund of ${formatCurrency(creditSummary.availableFund)}`;
+      const reserveNote =
+        creditSummary.reserveBuffer > 0
+          ? ` (${formatCurrency(creditSummary.reserveBuffer)} held as ${settings?.treasuryReservePercent ?? 15}% cash reserve from ${formatCurrency(creditSummary.netLiquidPool)} pool — adjust Cash Reserve % in Settings if needed)`
+          : '';
+      newErrors.amount = `Requested amount exceeds available treasury fund of ${formatCurrency(creditSummary.availableFund)}${reserveNote}`;
     }
 
     if (!purpose.trim()) {
@@ -200,22 +245,22 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     }
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const firstError = Object.values(newErrors)[0];
+    if (firstError) {
+      setSubmitError(firstError);
+      return false;
+    }
+    return true;
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    setSubmitError(null);
-
-    if (!validate()) {
-      return;
-    }
-
+  const executeLoanCreation = async () => {
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       const numAmount = parseFloat(amount);
       const borrowerName = selectedBorrower?.fullName || currentUser?.fullName || 'Member';
       const selectedCoMaker = eligibleCoMakers.find((c) => c.member.id === coMakerId)?.member;
+      const shouldDisburseNow = Boolean(isTreasurer && disburseNow && !isCoMakerNeeded);
 
       const created = await createLoanApplication({
         borrowerId: selectedBorrower?.id || currentUser?.id || borrowerId,
@@ -230,7 +275,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
         appliedDate: isTreasurer ? loanDate : undefined,
       });
 
-      if (isTreasurer && disburseNow && !isCoMakerNeeded) {
+      if (shouldDisburseNow) {
         try {
           await disburseLoan(created.id, {
             method: disbursementMethod,
@@ -246,6 +291,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
             disbErr?.message ||
             'Application was saved as pending, but immediate disbursement failed. You can disburse it from Applications.';
           setSubmitError(msg);
+          setStep('form');
           showToast(msg, 'error');
           return;
         }
@@ -257,48 +303,270 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
       }
 
       onSuccess?.(created);
-      onClose();
+
+      if (isTreasurer) {
+        setCreatedSummary({
+          borrowerName,
+          amount: numAmount,
+          monthlyInterest,
+          rate: defaultMonthlyRate,
+          loanDate,
+          purpose: purpose.trim(),
+          disbursed: shouldDisburseNow,
+          method: disbursementMethod,
+          referenceNo: disbursementRefNo.trim() || undefined,
+          coMakerWaived: Boolean(isCoMakerTriggered && waiveCoMaker),
+          coMakerName: isCoMakerNeeded ? (selectedCoMaker?.fullName || selectedCoMaker?.username) : undefined,
+        });
+        setStep('success');
+      } else {
+        onClose();
+      }
     } catch (err: any) {
       const msg = err?.message || 'Failed to submit loan application. Please try again.';
       setSubmitError(msg);
+      setStep('form');
       showToast(msg, 'error');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setSubmitError(null);
+
+    if (!validate()) {
+      return;
+    }
+
+    if (isTreasurer) {
+      setStep('confirm');
+      return;
+    }
+
+    await executeLoanCreation();
+  };
+
+  const handleClose = () => {
+    if (!isSubmitting) {
+      onClose();
+    }
+  };
+
+  const modalTitle =
+    step === 'confirm'
+      ? disburseNow && !isCoMakerNeeded
+        ? 'Confirm Loan Disbursement'
+        : 'Confirm Loan Application'
+      : step === 'success'
+        ? createdSummary?.disbursed
+          ? 'Loan Disbursed Successfully'
+          : 'Loan Application Submitted'
+        : isTreasurer && disburseNow && !isCoMakerNeeded
+          ? 'Register & Disburse Loan'
+          : 'Apply for Member Loan';
+
+  const modalDescription =
+    step === 'confirm'
+      ? 'Please review the loan details below before confirming.'
+      : step === 'success'
+        ? 'The loan record has been saved to the active group.'
+        : `Submit a new loan request. Incurred interest is fixed at ${formatPercent(defaultMonthlyRate)} monthly with open-ended principal repayment.`;
+
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
-      title={isTreasurer && disburseNow && !isCoMakerNeeded ? 'Register & Disburse Loan' : 'Apply for Member Loan'}
-      description={`Submit a new loan request. Incurred interest is fixed at ${formatPercent(defaultMonthlyRate)} monthly with open-ended principal repayment.`}
-      size="lg"
+      onClose={handleClose}
+      title={modalTitle}
+      description={modalDescription}
+      size={step === 'form' ? 'lg' : 'md'}
       footer={
-        <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 w-full">
-          <Button
-            variant="outline"
-            size="md"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="min-h-[44px] sm:min-h-0"
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="md"
-            onClick={handleSubmit}
-            isLoading={isSubmitting}
-            disabled={isTreasurer && members.length === 0}
-            className="min-h-[44px] sm:min-h-0"
-            data-testid="submit-loan-application-button"
-          >
-            {isTreasurer && disburseNow && !isCoMakerNeeded ? 'Register & Disburse Loan' : 'Submit Application'}
-          </Button>
-        </div>
+        step === 'form' ? (
+          <div className="space-y-2.5 w-full">
+            {submitError && (
+              <div
+                role="alert"
+                data-testid="loan-footer-error"
+                className="flex items-start gap-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800/80 dark:text-rose-300 text-xs text-left"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{submitError}</span>
+              </div>
+            )}
+            <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2.5 w-full">
+              <Button
+                variant="outline"
+                size="md"
+                onClick={handleClose}
+                disabled={isSubmitting}
+                className="min-h-[44px] sm:min-h-0"
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={handleSubmit}
+                isLoading={isSubmitting}
+                disabled={isTreasurer && members.length === 0}
+                className="min-h-[44px] sm:min-h-0"
+                data-testid="submit-loan-application-button"
+              >
+                {isTreasurer && disburseNow && !isCoMakerNeeded ? 'Register & Disburse Loan' : 'Submit Application'}
+              </Button>
+            </div>
+          </div>
+        ) : step === 'confirm' ? (
+          <div className="flex items-center justify-end gap-2.5 w-full">
+            <Button
+              variant="outline"
+              size="md"
+              disabled={isSubmitting}
+              onClick={() => setStep('form')}
+              data-testid="cancel-loan-confirm"
+            >
+              Go Back
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              isLoading={isSubmitting}
+              onClick={executeLoanCreation}
+              data-testid="confirm-loan-submit"
+              className={
+                disburseNow && !isCoMakerNeeded
+                  ? 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white'
+                  : undefined
+              }
+            >
+              {disburseNow && !isCoMakerNeeded ? 'Confirm & Disburse' : 'Confirm & Submit'}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-end gap-2.5 w-full">
+            <Button
+              variant="outline"
+              size="md"
+              onClick={resetForm}
+              data-testid="create-another-loan"
+            >
+              Create Another Loan
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleClose}
+              data-testid="close-loan-success"
+            >
+              Done
+            </Button>
+          </div>
+        )
       }
     >
+      {step === 'confirm' ? (
+        <div className="space-y-4" data-testid="loan-confirm-panel">
+          <div className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800/80 dark:text-amber-200 text-xs">
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <span>
+              {disburseNow && !isCoMakerNeeded
+                ? `Are you sure you want to register and immediately disburse ${formatCurrency(parsedAmount)} to ${selectedBorrower?.fullName || 'this member'}? This will release cash from the treasury pool and create an active loan.`
+                : `Are you sure you want to submit this loan application of ${formatCurrency(parsedAmount)} for ${selectedBorrower?.fullName || 'this member'}?`}
+            </span>
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-4 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Borrower</span>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                {selectedBorrower?.fullName || 'Member'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Principal Amount</span>
+              <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
+                {formatCurrency(parsedAmount)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Monthly Interest</span>
+              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                {formatCurrency(monthlyInterest)}/mo ({formatPercent(defaultMonthlyRate)})
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Loan Date</span>
+              <span className="font-mono text-zinc-900 dark:text-zinc-100">{loanDate}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Co-Maker</span>
+              <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                {isCoMakerNeeded
+                  ? (eligibleCoMakers.find((c) => c.member.id === coMakerId)?.member.fullName || 'Nominated')
+                  : isCoMakerTriggered && waiveCoMaker
+                    ? 'Waived by Treasurer'
+                    : 'Not required'}
+              </span>
+            </div>
+            {disburseNow && !isCoMakerNeeded && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Disbursement</span>
+                <span className="font-mono font-medium text-zinc-900 dark:text-zinc-100">
+                  {disbursementMethod === 'e-wallet'
+                    ? `E-Wallet (Ref: ${disbursementRefNo.trim()})`
+                    : 'Cash (Immediate)'}
+                </span>
+              </div>
+            )}
+            <div className="flex items-start justify-between gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-700/60">
+              <span className="text-zinc-500 dark:text-zinc-400 shrink-0">Purpose</span>
+              <span className="text-right text-zinc-800 dark:text-zinc-200">{purpose.trim()}</span>
+            </div>
+          </div>
+        </div>
+      ) : step === 'success' && createdSummary ? (
+        <div className="space-y-4" data-testid="loan-success-panel">
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs">
+              <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+                {createdSummary.disbursed ? 'Loan Disbursed Successfully!' : 'Loan Application Submitted!'}
+              </p>
+              <p className="text-emerald-800 dark:text-emerald-300 leading-relaxed">
+                {createdSummary.disbursed
+                  ? `Active loan of ${formatCurrency(createdSummary.amount)} for ${createdSummary.borrowerName} has been registered and disbursed (${createdSummary.method === 'e-wallet' ? `E-Wallet Ref: ${createdSummary.referenceNo}` : 'Cash'}) on ${createdSummary.loanDate}.`
+                  : `Loan application of ${formatCurrency(createdSummary.amount)} for ${createdSummary.borrowerName} has been submitted for review.`}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Principal</span>
+              <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
+                {formatCurrency(createdSummary.amount)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Monthly Interest</span>
+              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                {formatCurrency(createdSummary.monthlyInterest)}/mo ({formatPercent(createdSummary.rate)})
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500 dark:text-zinc-400">Loan Date</span>
+              <span className="font-mono text-zinc-900 dark:text-zinc-100">{createdSummary.loanDate}</span>
+            </div>
+            {createdSummary.coMakerWaived && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Co-Maker</span>
+                <span className="text-zinc-700 dark:text-zinc-300">Waived by Treasurer</span>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         {submitError && (
           <div
@@ -952,6 +1220,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           </div>
         </div>
       </form>
+      )}
     </Modal>
   );
 };

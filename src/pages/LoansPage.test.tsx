@@ -348,8 +348,22 @@ describe('Loan Management & Repayment Ledger Feature', () => {
 
       fireEvent.click(screen.getByTestId('submit-loan-application-button'));
 
+      // Confirmation step appears before disbursing
+      expect(await screen.findByTestId('loan-confirm-panel')).toBeDefined();
+      fireEvent.click(screen.getByTestId('cancel-loan-confirm'));
+      expect(await screen.findByTestId('loan-amount-input')).toBeDefined();
+
+      // Proceed to confirm & disburse
+      fireEvent.click(screen.getByTestId('submit-loan-application-button'));
+      fireEvent.click(await screen.findByTestId('confirm-loan-submit'));
+
+      // Success confirmation screen appears
+      const successPanel = await screen.findByTestId('loan-success-panel');
+      expect(successPanel.textContent).toContain('Loan Disbursed Successfully!');
+
+      fireEvent.click(screen.getByTestId('close-loan-success'));
       await waitFor(() => {
-        expect(screen.queryByRole('heading', { name: 'Register & Disburse Loan' })).toBeNull();
+        expect(screen.queryByTestId('loan-success-panel')).toBeNull();
       });
 
       const loans = await adapter.getLoans();
@@ -392,9 +406,18 @@ describe('Loan Management & Repayment Ledger Feature', () => {
 
       // Submit & disburse immediately without a co-maker
       fireEvent.click(screen.getByTestId('submit-loan-application-button'));
+      const confirmPanel = await screen.findByTestId('loan-confirm-panel');
+      expect(confirmPanel.textContent).toContain('Waived by Treasurer');
+      expect(confirmPanel.textContent).toContain('2026-11-15');
 
+      fireEvent.click(screen.getByTestId('confirm-loan-submit'));
+      const successPanel = await screen.findByTestId('loan-success-panel');
+      expect(successPanel.textContent).toContain('Loan Disbursed Successfully!');
+      expect(successPanel.textContent).toContain('Waived by Treasurer');
+
+      fireEvent.click(screen.getByTestId('close-loan-success'));
       await waitFor(() => {
-        expect(screen.queryByRole('heading', { name: 'Register & Disburse Loan' })).toBeNull();
+        expect(screen.queryByTestId('loan-success-panel')).toBeNull();
       });
 
       const loans = await adapter.getLoans();
