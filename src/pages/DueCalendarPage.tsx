@@ -8,15 +8,19 @@ import {
   Receipt,
   CalendarDays,
   CheckCircle2,
+  MessageSquare,
+  ListChecks,
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { RecordPaymentModal } from '../components/loans/RecordPaymentModal';
+import { BatchCollectionSheet } from '../components/calendar/BatchCollectionSheet';
 import {
   buildMonthCalendarGrid,
   findNextDueDate,
+  formatPersonalDueReminder,
   getDueItemsForMonth,
   type CalendarDueItem,
   type DueItemKind,
@@ -132,9 +136,54 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
   const [viewYear, setViewYear] = useState<number>(() => today.getFullYear());
   const [viewMonth, setViewMonth] = useState<number>(() => today.getMonth());
   const [selectedDate, setSelectedDate] = useState<string>(() => todayKey);
+  const [activeView, setActiveView] = useState<'calendar' | 'batch'>('calendar');
   const [kindFilter, setKindFilter] = useState<'all' | DueItemKind>('all');
   const [copiedDay, setCopiedDay] = useState<boolean>(false);
   const [selectedLoanForPayment, setSelectedLoanForPayment] = useState<Loan | null>(null);
+
+  const reminderStorageKey = `huluga_reminded_${settings?.activeGroupId || 'default'}`;
+  const [remindedMap, setRemindedMap] = useState<Record<string, string>>(() => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const raw = window.localStorage.getItem(reminderStorageKey);
+        if (raw) return JSON.parse(raw);
+      }
+    } catch {
+      // ignore storage read errors
+    }
+    return {};
+  });
+
+  const persistReminded = (next: Record<string, string>) => {
+    setRemindedMap(next);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(reminderStorageKey, JSON.stringify(next));
+      }
+    } catch {
+      // ignore storage write errors
+    }
+  };
+
+  const toggleReminded = (itemId: string) => {
+    const next = { ...remindedMap };
+    if (next[itemId]) delete next[itemId];
+    else next[itemId] = new Date().toISOString();
+    persistReminded(next);
+  };
+
+  const handleCopyPersonalReminder = async (item: CalendarDueItem) => {
+    const text = formatPersonalDueReminder(item, { organizationName: orgName, currency });
+    const ok = await copyText(text);
+    if (ok) {
+      if (!remindedMap[item.id]) {
+        persistReminded({ ...remindedMap, [item.id]: new Date().toISOString() });
+      }
+      showToast(`Reminder for ${item.memberName} copied and marked as reminded.`, 'success');
+    } else {
+      showToast('Could not copy reminder automatically.', 'error');
+    }
+  };
 
   const currency = settings?.currencySymbol || '₱';
   const orgName = settings?.organizationName || 'Huluga Community Fund';
@@ -285,7 +334,7 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
     <div className="space-y-5" data-testid="due-calendar-page">
       <PageHeader
         title="Due Calendar"
-        description="Select any date to see members with loan interest or committed-share dues."
+        description="Select any date to inspect dues, copy polite member reminders, or batch-post collections."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -297,26 +346,79 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
             >
               Today
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              className="rounded-xl"
-              disabled={selectedDayItems.length === 0}
-              onClick={handleCopyDayReminders}
-              data-testid="copy-day-reminders-btn"
-              icon={
-                copiedDay ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <ClipboardCopy className="w-3.5 h-3.5" />
-                )
-              }
-            >
-              {copiedDay ? 'Copied' : 'Copy day dues'}
-            </Button>
+            {activeView === 'calendar' && (
+              <Button
+                variant="primary"
+                size="sm"
+                className="rounded-xl"
+                disabled={selectedDayItems.length === 0}
+                onClick={handleCopyDayReminders}
+                data-testid="copy-day-reminders-btn"
+                icon={
+                  copiedDay ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <ClipboardCopy className="w-3.5 h-3.5" />
+                  )
+                }
+              >
+                {copiedDay ? 'Copied' : 'Copy day dues'}
+              </Button>
+            )}
           </div>
         }
       />
+
+      {/* Organized View Switcher: Calendar & Reminders vs Batch Collection Sheet */}
+      <div
+        className="inline-flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-850 border border-zinc-200/80 dark:border-zinc-800"
+        role="tablist"
+        aria-label="Due calendar views"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'calendar'}
+          onClick={() => setActiveView('calendar')}
+          data-testid="calendar-view-tab-calendar"
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer',
+            activeView === 'calendar'
+              ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-2xs'
+              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+          )}
+        >
+          <CalendarDays className="w-3.5 h-3.5 stroke-[1.7]" aria-hidden="true" />
+          Calendar &amp; Reminders
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeView === 'batch'}
+          onClick={() => setActiveView('batch')}
+          data-testid="calendar-view-tab-batch"
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer',
+            activeView === 'batch'
+              ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-2xs'
+              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+          )}
+        >
+          <ListChecks className="w-3.5 h-3.5 stroke-[1.7]" aria-hidden="true" />
+          Batch Collection Sheet
+        </button>
+      </div>
+
+      {activeView === 'batch' ? (
+        <BatchCollectionSheet
+          monthLabel={`${MONTH_NAMES[viewMonth]} ${viewYear}`}
+          monthItems={allMonthItems}
+          selectedDate={selectedDate}
+          currency={currency}
+          organizationName={orgName}
+        />
+      ) : (
+      <>
 
       {nextDueDateSuggestion && (
         <div
@@ -686,6 +788,11 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
                                 </span>
                               )}
                             </div>
+                            {item.isNonMember && item.sponsorMemberName && (
+                              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                Vouched by {item.sponsorMemberName}
+                              </p>
+                            )}
                             <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
                               {describeItem(item)}
                             </p>
@@ -712,31 +819,61 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 pt-0.5">
-                          <span className={cn('text-xs font-medium', statusCfg.textClass)}>
-                            {statusCfg.label}
-                          </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className={cn('text-xs font-medium', statusCfg.textClass)}>
+                              {statusCfg.label}
+                            </span>
+                            {item.status !== 'paid' && (
+                              <button
+                                type="button"
+                                onClick={() => toggleReminded(item.id)}
+                                data-testid={`toggle-reminded-${item.id}`}
+                                className={cn(
+                                  'inline-flex items-center gap-1 text-xs transition-colors rounded px-1.5 py-0.5 cursor-pointer',
+                                  remindedMap[item.id]
+                                    ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 font-medium'
+                                    : 'text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-300'
+                                )}
+                              >
+                                <Check className="w-3 h-3" aria-hidden="true" />
+                                {remindedMap[item.id] ? 'Reminded' : 'Mark reminded'}
+                              </button>
+                            )}
+                          </div>
 
                           {item.status !== 'paid' && (
-                            isLoan && item.loan ? (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setSelectedLoanForPayment(item.loan!)}
-                                data-testid={`calendar-record-payment-${item.loan.id}`}
-                                icon={<Receipt className="w-3.5 h-3.5" />}
-                                className="rounded-lg text-xs h-8"
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleCopyPersonalReminder(item)}
+                                data-testid={`copy-reminder-${item.id}`}
+                                title="Copy polite Messenger reminder"
+                                className="inline-flex items-center gap-1 px-2 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
                               >
-                                Record payment
-                              </Button>
-                            ) : (
-                              <Link
-                                to="/committed-shares"
-                                className="inline-flex items-center px-2.5 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                              >
-                                Collect interest
-                              </Link>
-                            )
+                                <MessageSquare className="w-3 h-3" aria-hidden="true" />
+                                Remind
+                              </button>
+                              {isLoan && item.loan ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setSelectedLoanForPayment(item.loan!)}
+                                  data-testid={`calendar-record-payment-${item.loan.id}`}
+                                  icon={<Receipt className="w-3.5 h-3.5" />}
+                                  className="rounded-lg text-xs h-8"
+                                >
+                                  Record payment
+                                </Button>
+                              ) : (
+                                <Link
+                                  to="/committed-shares"
+                                  className="inline-flex items-center px-2.5 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                                >
+                                  Collect interest
+                                </Link>
+                              )}
+                            </div>
                           )}
                         </div>
                       </li>
@@ -748,6 +885,8 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
           </div>
         </div>
       </section>
+      </>
+      )}
 
       {selectedLoanForPayment && (
         <RecordPaymentModal

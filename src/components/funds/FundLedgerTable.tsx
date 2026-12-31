@@ -9,8 +9,11 @@ import {
   RotateCcw,
   Eye,
   EyeOff,
+  Receipt,
 } from 'lucide-react';
 import { useData } from '../../context/DataContext';
+import { PaymentReceiptModal } from '../common/PaymentReceiptModal';
+import type { PaymentReceiptData } from '../../utils/receiptGenerator';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../common/Table';
 import { Badge, type BadgeVariant } from '../common/Badge';
 import { EmptyState } from '../common/EmptyState';
@@ -74,6 +77,7 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [showVoided, setShowVoided] = useState(false);
+  const [activeReceipt, setActiveReceipt] = useState<PaymentReceiptData | null>(null);
 
   const allEntries = useMemo(() => {
     if (usingContextData && showVoided) {
@@ -453,6 +457,34 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
                         )
                       ) : (
                         <div className="flex items-center justify-end gap-1">
+                          {isInflow && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveReceipt({
+                                  receiptNumber: entry.referenceNo || entry.id.slice(0, 8).toUpperCase(),
+                                  organizationName: settings?.organizationName || 'Huluga Community Fund',
+                                  currency,
+                                  date: entry.date,
+                                  memberName: entry.memberName || 'General Fund',
+                                  categoryLabel: TYPE_CONFIG[entry.type]?.label || entry.type,
+                                  amount: entry.amount,
+                                  interestPortion: entry.interestPortion,
+                                  principalPortion: entry.principalPortion,
+                                  sharesCount: entry.sharesCount,
+                                  referenceNo: entry.referenceNo,
+                                  notes: entry.description,
+                                  recordedBy: entry.recordedBy,
+                                })
+                              }
+                              aria-label={`View receipt for ${entry.description}`}
+                              title="Download PNG or copy Messenger receipt"
+                              data-testid={`receipt-entry-${entry.id}`}
+                              className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50 transition-colors cursor-pointer"
+                            >
+                              <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
                           {onEditEntry && (
                             <button
                               type="button"
@@ -487,6 +519,12 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
           </TableBody>
         </Table>
       )}
+
+      <PaymentReceiptModal
+        isOpen={Boolean(activeReceipt)}
+        onClose={() => setActiveReceipt(null)}
+        receipt={activeReceipt}
+      />
     </div>
   );
 };

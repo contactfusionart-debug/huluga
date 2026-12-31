@@ -3,6 +3,7 @@ import { Plus, Receipt } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { PageHeader } from '../components/common/PageHeader';
 import { FundSummaryStats } from '../components/funds/FundSummaryStats';
+import { CashCountReconciliationCard } from '../components/funds/CashCountReconciliationCard';
 import { FundLedgerTable } from '../components/funds/FundLedgerTable';
 import { AddFundModal } from '../components/funds/AddFundModal';
 import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
@@ -63,11 +64,12 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
       <PendingShareRequestsPanel />
 
       {/* Summary Metrics Row */}
-      <section aria-labelledby="funds-summary-heading">
+      <section aria-labelledby="funds-summary-heading" className="space-y-4">
         <h2 id="funds-summary-heading" className="sr-only">
           Fund Pool Summary
         </h2>
         <FundSummaryStats />
+        {isTreasurer && <CashCountReconciliationCard />}
       </section>
 
       {/* Transaction Ledger Section */}

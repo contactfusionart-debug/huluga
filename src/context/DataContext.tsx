@@ -165,6 +165,8 @@ export interface DataContextValue {
     fullName: string;
     phoneNumber?: string;
     address?: string;
+    sponsorMemberId?: string;
+    sponsorMemberName?: string;
   }) => Promise<UserProfile>;
   resetToMockData: () => Promise<void>;
   setDataSource: (source: DataSourceType) => Promise<void>;
@@ -1575,6 +1577,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       fullName: string;
       phoneNumber?: string;
       address?: string;
+      sponsorMemberId?: string;
+      sponsorMemberName?: string;
     }): Promise<UserProfile> => {
       setError(null);
       assertTreasurer('register non-member borrowers');
@@ -1613,6 +1617,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           phoneNumber: input.phoneNumber?.trim() || undefined,
           role: 'member',
           isNonMember: true,
+          sponsorMemberId: input.sponsorMemberId || undefined,
+          sponsorMemberName: input.sponsorMemberName?.trim() || undefined,
           joinedDate: toISODateString(new Date()),
           status: 'active',
           committedShares: 0,

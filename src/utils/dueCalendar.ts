@@ -14,6 +14,7 @@ export interface CalendarDueItem {
   memberId: string;
   memberName: string;
   isNonMember?: boolean;
+  sponsorMemberName?: string;
   amountDue: number;
   paidAmount: number;
   totalCharge: number;
@@ -149,6 +150,7 @@ export function getDueItemsForMonth({
       memberId: loan.borrowerId,
       memberName: loan.borrowerName || borrower?.fullName || 'Borrower',
       isNonMember: Boolean(borrower?.isNonMember),
+      sponsorMemberName: borrower?.sponsorMemberName,
       amountDue: status === 'paid' ? cycleCharge : unpaidForCycle,
       paidAmount: paidForCycle,
       totalCharge: cycleCharge,
@@ -241,4 +243,31 @@ export function findNextDueDate({
     if (monthItems.length > 0 && offset === 0) return monthItems[0].date;
   }
   return null;
+}
+
+/**
+ * Generates a courteous, personal Messenger/SMS payment reminder for a single due item.
+ */
+export function formatPersonalDueReminder(
+  item: CalendarDueItem,
+  options: { organizationName: string; currency: string }
+): string {
+  const firstName = item.memberName.trim().split(/\s+/)[0] || item.memberName;
+  const amountText = formatCurrency(item.amountDue, options.currency);
+  const dueLabel = item.kind === 'loan' ? 'monthly loan interest' : 'monthly committed-share interest';
+
+  const [y, m, d] = item.date.split('-').map(Number);
+  const prettyDate = new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+
+  if (item.status === 'overdue') {
+    return `Hi ${firstName}, gentle follow-up from ${options.organizationName}: your ${dueLabel} of ${amountText} (due ${prettyDate}) is currently past due. Please let us know when you can settle via Cash or GCash. Thank you!`;
+  }
+  if (item.status === 'due_today') {
+    return `Hi ${firstName}, friendly reminder from ${options.organizationName}: your ${dueLabel} of ${amountText} is due today (${prettyDate}). Please send your payment via Cash or GCash when convenient. Thank you!`;
+  }
+  return `Hi ${firstName}, advance reminder from ${options.organizationName}: your ${dueLabel} of ${amountText} is coming up on ${prettyDate}. Thank you and have a great day!`;
 }

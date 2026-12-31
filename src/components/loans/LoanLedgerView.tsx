@@ -17,6 +17,9 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { VoidLoanPaymentModal } from './VoidLoanPaymentModal';
+import { PaymentReceiptModal } from '../common/PaymentReceiptModal';
+import type { PaymentReceiptData } from '../../utils/receiptGenerator';
+import { calculateLoanSummary } from '../../services/interestEngine';
 import type { Loan, LoanPayment } from '../../types';
 import { cn } from '../../utils/cn';
 
@@ -32,10 +35,11 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
   loan,
 }) => {
   const { isTreasurer } = useAuth();
-  const { getPayments, loans } = useData();
+  const { getPayments, loans, settings, members } = useData();
   const [allPayments, setAllPayments] = useState<LoanPayment[]>([]);
   const [showVoided, setShowVoided] = useState<boolean>(false);
   const [voidingPayment, setVoidingPayment] = useState<LoanPayment | null>(null);
+  const [activeReceipt, setActiveReceipt] = useState<PaymentReceiptData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -282,16 +286,47 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
                       {p.voided || activeLoan.voided ? (
                         <span className="text-[11px] text-zinc-400">—</span>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => setVoidingPayment(p)}
-                          aria-label={`Void payment ${p.id}`}
-                          title="Void this payment and reverse its loan + ledger impact"
-                          data-testid={`void-payment-${p.id}`}
-                          className="p-1.5 rounded-md text-zinc-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors"
-                        >
-                          <Ban className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const borrower = members.find((m) => m.id === activeLoan.borrowerId);
+                              const summary = calculateLoanSummary(activeLoan);
+                              setActiveReceipt({
+                                receiptNumber: p.referenceNo || p.id.slice(0, 8).toUpperCase(),
+                                organizationName: settings?.organizationName || 'Huluga Community Fund',
+                                currency: settings?.currencySymbol || '₱',
+                                date: p.paymentDate,
+                                memberName: activeLoan.borrowerName,
+                                isNonMember: Boolean(borrower?.isNonMember),
+                                categoryLabel: 'Loan Repayment',
+                                amount: p.amount,
+                                interestPortion: p.interestPortion,
+                                principalPortion: p.principalPortion,
+                                remainingBalance: summary.totalPayoffAmount,
+                                referenceNo: p.referenceNo,
+                                notes: p.notes,
+                                recordedBy: p.recordedBy,
+                              });
+                            }}
+                            aria-label={`View receipt for payment ${p.id}`}
+                            title="Download PNG or copy Messenger receipt"
+                            data-testid={`receipt-payment-${p.id}`}
+                            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                          >
+                            <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setVoidingPayment(p)}
+                            aria-label={`Void payment ${p.id}`}
+                            title="Void this payment and reverse its loan + ledger impact"
+                            data-testid={`void-payment-${p.id}`}
+                            className="p-1.5 rounded-md text-zinc-400 hover:text-rose-700 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          >
+                            <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       )}
                     </TableCell>
                   )}
@@ -333,6 +368,12 @@ export const LoanLedgerView: React.FC<LoanLedgerViewProps> = ({
       loanPayments={allPayments}
       onClose={() => setVoidingPayment(null)}
       onVoided={loadPayments}
+    />
+
+    <PaymentReceiptModal
+      isOpen={Boolean(activeReceipt)}
+      onClose={() => setActiveReceipt(null)}
+      receipt={activeReceipt}
     />
     </>
   );

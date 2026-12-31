@@ -12,6 +12,7 @@ import {
   Layers,
   ArrowUpRight,
   ArrowDownRight,
+  FileText,
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
@@ -19,6 +20,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../co
 import { StatCard } from '../components/common/StatCard';
 import { Button } from '../components/common/Button';
 import { Badge } from '../components/common/Badge';
+import { MonthlyFinancialReportModal } from '../components/reports/MonthlyFinancialReportModal';
 import { calculateLoanSummary } from '../services/interestEngine';
 import { isShareInterestEntry } from '../services/shareInterestEngine';
 import { calculateCreditScore } from '../utils/creditScore';
@@ -34,6 +36,7 @@ export const AnalyticsPage: React.FC = () => {
   const shareValue = settings?.shareValue || 5000;
   const [exportFormat, setExportFormat] = useState<'csv' | 'json'>('csv');
   const [selectedReport] = useState<'all' | 'loans' | 'ledger' | 'members'>('all');
+  const [isMonthlyReportOpen, setIsMonthlyReportOpen] = useState(false);
 
   // 1. Portfolio & Liquidity Analytics
   const metrics = useMemo(() => {
@@ -581,14 +584,25 @@ export const AnalyticsPage: React.FC = () => {
 
       {/* Export Data Station Card */}
       <Card data-testid="analytics-export-station-card">
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <CardTitle>Data Export &amp; Reporting Station</CardTitle>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <CardTitle>Data Export &amp; Reporting Station</CardTitle>
+            </div>
+            <CardDescription>
+              Download monthly meeting statements (PDF/Excel), tabular spreadsheets (CSV), or structured backups (JSON).
+            </CardDescription>
           </div>
-          <CardDescription>
-            Download tabular spreadsheets (CSV) or structured backups (JSON) for audit, co-op meetings, and tax reporting.
-          </CardDescription>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setIsMonthlyReportOpen(true)}
+            icon={<FileText className="w-3.5 h-3.5" />}
+            data-testid="open-monthly-report-btn"
+          >
+            Monthly Meeting Report (PDF / Excel)
+          </Button>
         </CardHeader>
 
         <CardContent>
@@ -659,6 +673,11 @@ export const AnalyticsPage: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+
+      <MonthlyFinancialReportModal
+        isOpen={isMonthlyReportOpen}
+        onClose={() => setIsMonthlyReportOpen(false)}
+      />
     </div>
   );
 };

@@ -62,6 +62,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const [nonMemberFullName, setNonMemberFullName] = useState<string>('');
   const [nonMemberPhone, setNonMemberPhone] = useState<string>('');
   const [nonMemberAddress, setNonMemberAddress] = useState<string>('');
+  const [nonMemberSponsorId, setNonMemberSponsorId] = useState<string>('');
   const [customInterestRate, setCustomInterestRate] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
   const [purpose, setPurpose] = useState<string>('');
@@ -125,6 +126,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     setNonMemberFullName('');
     setNonMemberPhone('');
     setNonMemberAddress('');
+    setNonMemberSponsorId('');
     setCustomInterestRate(String(defaultMonthlyRate));
     setAmount('');
     setPurpose('');
@@ -352,10 +354,15 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
         if (!createNonMemberBorrower) {
           throw new Error('Creating non-member borrowers is not supported by the active data source.');
         }
+        const sponsor = nonMemberSponsorId
+          ? groupMembers.find((m) => m.id === nonMemberSponsorId)
+          : undefined;
         const createdProfile = await createNonMemberBorrower({
           fullName: nonMemberFullName.trim(),
           phoneNumber: nonMemberPhone.trim() || undefined,
           address: nonMemberAddress.trim() || undefined,
+          sponsorMemberId: sponsor?.id,
+          sponsorMemberName: sponsor?.fullName,
         });
         resolvedBorrowerId = createdProfile.id;
         resolvedBorrowerName = createdProfile.fullName;
@@ -890,6 +897,32 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                       />
                     </div>
                   </div>
+
+                  {groupMembers.length > 0 && (
+                    <div>
+                      <label
+                        htmlFor="non-member-sponsor"
+                        className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                      >
+                        Vouched / Referred by Member <span className="text-zinc-400 font-normal">(optional)</span>
+                      </label>
+                      <select
+                        id="non-member-sponsor"
+                        value={nonMemberSponsorId}
+                        onChange={(e) => setNonMemberSponsorId(e.target.value)}
+                        disabled={isSubmitting}
+                        data-testid="non-member-sponsor-select"
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      >
+                        <option value="">No referring member</option>
+                        {groupMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
 

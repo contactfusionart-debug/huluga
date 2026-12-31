@@ -13,6 +13,9 @@ export interface UserProfile {
   role: UserRole;
   /** True when this profile represents an external (non-member) borrower tracked by the treasurer. */
   isNonMember?: boolean;
+  /** Optional cooperative member who vouched for or referred a non-member borrower. */
+  sponsorMemberId?: string;
+  sponsorMemberName?: string;
   avatarUrl?: string;
   phoneNumber?: string;
   joinedDate: string;

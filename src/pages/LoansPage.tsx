@@ -38,10 +38,15 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
   const defaultRate = settings?.defaultMonthlyInterestRate ?? 5.0;
   const rateLabel = formatPercent(defaultRate);
 
-  const nonMemberIds = useMemo(
-    () => new Set(members.filter((m) => m.isNonMember).map((m) => m.id)),
-    [members]
-  );
+  const nonMemberById = useMemo(() => {
+    const map = new Map<string, { sponsorMemberName?: string }>();
+    members.forEach((m) => {
+      if (m.isNonMember) {
+        map.set(m.id, { sponsorMemberName: m.sponsorMemberName });
+      }
+    });
+    return map;
+  }, [members]);
 
   const [activeTab, setActiveTab] = useState<LoanTab>('active');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -319,7 +324,8 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
               key={loan.id}
               loan={loan}
               isTreasurer
-              isNonMember={nonMemberIds.has(loan.borrowerId)}
+              isNonMember={nonMemberById.has(loan.borrowerId)}
+              sponsorMemberName={nonMemberById.get(loan.borrowerId)?.sponsorMemberName}
               onRecordPayment={handleOpenRecordPayment}
               onViewLedger={handleOpenLedger}
               onEditLoan={isTreasurer ? setEditingLoan : undefined}

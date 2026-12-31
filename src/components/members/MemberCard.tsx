@@ -177,6 +177,14 @@ export const MemberCard: React.FC<MemberCardProps> = ({
                   </span>
                 )}
               </div>
+              {member.isNonMember && member.sponsorMemberName && (
+                <div
+                  className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+                  data-testid={`member-sponsor-${member.id}`}
+                >
+                  Vouched by {member.sponsorMemberName}
+                </div>
+              )}
             </div>
           </div>
 

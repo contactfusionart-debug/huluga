@@ -14,6 +14,7 @@ export interface LoanCardProps {
   asOfDate?: Date;
   isTreasurer?: boolean;
   isNonMember?: boolean;
+  sponsorMemberName?: string;
   onRecordPayment?: (loan: Loan) => void;
   onViewLedger?: (loan: Loan) => void;
   onEditLoan?: (loan: Loan) => void;
@@ -26,6 +27,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
   asOfDate,
   isTreasurer = false,
   isNonMember = false,
+  sponsorMemberName,
   onRecordPayment,
   onViewLedger,
   onEditLoan,
@@ -66,6 +68,11 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                 <Badge variant="zinc" size="sm" data-testid={`non-member-loan-badge-${loan.id}`}>
                   Non-Member
                 </Badge>
+              )}
+              {isNonMember && sponsorMemberName && (
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Vouched by {sponsorMemberName}
+                </span>
               )}
               <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
                 {loan.id}
