@@ -7,7 +7,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(({ className, ...props
   <div
     ref={ref}
     className={cn(
-      'rounded-2xl border border-zinc-200/80 bg-white text-zinc-950 shadow-subtle dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 transition-colors',
+      'rounded-xl border border-zinc-200/90 bg-white text-zinc-950 shadow-2xs dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 transition-colors',
       className
     )}
     {...props}

@@ -20,7 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { Button } from '../components/common/Button';
 import { Badge } from '../components/common/Badge';
-import { StatCard } from '../components/common/StatCard';
+import { PageHeader } from '../components/common/PageHeader';
 import { EmptyState } from '../components/common/EmptyState';
 import {
   Table,
@@ -195,49 +195,42 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   return (
     <div className={cn('space-y-6', className)} data-testid="members-page">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Member Directory
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-            {isTreasurer
-              ? 'View registered members, track contributed capital equity, monitor borrowing status, and manage administrative roles.'
-              : 'Explore the Huluga community member roster, collective equity contributions, and borrowing history.'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs text-zinc-600 dark:text-zinc-400 select-none">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-            <span className="font-mono tabular-nums font-medium">{totalMembers} Members Enrolled</span>
+      <PageHeader
+        title="Member Directory"
+        description={
+          isTreasurer
+            ? 'View registered members, track contributed capital equity, monitor borrowing status, and manage administrative roles.'
+            : 'Explore the Huluga community member roster, collective equity contributions, and borrowing history.'
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {isTreasurer && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate('/my-groups')}
+                  icon={<Link2 className="w-4 h-4" />}
+                  data-testid="invite-member-button"
+                >
+                  Invite Member
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setIsEnrollModalOpen(true)}
+                  disabled={needsGroupSetup}
+                  title={needsGroupSetup ? 'Create a group in My Groups first' : undefined}
+                  icon={<UserPlus className="w-4 h-4" />}
+                  data-testid="enroll-member-button"
+                >
+                  Enroll Member
+                </Button>
+              </>
+            )}
           </div>
-          {isTreasurer && (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate('/my-groups')}
-                icon={<Link2 className="w-4 h-4" />}
-                data-testid="invite-member-button"
-              >
-                Invite Member
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsEnrollModalOpen(true)}
-                disabled={needsGroupSetup}
-                title={needsGroupSetup ? 'Create a group in My Groups first' : undefined}
-                icon={<UserPlus className="w-4 h-4" />}
-                data-testid="enroll-member-button"
-              >
-                Enroll Member
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+        }
+      />
 
       {needsGroupSetup && isTreasurer && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
@@ -251,40 +244,65 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
         </div>
       )}
 
-      {/* Summary Stats Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard
-          title="Total Members"
-          value={totalMembers}
-          icon={<Users className="w-4 h-4" />}
-          subtitle={`${treasurersCount} treasurer${treasurersCount === 1 ? '' : 's'}, ${regularMembersCount} member${regularMembersCount === 1 ? '' : 's'}`}
-          data-testid="stat-total-members"
-        />
+      {/* Unified Hairline-Divided Member Summary Strip */}
+      <section
+        aria-label="Member directory summary"
+        className="rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xs overflow-hidden"
+      >
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/80 dark:divide-zinc-800">
+          <div className="p-4 sm:p-5 border-r lg:border-r-0 border-zinc-200/80 dark:border-zinc-800" data-testid="stat-total-members">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Users className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Total Members</span>
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+              {totalMembers}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              {treasurersCount} treasurer{treasurersCount === 1 ? '' : 's'}, {regularMembersCount} member{regularMembersCount === 1 ? '' : 's'}
+            </div>
+          </div>
 
-        <StatCard
-          title="Active Borrowers"
-          value={activeBorrowersCount}
-          icon={<HandCoins className="w-4 h-4" />}
-          subtitle="Members with active loans"
-          data-testid="stat-active-borrowers"
-        />
+          <div className="p-4 sm:p-5" data-testid="stat-active-borrowers">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <HandCoins className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Active Borrowers</span>
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+              {activeBorrowersCount}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Members with active loans
+            </div>
+          </div>
 
-        <StatCard
-          title="Total Member Equity"
-          value={formatCurrency(totalMemberEquity)}
-          icon={<Wallet className="w-4 h-4" />}
-          subtitle="Sum of capital contributions"
-          data-testid="stat-total-equity"
-        />
+          <div className="p-4 sm:p-5 border-r lg:border-r-0 border-zinc-200/80 dark:border-zinc-800" data-testid="stat-total-equity">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Wallet className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Total Member Equity</span>
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-emerald-700 dark:text-emerald-400 truncate">
+              {formatCurrency(totalMemberEquity)}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Sum of capital contributions
+            </div>
+          </div>
 
-        <StatCard
-          title="Treasurers"
-          value={treasurersCount}
-          icon={<ShieldCheck className="w-4 h-4" />}
-          subtitle="Active administrative stewards"
-          data-testid="stat-treasurers-count"
-        />
-      </div>
+          <div className="p-4 sm:p-5" data-testid="stat-treasurers-count">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Treasurers</span>
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
+              {treasurersCount}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Active administrative stewards
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Search and Role Filter Tabs */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">

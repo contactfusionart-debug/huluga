@@ -540,19 +540,19 @@ export const CommittedSharesPage: React.FC = () => {
     switch (row.interestStatus) {
       case 'interest_paid':
         return (
-          <Badge variant="emerald" size="sm" dot>
+          <Badge variant="emerald" size="sm">
             Interest Paid
           </Badge>
         );
       case 'interest_due':
         return (
-          <Badge variant="rose" size="sm" dot>
+          <Badge variant="rose" size="sm">
             Interest Due
           </Badge>
         );
       case 'pending_advance':
         return (
-          <Badge variant="amber" size="sm" dot>
+          <Badge variant="amber" size="sm">
             Pending Advance
           </Badge>
         );
@@ -574,7 +574,7 @@ export const CommittedSharesPage: React.FC = () => {
           data-testid={`committed-interest-owed-${row.member.id}`}
         >
           Owes {formatCurrency(owed, currency)} since {formatDate(oldestUnpaidDate || '')}
-          {overdue > 0 && row.activeShares > 0 ? ' · losing dividend points' : ''}
+          {overdue > 0 && row.activeShares > 0 ? ' (losing dividend points)' : ''}
         </div>
       );
     }
@@ -608,7 +608,7 @@ export const CommittedSharesPage: React.FC = () => {
         );
       case 'fully_settled':
         return (
-          <Badge variant="emerald" size="sm" dot>
+          <Badge variant="emerald" size="sm">
             Fully Settled
           </Badge>
         );
@@ -621,7 +621,7 @@ export const CommittedSharesPage: React.FC = () => {
         title="Committed Shares"
         description="Track unpaid share commitments, advance & monthly interest payments, and capital settlements."
         badge={
-          <Badge variant="amber" size="sm" dot>
+          <Badge variant="amber" size="sm">
             Not Cash On Hand
           </Badge>
         }
@@ -659,90 +659,84 @@ export const CommittedSharesPage: React.FC = () => {
         }
       />
 
-      {/* 4-Card KPI Summary Strip */}
+      {/* Unified Hairline-Divided Committed Summary Strip */}
       <section
         aria-label="Committed shares summary metrics"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+        className="rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xs overflow-hidden"
       >
-        <div
-          data-testid="committed-kpi-active"
-          className="rounded-2xl border border-amber-200/85 dark:border-amber-900/60 bg-white dark:bg-zinc-900 p-4 shadow-subtle"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Active Committed Capital
-            </span>
-            <CalendarClock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/80 dark:divide-zinc-800">
+          <div
+            data-testid="committed-kpi-active"
+            className="p-4 sm:p-5 border-r lg:border-r-0 border-zinc-200/80 dark:border-zinc-800"
+          >
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <CalendarClock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+              <span>Active Committed Capital</span>
+            </div>
+            <div className="mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-amber-700 dark:text-amber-400 truncate">
+              {formatCurrency(kpis.activeCapital, currency)}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono truncate">
+              {formatShares(kpis.activeShares)} ({kpis.activeMembersCount} member
+              {kpis.activeMembersCount === 1 ? '' : 's'})
+            </div>
           </div>
-          <div className="mt-1.5 text-lg sm:text-2xl font-bold font-mono tabular-nums tracking-[-0.02em] text-amber-700 dark:text-amber-400 truncate">
-            {formatCurrency(kpis.activeCapital, currency)}
-          </div>
-          <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-            {formatShares(kpis.activeShares)} · {kpis.activeMembersCount} member
-            {kpis.activeMembersCount === 1 ? '' : 's'} (Unpaid)
-          </div>
-        </div>
 
-        <div
-          data-testid="committed-kpi-pending"
-          className="rounded-2xl border border-zinc-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-subtle"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Pending Advance Interest
-            </span>
-            <Clock className="w-4 h-4 text-amber-500 shrink-0" aria-hidden="true" />
+          <div
+            data-testid="committed-kpi-pending"
+            className="p-4 sm:p-5"
+          >
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+              <span>Pending Advance Interest</span>
+            </div>
+            <div className="mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
+              {formatCurrency(kpis.pendingAdvanceInterest, currency)}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono truncate">
+              {kpis.pendingCount > 0
+                ? `${formatShares(kpis.pendingShares)} (${formatCurrency(kpis.pendingCapital, currency)} cap.)`
+                : 'All advance interest cleared'}
+            </div>
           </div>
-          <div className="mt-1.5 text-lg sm:text-2xl font-bold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
-            {formatCurrency(kpis.pendingAdvanceInterest, currency)}
-          </div>
-          <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-            {kpis.pendingCount > 0
-              ? `${formatShares(kpis.pendingShares)} (${formatCurrency(kpis.pendingCapital, currency)} cap.)`
-              : 'All advance interest cleared'}
-          </div>
-        </div>
 
-        <div
-          data-testid="committed-kpi-monthly-interest"
-          className="rounded-2xl border border-zinc-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-subtle"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Monthly Interest ({formatPercent(monthlyRate)})
-            </span>
-            <Percent className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+          <div
+            data-testid="committed-kpi-monthly-interest"
+            className="p-4 sm:p-5 border-r lg:border-r-0 border-zinc-200/80 dark:border-zinc-800"
+          >
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Percent className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <span>Monthly Interest ({formatPercent(monthlyRate)})</span>
+            </div>
+            <div className="mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-emerald-700 dark:text-emerald-400 truncate">
+              {formatCurrency(kpis.expectedMonthlyInterest, currency)}
+              <span className="text-xs font-normal text-zinc-500 ml-1">/mo</span>
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+              <div>Paid this mo: {formatCurrency(kpis.collectedThisMonth, currency)}</div>
+              {kpis.interestOwed > 0 && (
+                <div className="text-rose-700 dark:text-rose-400">
+                  Owed: {formatCurrency(kpis.interestOwed, currency)} ({kpis.interestDueCount}{' '}
+                  {kpis.interestDueCount === 1 ? 'member' : 'members'})
+                </div>
+              )}
+            </div>
           </div>
-          <div className="mt-1.5 text-lg sm:text-2xl font-bold font-mono tabular-nums tracking-[-0.02em] text-emerald-700 dark:text-emerald-400 truncate">
-            {formatCurrency(kpis.expectedMonthlyInterest, currency)}
-            <span className="text-xs font-normal text-zinc-500 ml-1">/mo</span>
-          </div>
-          <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-            <div>Paid this mo: {formatCurrency(kpis.collectedThisMonth, currency)}</div>
-            {kpis.interestOwed > 0 && (
-              <div className="text-rose-700 dark:text-rose-400">
-                Owed: {formatCurrency(kpis.interestOwed, currency)} ({kpis.interestDueCount}{' '}
-                {kpis.interestDueCount === 1 ? 'member' : 'members'})
-              </div>
-            )}
-          </div>
-        </div>
 
-        <div
-          data-testid="committed-kpi-settled"
-          className="rounded-2xl border border-zinc-200/85 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-subtle"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Settled to Paid Capital
-            </span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-          </div>
-          <div className="mt-1.5 text-lg sm:text-2xl font-bold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
-            {formatCurrency(kpis.settledCapital, currency)}
-          </div>
-          <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-            {formatShares(kpis.settledShares)} converted · {formatCurrency(kpis.collectedInterestAllTime, currency)} int. total
+          <div
+            data-testid="committed-kpi-settled"
+            className="p-4 sm:p-5"
+          >
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <span>Settled to Paid Capital</span>
+            </div>
+            <div className="mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
+              {formatCurrency(kpis.settledCapital, currency)}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono truncate">
+              {formatShares(kpis.settledShares)} converted, {formatCurrency(kpis.collectedInterestAllTime, currency)} int.
+            </div>
           </div>
         </div>
       </section>

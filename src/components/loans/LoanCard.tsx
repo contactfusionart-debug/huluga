@@ -71,14 +71,13 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                 {loan.id}
               </span>
             </div>
-            <div className="flex items-center gap-2 mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-zinc-500 dark:text-zinc-400">
               <span className="flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+                <Calendar className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
                 Started {formatDate(loan.startDate)}
               </span>
-              <span>·</span>
               <span className="flex items-center gap-1 font-mono tabular-nums">
-                <Clock className="w-3.5 h-3.5 text-zinc-400" />
+                <Clock className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
                 {summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'}
               </span>
             </div>
@@ -90,15 +89,15 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                 Voided
               </Badge>
             ) : isPaid ? (
-              <Badge variant="emerald" size="sm" dot>
+              <Badge variant="emerald" size="sm">
                 Fully Paid
               </Badge>
             ) : loan.status === 'defaulted' ? (
-              <Badge variant="rose" size="sm" dot>
+              <Badge variant="rose" size="sm">
                 Defaulted
               </Badge>
             ) : (
-              <Badge variant="amber" size="sm" dot>
+              <Badge variant="amber" size="sm">
                 Active Loan
               </Badge>
             )}
@@ -207,7 +206,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
           <button
             type="button"
             onClick={() => setShowDetails((prev) => !prev)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+            className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 transition-colors cursor-pointer"
           >
             {showDetails ? (
               <>

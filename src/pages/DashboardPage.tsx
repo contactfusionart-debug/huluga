@@ -11,6 +11,7 @@ import {
   ClipboardCopy,
   Check,
   Users,
+  CalendarDays,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -230,12 +231,19 @@ export const DashboardPage: React.FC = () => {
         title="Executive Cockpit"
         description="Cash on hand, share capital accounting, loans, and approvals."
         badge={
-          <Badge variant="emerald" size="sm" dot>
+          <Badge variant="emerald" size="sm">
             Treasurer
           </Badge>
         }
         actions={
           <div className="hidden sm:flex items-center gap-2">
+            <Link
+              to="/calendar"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            >
+              <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
+              Due Calendar
+            </Link>
             <Button
               variant="outline"
               size="sm"
@@ -307,7 +315,7 @@ export const DashboardPage: React.FC = () => {
                 >
                   {formatCurrency(treasurerMetrics.netLiquidFundPool, currency)}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs">
                   <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
                     <ArrowDownLeft className="w-3.5 h-3.5" aria-hidden="true" />
                     In {formatCurrency(treasurerMetrics.totalInflows, currency)}
@@ -316,7 +324,6 @@ export const DashboardPage: React.FC = () => {
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                     Out {formatCurrency(treasurerMetrics.totalOutflows, currency)}
                   </span>
-                  <span className="text-zinc-300 dark:text-zinc-700 hidden sm:inline">·</span>
                   <span className="text-zinc-600 dark:text-zinc-300 font-mono tabular-nums">
                     Paid Shares: <strong>{formatCurrency(treasurerMetrics.paidShareCapital, currency)}</strong> ({formatShares(treasurerMetrics.paidTotalShares)})
                   </span>
@@ -329,7 +336,7 @@ export const DashboardPage: React.FC = () => {
                   {treasurerMetrics.totalMembersCount} enrolled members
                 </span>
                 <span className="font-mono mt-0.5">
-                  {formatCurrency(shareValue, currency)}/share · {formatPercent(settings.defaultMonthlyInterestRate)}/mo
+                  {formatCurrency(shareValue, currency)}/share, {formatPercent(settings.defaultMonthlyInterestRate)}/mo
                 </span>
               </div>
             </div>
@@ -463,7 +470,7 @@ export const DashboardPage: React.FC = () => {
                   ? `${formatShares(treasurerMetrics.totalCommittedShares)} active`
                   : '0 active'}
                 {treasurerMetrics.pendingCommittedShares > 0
-                  ? ` · +${formatShares(treasurerMetrics.pendingCommittedShares)} pending`
+                  ? `, +${formatShares(treasurerMetrics.pendingCommittedShares)} pending`
                   : ''}
               </div>
             </Link>
@@ -488,7 +495,7 @@ export const DashboardPage: React.FC = () => {
                   {treasurerMetrics.pendingAppsCount}
                 </span>
                 <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 group-hover:underline">
-                  Open &rarr;
+                  Open
                 </span>
               </div>
               <div className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -531,19 +538,19 @@ export const DashboardPage: React.FC = () => {
             >
               {treasurerMetrics.liquidPct > 0 && (
                 <div
-                  className="h-full bg-emerald-500 transition-all duration-300"
+                  className="h-full bg-emerald-500 transition-[width] duration-300"
                   style={{ width: `${treasurerMetrics.liquidPct}%` }}
                 />
               )}
               {treasurerMetrics.deployedPct > 0 && (
                 <div
-                  className="h-full bg-zinc-800 dark:bg-zinc-400 transition-all duration-300"
+                  className="h-full bg-zinc-800 dark:bg-zinc-400 transition-[width] duration-300"
                   style={{ width: `${treasurerMetrics.deployedPct}%` }}
                 />
               )}
               {treasurerMetrics.interestPct > 0 && (
                 <div
-                  className="h-full bg-amber-500 transition-all duration-300"
+                  className="h-full bg-amber-500 transition-[width] duration-300"
                   style={{ width: `${treasurerMetrics.interestPct}%` }}
                 />
               )}
@@ -579,7 +586,7 @@ export const DashboardPage: React.FC = () => {
               aria-selected={mobileSection === tab.id}
               onClick={() => setMobileSection(tab.id)}
               className={cn(
-                'min-h-[38px] px-2 rounded-lg text-xs font-medium transition-all truncate cursor-pointer',
+                'min-h-[38px] px-2 rounded-lg text-xs font-medium transition-colors truncate cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600',
                 mobileSection === tab.id
                   ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 font-semibold shadow-2xs'
                   : 'text-zinc-600 dark:text-zinc-400'
@@ -631,7 +638,7 @@ export const DashboardPage: React.FC = () => {
                 to="/loans?tab=applications"
                 className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 pt-0.5"
               >
-                View All &rarr;
+                View All
               </Link>
             </CardHeader>
             <CardContent className="flex-1 pt-2">
@@ -655,7 +662,7 @@ export const DashboardPage: React.FC = () => {
                           {app.borrowerName}
                         </div>
                         <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                          {app.purpose} · {formatDate(app.appliedDate)}
+                          {app.purpose} ({formatDate(app.appliedDate)})
                         </div>
                       </div>
 
@@ -698,7 +705,7 @@ export const DashboardPage: React.FC = () => {
                 to="/shares"
                 className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 pt-0.5"
               >
-                Full Ledger &rarr;
+                Full Ledger
               </Link>
             </CardHeader>
             <CardContent className="flex-1 pt-2">
@@ -740,7 +747,7 @@ export const DashboardPage: React.FC = () => {
                               {entry.description}
                             </div>
                             <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                              {formatDate(entry.date)} · {entry.memberName || entry.recordedBy}
+                              {formatDate(entry.date)} — {entry.memberName || entry.recordedBy}
                             </div>
                           </div>
                         </div>

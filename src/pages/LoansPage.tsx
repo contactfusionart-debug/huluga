@@ -13,7 +13,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { Button } from '../components/common/Button';
-import { StatCard } from '../components/common/StatCard';
+import { PageHeader } from '../components/common/PageHeader';
 import { EmptyState } from '../components/common/EmptyState';
 import { LoanCard } from '../components/loans/LoanCard';
 import { LoanApplicationModal } from '../components/loans/LoanApplicationModal';
@@ -128,65 +128,86 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
   return (
     <div className={cn('space-y-6', className)} data-testid="loans-page">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Loan Management &amp; Repayment Ledger
-          </h1>
-          <p className="mt-1 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-            Manage member loan portfolios with automatic {rateLabel} monthly interest calculations and waterfall repayment tracking.
-          </p>
+      <PageHeader
+        title="Loan Management & Repayment Ledger"
+        description={`Manage member loan portfolios with automatic ${rateLabel} monthly interest calculations and waterfall repayment tracking.`}
+        actions={
+          isTreasurer ? (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => setIsNewLoanModalOpen(true)}
+              icon={<Plus className="w-4 h-4" />}
+              data-testid="new-loan-button"
+            >
+              New Loan
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {/* Unified Hairline-Divided Portfolio Summary Strip */}
+      <section
+        aria-label="Loan portfolio summary"
+        className="rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xs overflow-hidden"
+      >
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200/80 dark:divide-zinc-800">
+          <div className="p-4 sm:p-5 border-r lg:border-r-0 border-zinc-200/80 dark:border-zinc-800" data-testid="stat-active-principal">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Coins className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Active Loan Principal</span>
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
+              {formatCurrency(portfolioStats.activePrincipal)}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              {activeLoans.length} active loan{activeLoans.length === 1 ? '' : 's'}
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5" data-testid="stat-unpaid-interest">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Percent className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Accrued Unpaid Interest</span>
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-amber-700 dark:text-amber-400 truncate">
+              {formatCurrency(portfolioStats.unpaidInterest)}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Fixed {rateLabel} monthly accrual
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5 border-r lg:border-r-0 border-zinc-200/80 dark:border-zinc-800" data-testid="stat-total-collected">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Wallet className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Total Repayments Collected</span>
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-emerald-700 dark:text-emerald-400 truncate">
+              {formatCurrency(portfolioStats.totalRepayments)}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Principal + Interest collected
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5" data-testid="stat-completed-loans">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <CheckCircle2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <span>Completed / Paid Loans</span>
+            </div>
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
+              {portfolioStats.completedLoansCount}
+            </div>
+            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Fully settled loan contracts
+            </div>
+          </div>
         </div>
-        {isTreasurer && (
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => setIsNewLoanModalOpen(true)}
-            icon={<Plus className="w-4 h-4" />}
-            data-testid="new-loan-button"
-          >
-            New Loan
-          </Button>
-        )}
-      </div>
-
-      {/* Portfolio Overview Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard
-          title="Active Loan Principal"
-          value={formatCurrency(portfolioStats.activePrincipal)}
-          subtitle={`${activeLoans.length} active loan${activeLoans.length === 1 ? '' : 's'}`}
-          icon={<Coins className="w-5 h-5" />}
-          data-testid="stat-active-principal"
-        />
-
-        <StatCard
-          title="Accrued Unpaid Interest"
-          value={formatCurrency(portfolioStats.unpaidInterest)}
-          subtitle={`Fixed ${rateLabel} monthly accrual`}
-          icon={<Percent className="w-5 h-5" />}
-          data-testid="stat-unpaid-interest"
-        />
-
-        <StatCard
-          title="Total Repayments Collected"
-          value={formatCurrency(portfolioStats.totalRepayments)}
-          subtitle="Principal + Interest collected"
-          icon={<Wallet className="w-5 h-5" />}
-          data-testid="stat-total-collected"
-        />
-
-        <StatCard
-          title="Completed / Paid Loans"
-          value={portfolioStats.completedLoansCount}
-          subtitle="Fully settled loan contracts"
-          icon={<CheckCircle2 className="w-5 h-5" />}
-          data-testid="stat-completed-loans"
-        />
-      </div>
+      </section>
 
       {/* Controls Bar: Tabs & Search Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
         {/* Navigation Tabs */}
         <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80">
           <button
@@ -194,16 +215,16 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
             onClick={() => setActiveTab('active')}
             data-testid="tab-active-loans"
             className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-all',
+              'flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer',
               activeTab === 'active'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 shadow-xs font-semibold'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 shadow-2xs font-semibold'
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             )}
           >
             <span>Active Loans</span>
             <span
               className={cn(
-                'px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums',
+                'px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums',
                 activeTab === 'active'
                   ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
                   : 'bg-zinc-200/70 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'
@@ -218,16 +239,16 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
             onClick={() => setActiveTab('paid')}
             data-testid="tab-paid-loans"
             className={cn(
-              'flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-all',
+              'flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer',
               activeTab === 'paid'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 shadow-xs font-semibold'
+                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 shadow-2xs font-semibold'
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             )}
           >
             <span>Completed / Paid Loans</span>
             <span
               className={cn(
-                'px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums',
+                'px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums',
                 activeTab === 'paid'
                   ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
                   : 'bg-zinc-200/70 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'

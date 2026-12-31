@@ -169,18 +169,15 @@ export const MemberCard: React.FC<MemberCardProps> = ({
               <h3 className="text-base font-semibold text-zinc-950 dark:text-zinc-50 tracking-[-0.01em] truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                 {member.fullName}
               </h3>
-              <div className="flex items-center gap-2 mt-0.5">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
                 <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
                   @{member.username}
                 </span>
                 {member.phoneNumber && (
-                  <>
-                    <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                    <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 truncate flex items-center gap-1">
-                      <Phone className="w-3 h-3 shrink-0" />
-                      {member.phoneNumber}
-                    </span>
-                  </>
+                  <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 truncate flex items-center gap-1">
+                    <Phone className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    {member.phoneNumber}
+                  </span>
                 )}
               </div>
             </div>
@@ -194,7 +191,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
                   Non-Member
                 </Badge>
               ) : member.role === 'treasurer' ? (
-                <Badge variant="indigo" size="sm" dot>
+                <Badge variant="indigo" size="sm">
                   Treasurer
                 </Badge>
               ) : (
@@ -205,11 +202,11 @@ export const MemberCard: React.FC<MemberCardProps> = ({
             </div>
 
             {member.status === 'active' ? (
-              <Badge variant="emerald" size="sm" dot>
+              <Badge variant="emerald" size="sm">
                 Active
               </Badge>
             ) : (
-              <Badge variant="rose" size="sm" dot>
+              <Badge variant="rose" size="sm">
                 Suspended
               </Badge>
             )}
@@ -314,7 +311,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
               aria-label="Toggle login credentials"
               title="View login credentials"
               className={cn(
-                'p-1.5 rounded-md border transition-colors',
+                'p-1.5 rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer',
                 showCredentials
                   ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700'
                   : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800'

@@ -38,8 +38,8 @@ const variantStyles: Record<BadgeVariant, { badge: string; dot: string }> = {
 };
 
 const sizeStyles: Record<BadgeSize, string> = {
-  sm: 'text-[11px] font-medium px-2 py-0.5 rounded gap-1.5 leading-none tracking-[0.01em]',
-  md: 'text-xs font-medium px-2.5 py-1 rounded gap-1.5 leading-none tracking-[0.01em]',
+  sm: 'text-[11px] font-medium px-2 py-0.5 rounded-md gap-1 leading-none',
+  md: 'text-xs font-medium px-2.5 py-1 rounded-md gap-1.5 leading-none',
 };
 
 export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
