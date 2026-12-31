@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Award } from 'lucide-react';
+import { Award } from 'lucide-react';
 import type { MemberCreditScore } from '../../utils/creditScore';
 import { CreditScoreModal } from './CreditScoreModal';
 import { cn } from '../../utils/cn';
@@ -26,6 +26,15 @@ export const CreditScoreBadge: React.FC<CreditScoreBadgeProps> = ({
   const progressPercent = Math.min(100, Math.max(0, Math.round(((score - 300) / (850 - 300)) * 100)));
 
   if (size === 'sm') {
+    const toneClass =
+      tier === 'Excellent'
+        ? 'text-emerald-700 dark:text-emerald-400'
+        : tier === 'Good'
+          ? 'text-zinc-700 dark:text-zinc-300'
+          : tier === 'Fair'
+            ? 'text-amber-700 dark:text-amber-400'
+            : 'text-rose-700 dark:text-rose-400';
+
     return (
       <>
         <button
@@ -37,17 +46,14 @@ export const CreditScoreBadge: React.FC<CreditScoreBadgeProps> = ({
             }
           }}
           className={cn(
-            'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold border transition-transform select-none',
-            interactive && 'cursor-pointer hover:scale-105 active:scale-95',
-            tierBg,
-            tierColor,
-            tierBorder
+            'inline-flex items-baseline gap-1 text-xs transition-colors select-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600',
+            interactive && 'cursor-pointer hover:underline',
+            toneClass
           )}
-          title={`Credit Score: ${score} (${tier}) - Click to view breakdown`}
+          title={`Credit Score: ${score} (${tier}) — click to view breakdown`}
         >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span className="font-mono tabular-nums">{score}</span>
-          <span className="text-[10px] opacity-80 uppercase tracking-wide">{tier}</span>
+          <span className="font-semibold tabular-nums">{score}</span>
+          <span className="text-[11px] opacity-80">{tier}</span>
         </button>
 
         {interactive && (

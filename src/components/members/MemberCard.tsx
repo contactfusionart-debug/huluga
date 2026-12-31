@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, Eye, Phone, KeyRound, Copy, Check, AlertTriangle, BellRing, Clock } from 'lucide-react';
+import { KeyRound, Copy, Check } from 'lucide-react';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
-import { Button } from '../common/Button';
 import { useData } from '../../context/DataContext';
 import { calculateLoanSummary } from '../../services/interestEngine';
 import { getMemberDueStatus } from '../../utils/paymentAlerts';
@@ -155,10 +154,11 @@ export const MemberCard: React.FC<MemberCardProps> = ({
       )}
     >
       <div>
-        <div className="flex items-start justify-between gap-3">
+        {/* Header: Full member name gets breathing room; only non-default role/status shows a quiet tag */}
+        <div className="flex items-start justify-between gap-3 pb-4">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="relative w-10 h-10 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-xs font-semibold text-zinc-700 dark:text-zinc-200 shrink-0"
+              className="w-9 h-9 rounded-full bg-zinc-100 dark:bg-zinc-850 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-xs font-medium text-zinc-600 dark:text-zinc-300 shrink-0"
               data-testid={`member-avatar-${member.id}`}
               aria-label={`${member.fullName} avatar`}
             >
@@ -166,16 +166,13 @@ export const MemberCard: React.FC<MemberCardProps> = ({
             </div>
 
             <div className="min-w-0">
-              <h3 className="text-base font-semibold text-zinc-950 dark:text-zinc-50 tracking-[-0.01em] truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+              <h3 className="text-[15px] font-semibold text-zinc-950 dark:text-zinc-50 tracking-[-0.01em] leading-snug group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                 {member.fullName}
               </h3>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
-                <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                  @{member.username}
-                </span>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                <span>@{member.username}</span>
                 {member.phoneNumber && (
-                  <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 truncate flex items-center gap-1">
-                    <Phone className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums text-zinc-400 dark:text-zinc-500">
                     {member.phoneNumber}
                   </span>
                 )}
@@ -183,29 +180,18 @@ export const MemberCard: React.FC<MemberCardProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <div className="flex items-center gap-1.5">
-              <CreditScoreBadge creditScore={creditScore} size="sm" />
-              {member.isNonMember ? (
-                <Badge variant="amber" size="sm">
-                  Non-Member
-                </Badge>
-              ) : member.role === 'treasurer' ? (
-                <Badge variant="indigo" size="sm">
-                  Treasurer
-                </Badge>
-              ) : (
-                <Badge variant="zinc" size="sm">
-                  Member
-                </Badge>
-              )}
-            </div>
-
-            {member.status === 'active' ? (
-              <Badge variant="emerald" size="sm">
-                Active
+          <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+            {member.isNonMember ? (
+              <Badge variant="amber" size="sm">
+                Non-Member
               </Badge>
-            ) : (
+            ) : member.role === 'treasurer' ? (
+              <Badge variant="indigo" size="sm">
+                Treasurer
+              </Badge>
+            ) : null}
+
+            {member.status !== 'active' && (
               <Badge variant="rose" size="sm">
                 Suspended
               </Badge>
@@ -213,77 +199,76 @@ export const MemberCard: React.FC<MemberCardProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 py-3.5 my-3.5 border-y border-zinc-200/80 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-850/60 -mx-5 px-5">
+        {/* Clean 2-Column Financial Ledger (no grey inset box, calm ink hierarchy) */}
+        <div className="grid grid-cols-2 gap-4 py-3.5 border-y border-zinc-200/75 dark:border-zinc-800/90">
           <div>
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-              Contributed Capital
+              Contributed capital
             </span>
             <span
-              className="text-sm font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-100 mt-1 block"
+              className={cn(
+                'text-base font-semibold tabular-nums mt-1 block',
+                finalContributed > 0
+                  ? 'text-zinc-950 dark:text-zinc-50'
+                  : 'text-zinc-400 dark:text-zinc-500'
+              )}
               data-testid={`member-equity-${member.id}`}
             >
               {formatCurrency(finalContributed, currency)}
             </span>
             <span
-              className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 block mt-0.5"
+              className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums block mt-0.5"
               data-testid={`member-shares-${member.id}`}
             >
               {formatShares(totalContributed !== undefined ? calculateShares(totalContributed, shareValue) : computedShares)}
             </span>
             {(member.committedShares ?? 0) > 0 && (
-              <span className="text-[11px] font-mono text-amber-700 dark:text-amber-400 block mt-0.5">
-                +{formatShares(member.committedShares || 0)} committed (unpaid)
+              <span className="text-xs text-amber-700 dark:text-amber-400 tabular-nums block mt-0.5">
+                +{formatShares(member.committedShares || 0)} committed
               </span>
             )}
             {pendingCommittedShares > 0 && (
               <span
                 data-testid={`member-pending-committed-${member.id}`}
-                className="text-[11px] font-mono text-amber-600 dark:text-amber-300 block mt-0.5"
+                className="text-xs text-amber-700/80 dark:text-amber-400/80 tabular-nums block mt-0.5"
               >
-                +{formatShares(pendingCommittedShares)} committed (pending payment)
+                +{formatShares(pendingCommittedShares)} pending
               </span>
             )}
           </div>
 
           <div>
             <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-              Active Loan Balance
+              Active loan balance
             </span>
             <span
               className={cn(
-                'text-sm font-semibold font-mono tabular-nums mt-1 block',
+                'text-base font-semibold tabular-nums mt-1 block',
                 finalActiveBalance > 0
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-zinc-950 dark:text-zinc-100'
+                  ? 'text-zinc-950 dark:text-zinc-50'
+                  : 'text-zinc-400 dark:text-zinc-500'
               )}
               data-testid={`member-active-loan-${member.id}`}
             >
               {formatCurrency(finalActiveBalance)}
             </span>
             {finalInterest > 0 && (
-              <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 block mt-0.5">
-                ({formatCurrency(finalPrincipal)} principal)
+              <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums block mt-0.5">
+                {formatCurrency(finalPrincipal)} principal
               </span>
             )}
             {computedLoanMetrics.dueStatus && (
               <span
                 className={cn(
-                  'inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium',
+                  'inline-block mt-0.5 text-xs font-medium',
                   computedLoanMetrics.dueStatus.hasUnpaidInterest
-                    ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                    ? 'text-rose-700 dark:text-rose-400'
                     : computedLoanMetrics.dueStatus.daysUntilDue <= 7
-                      ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                      : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-zinc-500 dark:text-zinc-400'
                 )}
                 data-testid={`member-due-badge-${member.id}`}
               >
-                {computedLoanMetrics.dueStatus.hasUnpaidInterest ? (
-                  <AlertTriangle className="w-3 h-3 shrink-0" />
-                ) : computedLoanMetrics.dueStatus.daysUntilDue <= 7 ? (
-                  <BellRing className="w-3 h-3 shrink-0" />
-                ) : (
-                  <Clock className="w-3 h-3 shrink-0" />
-                )}
                 {computedLoanMetrics.dueStatus.hasUnpaidInterest
                   ? 'Overdue'
                   : computedLoanMetrics.dueStatus.dueCountdownLabel}
@@ -293,14 +278,17 @@ export const MemberCard: React.FC<MemberCardProps> = ({
         </div>
       </div>
 
-      <div className="space-y-2 pt-0.5">
+      {/* Quiet Footer: Standing + Joined date on left, subtle actions on right */}
+      <div className="space-y-2 pt-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-            <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-            <span>Joined {formatDate(member.joinedDate)}</span>
+          <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400 min-w-0">
+            <CreditScoreBadge creditScore={creditScore} size="sm" memberName={member.fullName} />
+            <span className="truncate text-zinc-400 dark:text-zinc-500">
+              {formatDate(member.joinedDate)}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={(e) => {
@@ -311,27 +299,26 @@ export const MemberCard: React.FC<MemberCardProps> = ({
               aria-label="Toggle login credentials"
               title="View login credentials"
               className={cn(
-                'p-1.5 rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer',
+                'p-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer',
                 showCredentials
-                  ? 'border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700'
-                  : 'border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800'
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                  : 'text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 dark:text-zinc-500 dark:hover:text-zinc-200 dark:hover:bg-zinc-800'
               )}
             >
-              <KeyRound className="w-3.5 h-3.5" />
+              <KeyRound className="w-3.5 h-3.5 stroke-[1.7]" />
             </button>
 
-            <Button
-              variant="outline"
-              size="sm"
+            <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onInspect?.(member);
               }}
               data-testid={`inspect-member-btn-${member.id}`}
-              icon={<Eye className="w-3.5 h-3.5" />}
+              className="text-xs font-medium text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 px-2 py-1 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer"
             >
               View Profile
-            </Button>
+            </button>
           </div>
         </div>
 
@@ -339,16 +326,16 @@ export const MemberCard: React.FC<MemberCardProps> = ({
           <div
             onClick={(e) => e.stopPropagation()}
             data-testid={`member-credentials-${member.id}`}
-            className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 px-3 py-2 flex items-center justify-between gap-2 text-xs font-mono"
+            className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-850 px-3 py-2 flex items-center justify-between gap-2 text-xs tabular-nums"
           >
             <div className="min-w-0 space-y-0.5">
-              <div className="truncate text-zinc-600 dark:text-zinc-400">
+              <div className="truncate text-zinc-500 dark:text-zinc-400">
                 User:{' '}
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                   {member.username}
                 </span>
               </div>
-              <div className="truncate text-zinc-600 dark:text-zinc-400">
+              <div className="truncate text-zinc-500 dark:text-zinc-400">
                 Pass:{' '}
                 <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                   {member.generatedPassword || 'Set by user'}
@@ -361,7 +348,7 @@ export const MemberCard: React.FC<MemberCardProps> = ({
               data-testid={`copy-credentials-${member.id}`}
               aria-label="Copy login credentials"
               title="Copy credentials"
-              className="p-1.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-700 transition-colors shrink-0"
+              className="p-1.5 rounded text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-700 transition-colors shrink-0 cursor-pointer"
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />

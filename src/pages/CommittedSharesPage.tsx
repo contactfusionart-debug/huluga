@@ -673,7 +673,7 @@ export const CommittedSharesPage: React.FC = () => {
               <CalendarClock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
               <span>Active Committed Capital</span>
             </div>
-            <div className="mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-amber-700 dark:text-amber-400 truncate">
+            <div className="mt-1.5 text-lg sm:text-2xl font-semibold tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
               {formatCurrency(kpis.activeCapital, currency)}
             </div>
             <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono truncate">
@@ -708,7 +708,7 @@ export const CommittedSharesPage: React.FC = () => {
               <Percent className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
               <span>Monthly Interest ({formatPercent(monthlyRate)})</span>
             </div>
-            <div className="mt-1.5 text-lg sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-emerald-700 dark:text-emerald-400 truncate">
+            <div className="mt-1.5 text-lg sm:text-2xl font-semibold tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
               {formatCurrency(kpis.expectedMonthlyInterest, currency)}
               <span className="text-xs font-normal text-zinc-500 ml-1">/mo</span>
             </div>

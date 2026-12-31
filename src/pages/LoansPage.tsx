@@ -167,10 +167,10 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
 
           <div className="p-4 sm:p-5" data-testid="stat-unpaid-interest">
             <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              <Percent className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <Percent className="w-3.5 h-3.5 text-zinc-400 shrink-0 stroke-[1.7]" aria-hidden="true" />
               <span>Accrued Unpaid Interest</span>
             </div>
-            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-amber-700 dark:text-amber-400 truncate">
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
               {formatCurrency(portfolioStats.unpaidInterest)}
             </div>
             <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -180,10 +180,10 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
 
           <div className="p-4 sm:p-5 border-r lg:border-r-0 border-zinc-200/80 dark:border-zinc-800" data-testid="stat-total-collected">
             <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              <Wallet className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              <Wallet className="w-3.5 h-3.5 text-zinc-400 shrink-0 stroke-[1.7]" aria-hidden="true" />
               <span>Total Repayments Collected</span>
             </div>
-            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-emerald-700 dark:text-emerald-400 truncate">
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
               {formatCurrency(portfolioStats.totalRepayments)}
             </div>
             <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">

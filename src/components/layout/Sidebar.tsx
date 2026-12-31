@@ -11,7 +11,6 @@ import {
   Settings,
   ShieldCheck,
   LogOut,
-  Award,
   ChevronRight,
   FileDown,
 } from 'lucide-react';
@@ -58,7 +57,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
   const auth = useContext(AuthContext);
   const data = useContext(DataContext);
 
-  const isTreasurer = auth?.isTreasurer ?? false;
   const isSuperAdmin = auth?.isSuperAdmin ?? false;
   const isMember = auth?.currentUser?.role === 'member' && !isSuperAdmin;
   const visibleNavItems = isSuperAdmin
@@ -106,14 +104,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
   return (
     <aside
       className={cn(
-        'flex flex-col w-60 h-full bg-white dark:bg-zinc-900 border-r border-zinc-200/80 dark:border-zinc-800 transition-colors',
+        'flex flex-col w-60 h-full bg-zinc-50/70 dark:bg-zinc-900 border-r border-zinc-200/80 dark:border-zinc-800/90 transition-colors',
         className
       )}
       aria-label="Sidebar navigation"
     >
       {/* Navigation Links */}
-      <div className="flex-1 px-3 py-5 space-y-6 overflow-y-auto">
-        <nav className="space-y-1" aria-label="Main Navigation">
+      <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+        <nav className="space-y-0.5" aria-label="Main Navigation">
           {visibleNavItems.map((item) => {
             const active = isActive(item.to);
             const Icon = item.icon;
@@ -125,19 +123,25 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
                 onClick={onClose}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'group flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-colors select-none',
+                  'group relative flex items-center justify-between px-3 py-2 rounded-lg text-[13.5px] font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600',
                   active
-                    ? 'bg-zinc-900 text-white font-semibold dark:bg-zinc-100 dark:text-zinc-950 shadow-2xs'
-                    : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/70'
+                    ? 'bg-zinc-200/75 text-zinc-950 font-semibold dark:bg-zinc-800/85 dark:text-zinc-50'
+                    : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/40 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/45'
                 )}
               >
-                <div className="flex items-center gap-3">
+                {active && (
+                  <span
+                    className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-emerald-700 dark:bg-emerald-400"
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="flex items-center gap-2.5">
                   <Icon
                     className={cn(
-                      'w-4 h-4 transition-colors shrink-0',
+                      'w-[15px] h-[15px] transition-colors shrink-0 stroke-[1.7]',
                       active
-                        ? 'text-emerald-400 dark:text-emerald-600'
-                        : 'text-zinc-400 group-hover:text-zinc-700 dark:text-zinc-500 dark:group-hover:text-zinc-200'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-zinc-400 group-hover:text-zinc-700 dark:text-zinc-500 dark:group-hover:text-zinc-300'
                     )}
                     aria-hidden="true"
                   />
@@ -148,10 +152,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
                   {item.isShareRequestBadge && pendingShareRequestsCount > 0 && (
                     <span
                       className={cn(
-                        'inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-semibold leading-none',
+                        'inline-flex items-center justify-center min-w-[1.2rem] px-1.5 py-0.5 rounded-md text-[11px] tabular-nums font-medium leading-none',
                         active
-                          ? 'bg-amber-400 text-zinc-950'
-                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          ? 'bg-amber-200/90 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200'
+                          : 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                       )}
                       title={`${pendingShareRequestsCount} pending share payment verification${pendingShareRequestsCount > 1 ? 's' : ''}`}
                       data-testid="sidebar-pending-shares-badge"
@@ -163,10 +167,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
                   {item.isCommittedBadge && pendingCommittedCount > 0 && (
                     <span
                       className={cn(
-                        'inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-semibold leading-none',
+                        'inline-flex items-center justify-center min-w-[1.2rem] px-1.5 py-0.5 rounded-md text-[11px] tabular-nums font-medium leading-none',
                         active
-                          ? 'bg-amber-400 text-zinc-950'
-                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          ? 'bg-amber-200/90 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200'
+                          : 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                       )}
                       title={`${pendingCommittedCount} pending committed share payment${pendingCommittedCount > 1 ? 's' : ''}`}
                       data-testid="sidebar-pending-committed-badge"
@@ -178,10 +182,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
                   {item.isPendingBadge && pendingCount > 0 && (
                     <span
                       className={cn(
-                        'inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-semibold leading-none',
+                        'inline-flex items-center justify-center min-w-[1.2rem] px-1.5 py-0.5 rounded-md text-[11px] tabular-nums font-medium leading-none',
                         active
-                          ? 'bg-amber-400 text-zinc-950'
-                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          ? 'bg-amber-200/90 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200'
+                          : 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                       )}
                       title={`${pendingCount} pending loan application${pendingCount > 1 ? 's' : ''}`}
                     >
@@ -192,26 +196,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
                   {item.isCoMakerBadge && pendingCoMakerCount > 0 && (
                     <span
                       className={cn(
-                        'inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[11px] font-mono tabular-nums font-semibold leading-none',
+                        'inline-flex items-center justify-center min-w-[1.2rem] px-1.5 py-0.5 rounded-md text-[11px] tabular-nums font-medium leading-none',
                         active
-                          ? 'bg-amber-400 text-zinc-950'
-                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          ? 'bg-amber-200/90 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200'
+                          : 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                       )}
                       title={`${pendingCoMakerCount} pending co-maker request${pendingCoMakerCount > 1 ? 's' : ''}`}
                     >
                       {pendingCoMakerCount}
-                    </span>
-                  )}
-
-                  {item.treasurerNotice && isTreasurer && (
-                    <span
-                      className={cn(
-                        'text-[11px]',
-                        active ? 'text-zinc-300 dark:text-zinc-600' : 'text-zinc-400'
-                      )}
-                      title="Treasurer Controls"
-                    >
-                      Admin
                     </span>
                   )}
                 </div>
@@ -226,36 +218,31 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
             type="button"
             onClick={() => setIsCreditScoreModalOpen(true)}
             data-testid="sidebar-credit-score-btn"
-            className="w-full text-left p-3.5 rounded-xl bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-850 dark:hover:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-800 transition-colors cursor-pointer group select-none"
+            className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-zinc-200/50 dark:hover:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-800 transition-colors cursor-pointer group select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <Award className="w-4 h-4" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-none">
+                  Credit standing
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 leading-none">
-                    Credit Score
-                  </div>
-                  <div className="text-sm font-semibold font-mono tabular-nums text-zinc-950 dark:text-zinc-50 flex items-baseline gap-1 mt-1">
-                    <span>{creditScore.score}</span>
-                    <span className="text-[11px] font-sans font-medium text-emerald-700 dark:text-emerald-400">
-                      {creditScore.tier}
-                    </span>
-                  </div>
+                <div className="text-sm font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 flex items-baseline gap-1.5 mt-1">
+                  <span>{creditScore.score}</span>
+                  <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                    {creditScore.tier}
+                  </span>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
             </div>
           </button>
         )}
       </div>
 
       {/* Footer */}
-      <div className="p-3.5 border-t border-zinc-200/80 dark:border-zinc-800 shrink-0 space-y-2.5">
+      <div className="px-3 py-3 border-t border-zinc-200/70 dark:border-zinc-800/90 shrink-0 space-y-2">
         <div className="flex items-center justify-between px-2 text-xs">
           <span className="text-zinc-500 dark:text-zinc-400">Loan rate</span>
-          <span className="font-mono tabular-nums font-medium text-zinc-900 dark:text-zinc-100">
+          <span className="tabular-nums font-medium text-zinc-800 dark:text-zinc-200">
             {defaultRate.toFixed(1)}% / mo
           </span>
         </div>
@@ -268,9 +255,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
               onClose?.();
             }}
             aria-label="Log out session"
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-zinc-600 hover:text-rose-700 hover:bg-rose-50 dark:text-zinc-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 transition-colors border border-zinc-200/80 dark:border-zinc-800 cursor-pointer"
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-500 hover:text-rose-700 hover:bg-rose-50/70 dark:text-zinc-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            <LogOut className="w-3.5 h-3.5 stroke-[1.7]" aria-hidden="true" />
             <span>Log out</span>
           </button>
         )}

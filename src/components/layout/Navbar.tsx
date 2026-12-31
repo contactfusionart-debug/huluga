@@ -55,7 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="flex items-center gap-2.5">
             <BrandMark size="sm" />
             <div className="flex items-baseline gap-2">
-              <span className="font-bold text-base tracking-[-0.025em] text-zinc-950 dark:text-zinc-50 leading-none">
+              <span className="font-serif font-medium text-lg tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 leading-none">
                 Huluga
               </span>
               <span className="hidden sm:inline text-xs text-zinc-400 dark:text-zinc-500">
@@ -66,7 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span
                 data-testid="active-group-badge"
                 title={`Active group: ${activeGroupName}`}
-                className="hidden md:inline-flex items-center max-w-[180px] truncate rounded-full border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
+                className="hidden md:inline-flex items-center max-w-[180px] truncate rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-850 px-2 py-0.5 text-[11px] font-medium text-zinc-700 dark:text-zinc-300"
               >
                 {activeGroupName}
               </span>
