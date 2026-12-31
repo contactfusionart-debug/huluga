@@ -19,6 +19,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { SharesPage } from './pages/SharesPage';
 import { CommittedSharesPage } from './pages/CommittedSharesPage';
 import { LoansHubPage } from './pages/LoansHubPage';
+import { DueCalendarPage } from './pages/DueCalendarPage';
 import { MembersPage } from './pages/MembersPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DownloadsPage } from './pages/DownloadsPage';
@@ -127,6 +128,7 @@ export function AppRoutes() {
               <Route path="/shares" element={<SharesPage />} />
               <Route path="/committed-shares" element={<CommittedSharesPage />} />
               <Route path="/loans" element={<LoansHubPage />} />
+              <Route path="/calendar" element={<DueCalendarPage />} />
               <Route path="/members" element={<MembersPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               {/* Legacy routes redirect to their new tabbed locations */}

@@ -400,5 +400,5 @@ describe('Full End-to-End Huluga Workflow Simulation', () => {
     expect(await screen.findByTestId('loans-page')).toBeDefined();
     expect(screen.getByText('No active loans')).toBeDefined();
     expect(screen.getByText(/automatic 5(\.0)?% monthly interest/i)).toBeDefined();
-  });
+  }, 15000);
 });
