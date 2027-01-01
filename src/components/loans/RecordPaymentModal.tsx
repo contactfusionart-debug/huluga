@@ -209,10 +209,12 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
             </div>
             <div className="text-right">
               <span className="text-xs text-zinc-500 uppercase tracking-wider font-medium">
-                Fixed Rate
+                {loan.interestMode === 'fixed' ? 'Scheduled Interest' : 'Fixed Rate'}
               </span>
               <p className="text-sm font-semibold font-mono tabular-nums text-zinc-800 dark:text-zinc-200">
-                {formatPercent(summary.monthlyInterestRate)} / month
+                {loan.interestMode === 'fixed'
+                  ? formatCurrency(summary.totalInterestIncurred)
+                  : `${formatPercent(summary.monthlyInterestRate)} / month`}
               </p>
             </div>
           </div>
@@ -221,13 +223,15 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
             <div className="p-2.5 rounded-lg border border-amber-200/70 bg-amber-50/60 dark:bg-amber-950/20 dark:border-amber-800/40">
               <span className="text-[11px] font-medium uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                Unpaid Accrued Interest
+                {loan.interestMode === 'fixed' ? 'Unpaid Scheduled Interest' : 'Unpaid Accrued Interest'}
               </span>
               <p className="text-base font-bold font-mono tabular-nums text-amber-900 dark:text-amber-200 mt-0.5">
                 {formatCurrency(summary.unpaidInterest)}
               </p>
               <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80">
-                {formatCurrency(summary.monthlyInterestAmount)}/mo
+                {loan.interestMode === 'fixed'
+                  ? 'Fixed Coop schedule'
+                  : `${formatCurrency(summary.monthlyInterestAmount)}/mo`}
               </span>
             </div>
 

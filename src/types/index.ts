@@ -227,6 +227,8 @@ export interface LoanApplication {
 
 export type LoanStatus = 'active' | 'paid' | 'defaulted';
 
+export type LoanInterestMode = 'monthly' | 'fixed';
+
 export type DisbursementMethod = 'cash' | 'e-wallet';
 
 export interface DisbursementOptions {
@@ -246,6 +248,16 @@ export interface Loan {
   borrowerName: string;
   principalAmount: number;
   monthlyInterestRate: number; // Default 5.0%
+  /** 'monthly' accrues monthlyInterestRate% per month (Huluga); 'fixed' uses pre-computed scheduledInterest (Coop). */
+  interestMode?: LoanInterestMode;
+  /** Total fixed/scheduled interest due for interestMode === 'fixed' loans. */
+  scheduledInterest?: number;
+  /** Cooperative loan product label (e.g., regular, midyear, eyeglass, year end, #2-otc). */
+  loanType?: string;
+  /** Cooperative loan application / reference number. */
+  applicationNo?: string;
+  /** Loan maturity / due date (YYYY-MM-DD). */
+  dueDate?: string;
   startDate: string;
   status: LoanStatus;
   principalPaid: number;

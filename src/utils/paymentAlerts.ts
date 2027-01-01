@@ -93,6 +93,34 @@ export function getLoanDueInfo(loan: Loan, asOfDate: Date = new Date()): LoanDue
   if (summary.isFullyPaid || summary.remainingPrincipal <= 0) return null;
 
   const today = new Date(asOfDate.getFullYear(), asOfDate.getMonth(), asOfDate.getDate());
+
+  if (loan.interestMode === 'fixed') {
+    const dueParts = loan.dueDate ? parseISOParts(loan.dueDate) : null;
+    if (!dueParts) {
+      return {
+        loanId: loan.id,
+        hasUnpaidInterest: false,
+        unpaidInterest: summary.unpaidInterest,
+        monthlyInterestAmount: 0,
+        nextDueDate: loan.dueDate || loan.startDate,
+        daysUntilDue: 30,
+        dueCountdownLabel: 'Scheduled',
+      };
+    }
+    const maturity = new Date(dueParts.year, dueParts.month, dueParts.day);
+    const rawDays = Math.round((maturity.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const isPastMaturity = rawDays < 0;
+    return {
+      loanId: loan.id,
+      hasUnpaidInterest: isPastMaturity && summary.totalPayoffAmount > 0,
+      unpaidInterest: summary.unpaidInterest,
+      monthlyInterestAmount: 0,
+      nextDueDate: toISODate(maturity),
+      daysUntilDue: Math.max(0, rawDays),
+      dueCountdownLabel: isPastMaturity ? 'Overdue' : formatDueCountdown(rawDays),
+    };
+  }
+
   const nextDue = getNextDueDate(loan.startDate, asOfDate);
   const daysUntilDue = Math.max(
     0,
@@ -159,6 +187,58 @@ export function getPaymentAlerts(
 
     const summary = calculateLoanSummary(loan, asOfDate);
     if (summary.isFullyPaid || summary.remainingPrincipal <= 0) continue;
+
+    if (loan.interestMode === 'fixed') {
+      const dueParts = loan.dueDate ? parseISOParts(loan.dueDate) : null;
+      if (!dueParts) continue;
+      const maturity = new Date(dueParts.year, dueParts.month, dueParts.day);
+      const daysUntilDue = Math.round((maturity.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      const nextDueDate = toISODate(maturity);
+      if (daysUntilDue < 0) {
+        alerts.push({
+          loanId: loan.id,
+          borrowerId: loan.borrowerId,
+          borrowerName: loan.borrowerName,
+          severity: 'overdue',
+          amountDue: summary.totalPayoffAmount,
+          remainingPrincipal: summary.remainingPrincipal,
+          monthlyInterestAmount: 0,
+          nextDueDate,
+          daysUntilDue,
+          title: 'Loan Past Maturity Date',
+          message: `Maturity date ${nextDueDate} passed (${Math.abs(daysUntilDue)} day${Math.abs(daysUntilDue) === 1 ? '' : 's'} overdue).`,
+        });
+      } else if (daysUntilDue === 0) {
+        alerts.push({
+          loanId: loan.id,
+          borrowerId: loan.borrowerId,
+          borrowerName: loan.borrowerName,
+          severity: 'due_today',
+          amountDue: summary.totalPayoffAmount,
+          remainingPrincipal: summary.remainingPrincipal,
+          monthlyInterestAmount: 0,
+          nextDueDate,
+          daysUntilDue,
+          title: 'Loan Due Today',
+          message: `Loan maturity date is today (${nextDueDate}).`,
+        });
+      } else if (daysUntilDue <= lookaheadDays) {
+        alerts.push({
+          loanId: loan.id,
+          borrowerId: loan.borrowerId,
+          borrowerName: loan.borrowerName,
+          severity: 'due_soon',
+          amountDue: summary.totalPayoffAmount,
+          remainingPrincipal: summary.remainingPrincipal,
+          monthlyInterestAmount: 0,
+          nextDueDate,
+          daysUntilDue,
+          title: `Matures in ${daysUntilDue} day${daysUntilDue === 1 ? '' : 's'}`,
+          message: `Upcoming loan maturity on ${nextDueDate}.`,
+        });
+      }
+      continue;
+    }
 
     const nextDue = getNextDueDate(loan.startDate, asOfDate);
     const diffMs = nextDue.getTime() - today.getTime();

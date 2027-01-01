@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   HandCoins,
   Plus,
@@ -16,6 +16,7 @@ import { Button } from '../components/common/Button';
 import { PageHeader } from '../components/common/PageHeader';
 import { EmptyState } from '../components/common/EmptyState';
 import { LoanCard } from '../components/loans/LoanCard';
+import { CoopStatementOfAccountTable } from '../components/loans/CoopStatementOfAccountTable';
 import { LoanApplicationModal } from '../components/loans/LoanApplicationModal';
 import { RecordPaymentModal } from '../components/loans/RecordPaymentModal';
 import { LoanLedgerView } from '../components/loans/LoanLedgerView';
@@ -30,11 +31,12 @@ export interface LoansPageProps {
   className?: string;
 }
 
-export type LoanTab = 'active' | 'paid';
+export type LoanTab = 'soa' | 'active' | 'paid';
 
 export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
   const { isTreasurer } = useAuth();
   const { loans, voidedLoans = [], members, settings } = useData();
+  const isCoopGroup = settings?.groupType === 'coop';
   const defaultRate = settings?.defaultMonthlyInterestRate ?? 5.0;
   const rateLabel = formatPercent(defaultRate);
 
@@ -48,7 +50,13 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
     return map;
   }, [members]);
 
-  const [activeTab, setActiveTab] = useState<LoanTab>('active');
+  const [activeTab, setActiveTab] = useState<LoanTab>(isCoopGroup ? 'soa' : 'active');
+  useEffect(() => {
+    setActiveTab((prev) => {
+      if (isCoopGroup) return 'soa';
+      return prev === 'soa' ? 'active' : prev;
+    });
+  }, [isCoopGroup]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showVoided, setShowVoided] = useState<boolean>(false);
   const [selectedLoan, setSelectedLoan] = useState<Loan | null>(null);
@@ -116,6 +124,8 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
       (l) =>
         l.borrowerName.toLowerCase().includes(q) ||
         l.id.toLowerCase().includes(q) ||
+        (l.applicationNo && l.applicationNo.toLowerCase().includes(q)) ||
+        (l.loanType && l.loanType.toLowerCase().includes(q)) ||
         (l.notes && l.notes.toLowerCase().includes(q))
     );
   }, [activeTab, activeLoans, paidLoans, voidedLoans, showVoided, searchQuery]);
@@ -134,8 +144,12 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
     <div className={cn('space-y-6', className)} data-testid="loans-page">
       {/* Page Header */}
       <PageHeader
-        title="Loan Management & Repayment Ledger"
-        description={`Manage member loan portfolios with automatic ${rateLabel} monthly interest calculations and waterfall repayment tracking.`}
+        title={isCoopGroup ? 'Cooperative Loans & Statement of Account' : 'Loan Management & Repayment Ledger'}
+        description={
+          isCoopGroup
+            ? 'Track member loan balances, fixed scheduled interest, amortization payments, and cooperative Statements of Account.'
+            : `Manage member loan portfolios with automatic ${rateLabel} monthly interest calculations and waterfall repayment tracking.`
+        }
         actions={
           isTreasurer ? (
             <Button
@@ -173,13 +187,13 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
           <div className="p-4 sm:p-5" data-testid="stat-unpaid-interest">
             <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
               <Percent className="w-3.5 h-3.5 text-zinc-400 shrink-0 stroke-[1.7]" aria-hidden="true" />
-              <span>Accrued Unpaid Interest</span>
+              <span>{isCoopGroup ? 'Scheduled Unpaid Interest' : 'Accrued Unpaid Interest'}</span>
             </div>
             <div className="mt-1.5 text-xl sm:text-2xl font-semibold tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
               {formatCurrency(portfolioStats.unpaidInterest)}
             </div>
             <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Fixed {rateLabel} monthly accrual
+              {isCoopGroup ? 'Fixed pre-computed schedule' : `Fixed ${rateLabel} monthly accrual`}
             </div>
           </div>
 
@@ -215,6 +229,32 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
         {/* Navigation Tabs */}
         <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/80 dark:border-zinc-700/80">
+          {isCoopGroup && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('soa')}
+              data-testid="tab-coop-soa"
+              className={cn(
+                'flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer',
+                activeTab === 'soa'
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 shadow-2xs font-semibold'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+              )}
+            >
+              <span>Statement of Account</span>
+              <span
+                className={cn(
+                  'px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums',
+                  activeTab === 'soa'
+                    ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100'
+                    : 'bg-zinc-200/70 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-400'
+                )}
+              >
+                {scopedLoans.length}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setActiveTab('active')}
@@ -298,8 +338,16 @@ export const LoansPage: React.FC<LoansPageProps> = ({ className }) => {
         </div>
       </div>
 
-      {/* Loans Grid or Empty State */}
-      {filteredLoans.length === 0 ? (
+      {/* Coop Statement of Account Table OR Loans Grid */}
+      {isCoopGroup && activeTab === 'soa' ? (
+        <CoopStatementOfAccountTable
+          orgName={settings?.organizationName || 'Cooperative'}
+          loans={scopedLoans}
+          isTreasurer={isTreasurer}
+          onRecordPayment={handleOpenRecordPayment}
+          onViewLedger={handleOpenLedger}
+        />
+      ) : filteredLoans.length === 0 ? (
         <EmptyState
           icon={<HandCoins className="w-6 h-6" />}
           title={

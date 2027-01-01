@@ -64,6 +64,11 @@ export const LoanCard: React.FC<LoanCardProps> = ({
               >
                 {loan.borrowerName}
               </h3>
+              {loan.loanType && (
+                <Badge variant="zinc" size="sm" className="capitalize">
+                  {loan.loanType}
+                </Badge>
+              )}
               {isNonMember && (
                 <Badge variant="zinc" size="sm" data-testid={`non-member-loan-badge-${loan.id}`}>
                   Non-Member
@@ -75,7 +80,7 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                 </span>
               )}
               <span className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500">
-                {loan.id}
+                {loan.applicationNo ? `App #${loan.applicationNo}` : loan.id}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -83,10 +88,17 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                 <Calendar className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
                 Started {formatDate(loan.startDate)}
               </span>
-              <span className="flex items-center gap-1 font-mono tabular-nums">
-                <Clock className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                {summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'}
-              </span>
+              {loan.dueDate ? (
+                <span className="flex items-center gap-1 font-mono tabular-nums">
+                  <Clock className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                  Due {formatDate(loan.dueDate)}
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 font-mono tabular-nums">
+                  <Clock className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                  {summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'}
+                </span>
+              )}
             </div>
           </div>
 
@@ -139,14 +151,27 @@ export const LoanCard: React.FC<LoanCardProps> = ({
             </div>
             <div>
               <span className="text-xs text-zinc-500 dark:text-zinc-400 block">
-                Interest rate
+                {loan.interestMode === 'fixed' ? 'Scheduled interest' : 'Interest rate'}
               </span>
-              <span className="text-sm font-semibold font-mono tabular-nums text-zinc-800 dark:text-zinc-200 mt-0.5 block">
-                {formatPercent(summary.monthlyInterestRate)}/mo
-              </span>
-              <span className="text-[11px] text-zinc-400 block font-mono tabular-nums">
-                {formatCurrency(summary.monthlyInterestAmount)}/mo
-              </span>
+              {loan.interestMode === 'fixed' ? (
+                <>
+                  <span className="text-sm font-semibold font-mono tabular-nums text-zinc-800 dark:text-zinc-200 mt-0.5 block">
+                    {formatCurrency(summary.totalInterestIncurred)}
+                  </span>
+                  <span className="text-[11px] text-zinc-400 block">
+                    Fixed schedule
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-sm font-semibold font-mono tabular-nums text-zinc-800 dark:text-zinc-200 mt-0.5 block">
+                    {formatPercent(summary.monthlyInterestRate)}/mo
+                  </span>
+                  <span className="text-[11px] text-zinc-400 block font-mono tabular-nums">
+                    {formatCurrency(summary.monthlyInterestAmount)}/mo
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -258,7 +283,9 @@ export const LoanCard: React.FC<LoanCardProps> = ({
                 data-testid={`loan-formula-${loan.id}`}
                 className="col-span-2 pt-2 mt-1 border-t border-zinc-100 dark:border-zinc-800/80 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono"
               >
-                Formula: {formatCurrency(summary.monthlyInterestAmount)}/mo ({formatPercent(summary.monthlyInterestRate)} of {formatCurrency(summary.remainingPrincipal)}) · {summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'} elapsed · Payoff = Principal + Unpaid Interest
+                {loan.interestMode === 'fixed'
+                  ? `Fixed Coop schedule: Scheduled Interest ${formatCurrency(summary.totalInterestIncurred)} − Paid ${formatCurrency(summary.totalInterestPaid)} = ${formatCurrency(summary.unpaidInterest)} unpaid · Payoff = Principal + Unpaid Interest`
+                  : `Formula: ${formatCurrency(summary.monthlyInterestAmount)}/mo (${formatPercent(summary.monthlyInterestRate)} of ${formatCurrency(summary.remainingPrincipal)}) · ${summary.monthsElapsed} mo${summary.monthsElapsed === 1 ? '' : 's'} elapsed · Payoff = Principal + Unpaid Interest`}
               </div>
             </div>
           )}

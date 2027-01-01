@@ -235,6 +235,11 @@ interface DbLoan {
   borrower_name: string;
   principal_amount: number;
   monthly_interest_rate: number;
+  interest_mode?: 'monthly' | 'fixed' | null;
+  scheduled_interest?: number | null;
+  loan_type?: string | null;
+  application_no?: string | null;
+  due_date?: string | null;
   start_date: string;
   status: 'active' | 'paid' | 'defaulted';
   principal_paid: number;
@@ -551,6 +556,12 @@ function mapLoanFromDb(row: DbLoan): Loan {
     borrowerName: row.borrower_name,
     principalAmount: Number(row.principal_amount),
     monthlyInterestRate: Number(row.monthly_interest_rate),
+    interestMode: row.interest_mode === 'fixed' ? 'fixed' : 'monthly',
+    scheduledInterest:
+      row.scheduled_interest != null ? Number(row.scheduled_interest) : undefined,
+    loanType: row.loan_type || undefined,
+    applicationNo: row.application_no || undefined,
+    dueDate: row.due_date || undefined,
     startDate: row.start_date,
     status: row.status,
     principalPaid: Number(row.principal_paid),

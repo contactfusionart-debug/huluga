@@ -430,3 +430,55 @@ describe('allocatePayment centavo conservation', () => {
     }
   });
 });
+
+describe('Cooperative fixed-schedule loans', () => {
+  it('uses scheduledInterest instead of accruing monthly percentage interest', () => {
+    const loan: Loan = {
+      id: 'coop-loan-1',
+      borrowerId: 'm-1',
+      borrowerName: 'Fely C. Acera',
+      principalAmount: 123500,
+      monthlyInterestRate: 0,
+      interestMode: 'fixed',
+      scheduledInterest: 74100,
+      loanType: 'regular',
+      applicationNo: '202505344',
+      dueDate: '2027-03-15',
+      startDate: '2025-04-09',
+      status: 'active',
+      principalPaid: 0,
+      interestPaid: 0,
+    };
+
+    const summary = calculateLoanSummary(loan, new Date('2027-01-01T00:00:00'));
+    expect(summary.totalInterestIncurred).toBe(74100);
+    expect(summary.unpaidInterest).toBe(74100);
+    expect(summary.monthlyInterestAmount).toBe(0);
+    expect(summary.remainingPrincipal).toBe(123500);
+    expect(summary.totalPayoffAmount).toBe(197600);
+    expect(summary.isFullyPaid).toBe(false);
+  });
+
+  it('tracks zero-interest midyear loans and partial amortization cleanly', () => {
+    const loan: Loan = {
+      id: 'coop-loan-2',
+      borrowerId: 'm-2',
+      borrowerName: 'Carren Joy E. Acut',
+      principalAmount: 45090,
+      monthlyInterestRate: 0,
+      interestMode: 'fixed',
+      scheduledInterest: 15000,
+      loanType: 'regular',
+      startDate: '2025-11-27',
+      status: 'active',
+      principalPaid: 6168,
+      interestPaid: 1250,
+    };
+
+    const summary = calculateLoanSummary(loan, new Date('2027-01-01T00:00:00'));
+    expect(summary.remainingPrincipal).toBe(38922);
+    expect(summary.unpaidInterest).toBe(13750);
+    expect(summary.totalPayoffAmount).toBe(52672);
+    expect(summary.isFullyPaid).toBe(false);
+  });
+});

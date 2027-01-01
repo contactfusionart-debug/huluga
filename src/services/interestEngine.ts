@@ -111,6 +111,33 @@ export function calculateLoanSummary(
     ? 0
     : Math.max(0, subtractMoney(principalAmount, principalPaid));
 
+  // Cooperative fixed-schedule loans carry a pre-computed interest amount
+  // (scheduledInterest) rather than accruing monthly percentage interest.
+  if (loan.interestMode === 'fixed') {
+    const totalInterestIncurred = roundMoney(Math.max(0, loan.scheduledInterest ?? 0));
+    const unpaidInterest = loan.status === 'paid'
+      ? 0
+      : Math.max(0, subtractMoney(totalInterestIncurred, totalInterestPaid));
+    const totalPayoffAmount = loan.status === 'paid'
+      ? 0
+      : addMoney(remainingPrincipal, unpaidInterest);
+    const isFullyPaid =
+      loan.status === 'paid' || (remainingPrincipal === 0 && unpaidInterest === 0);
+
+    return {
+      principalAmount,
+      monthlyInterestRate,
+      monthlyInterestAmount: 0,
+      monthsElapsed,
+      totalInterestIncurred,
+      totalInterestPaid,
+      unpaidInterest,
+      remainingPrincipal,
+      totalPayoffAmount,
+      isFullyPaid,
+    };
+  }
+
   // Monthly interest is always generated based on the current updated principal balance
   const monthlyInterestAmount = percentOf(remainingPrincipal, monthlyInterestRate);
 
