@@ -27,6 +27,7 @@ import editVoidUpdateSql from '../services/migrations/2026-12-16-edit-void-audit
 export const SettingsPage: React.FC = () => {
   const {
     settings,
+    groupRestriction,
     updateSettings,
     dataSource,
     setDataSource,
@@ -419,8 +420,19 @@ export const SettingsPage: React.FC = () => {
               <div className="sm:col-span-2 space-y-3 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Huluga Group</p>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Each group is separate (its own members and records). Create or switch groups from My Groups.</p>
+                    <p className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      Huluga Group
+                      {groupRestriction?.isRestricted && (
+                        <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          Locked by Admin
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {groupRestriction?.isRestricted
+                        ? 'Your account is locked to the allowed group(s) below by the Super Admin.'
+                        : 'Each group is separate (its own members and records). Create or switch groups from My Groups.'}
+                    </p>
                   </div>
                   <Button type="button" variant="outline" size="sm" onClick={() => navigate('/my-groups')}>
                     Manage Groups

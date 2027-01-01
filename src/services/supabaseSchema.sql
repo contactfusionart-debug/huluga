@@ -30,10 +30,11 @@ create table if not exists public.profiles (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
--- Enforce at most one treasurer across all profiles
-create unique index if not exists one_treasurer_only
-  on public.profiles (role)
-  where role = 'treasurer';
+-- Enforce at most one treasurer per group while allowing multiple account-level
+-- treasurers across separate groups.
+create unique index if not exists one_treasurer_per_group
+  on public.profiles (group_id)
+  where role = 'treasurer' and group_id is not null;
 
 -- 2. FUND ENTRIES TABLE
 create table if not exists public.fund_entries (

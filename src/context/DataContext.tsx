@@ -71,6 +71,7 @@ export interface DataContextValue {
   applications: LoanApplication[];
   members: UserProfile[];
   settings: AppSettings;
+  groupRestriction?: import('../types').TreasurerGroupRestriction | null;
   dataSource: DataSourceType;
   isLoading: boolean;
   error: string | null;
@@ -228,6 +229,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
     memberLoanLimit: 50000,
     coMakerLoanThreshold: 20000,
   });
+  const [groupRestriction, setGroupRestriction] = useState<
+    import('../types').TreasurerGroupRestriction | null
+  >(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -282,6 +286,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       setVoidedLoans([]);
       setApplications([]);
       setMembers([]);
+      setGroupRestriction(null);
       setIsLoading(false);
       setError(null);
       return;
@@ -329,7 +334,17 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           tableGroups = null;
         }
       }
-      const groups: any[] = tableGroups
+      let activeRestriction: import('../types').TreasurerGroupRestriction | null = null;
+      if (typeof (adapter as any).getMyGroupRestriction === 'function') {
+        try {
+          activeRestriction = await (adapter as any).getMyGroupRestriction();
+        } catch {
+          activeRestriction = null;
+        }
+      }
+      setGroupRestriction(activeRestriction);
+
+      let groups: any[] = tableGroups
         ? tableGroups.map((g: any) => {
             const jsonEntry = jsonGroups.find((j: any) => j?.id === g.id) || {};
             // DB columns win for name/share value/rate/currency/owner; JSON keeps
@@ -337,6 +352,11 @@ export const DataProvider: React.FC<DataProviderProps> = ({
             return { ...jsonEntry, ...g };
           })
         : jsonGroups;
+
+      if (activeRestriction?.isRestricted) {
+        const allowed = new Set(activeRestriction.allowedGroupIds || []);
+        groups = groups.filter((g: any) => g?.id && allowed.has(g.id));
+      }
 
       // Resolve active group strictly against groups the user actually has access to
       // in Supabase mode so a stale/unowned default group never blocks writes.
@@ -1689,6 +1709,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       applications,
       members,
       settings,
+      groupRestriction,
       dataSource,
       isLoading,
       error,
@@ -1737,6 +1758,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       applications,
       members,
       settings,
+      groupRestriction,
       dataSource,
       isLoading,
       error,

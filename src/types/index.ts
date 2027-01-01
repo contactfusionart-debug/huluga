@@ -310,6 +310,15 @@ export interface DividendFee {
   value: number;
 }
 
+export interface TreasurerGroupRestriction {
+  authUserId?: string;
+  isRestricted: boolean;
+  allowedGroupIds: string[];
+  canCreateGroups: boolean;
+  notes?: string;
+  updatedAt?: string;
+}
+
 export interface HulugaGroup {
   id: string;
   name: string;

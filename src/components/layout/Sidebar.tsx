@@ -59,9 +59,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
 
   const isSuperAdmin = auth?.isSuperAdmin ?? false;
   const isMember = auth?.currentUser?.role === 'member' && !isSuperAdmin;
+  const isLockedSingleGroup =
+    Boolean(data?.groupRestriction?.isRestricted) &&
+    (data?.groupRestriction?.allowedGroupIds?.length ?? 0) <= 1;
   const visibleNavItems = isSuperAdmin
     ? [{ name: 'Admin', to: '/admin', icon: ShieldCheck } as NavItemConfig]
-    : (isMember ? NAV_ITEMS.filter((item) => !item.treasurerOnly) : NAV_ITEMS);
+    : (isMember ? NAV_ITEMS.filter((item) => !item.treasurerOnly) : NAV_ITEMS).filter(
+        (item) => !(isLockedSingleGroup && item.to === '/select-group')
+      );
   const applications = data?.applications ?? [];
   const shareRequests = data?.shareRequests ?? [];
   const defaultRate = data?.settings?.defaultMonthlyInterestRate ?? 5.0;

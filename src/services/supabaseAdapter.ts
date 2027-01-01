@@ -2009,6 +2009,30 @@ export class SupabaseAdapter implements DatabaseAdapter {
     return ((data || []) as DbGroupRow[]).map(mapGroupFromDb);
   }
 
+  async getMyGroupRestriction(): Promise<import('../types').TreasurerGroupRestriction> {
+    const fallback: import('../types').TreasurerGroupRestriction = {
+      isRestricted: false,
+      allowedGroupIds: [],
+      canCreateGroups: true,
+    };
+    const client = this.getClient();
+    if (typeof (client as any).rpc !== 'function') return fallback;
+    try {
+      const { data, error } = await (client as any).rpc('get_my_group_restriction');
+      if (error || !data || typeof data !== 'object') return fallback;
+      return {
+        isRestricted: Boolean((data as any).is_restricted),
+        allowedGroupIds: Array.isArray((data as any).allowed_group_ids)
+          ? (data as any).allowed_group_ids.filter(Boolean)
+          : [],
+        canCreateGroups: (data as any).can_create_groups !== false,
+        notes: (data as any).notes || undefined,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
   // --- Reset to mock data (for testing environments) ---
   async resetToMockData(): Promise<void> {
     // In production/cloud environments, Supabase is typically managed via migrations,

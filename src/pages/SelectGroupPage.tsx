@@ -1,6 +1,6 @@
 ﻿import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users, FolderPlus } from 'lucide-react';
+import { Users, FolderPlus, Lock } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -12,6 +12,8 @@ export const SelectGroupPage: React.FC = () => {
   const navigate = useNavigate();
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isRestricted, setIsRestricted] = useState(false);
+  const [canCreateGroups, setCanCreateGroups] = useState(true);
 
   const uid = (currentUser as any)?.authUserId || currentUser?.id;
 
@@ -27,6 +29,24 @@ export const SelectGroupPage: React.FC = () => {
       const client = getSharedSupabaseClient();
       if (!client) { setLoading(false); return; }
       try {
+        let restricted = false;
+        let allowedSet: Set<string> | null = null;
+        let allowCreate = true;
+        try {
+          const { data: rData } = await (client as any).rpc('get_my_group_restriction');
+          if (rData && typeof rData === 'object' && rData.is_restricted) {
+            restricted = true;
+            allowedSet = new Set(
+              Array.isArray(rData.allowed_group_ids) ? rData.allowed_group_ids : []
+            );
+            allowCreate = rData.can_create_groups !== false;
+          }
+        } catch {
+          // Older DB without restriction RPC
+        }
+        setIsRestricted(restricted);
+        setCanCreateGroups(allowCreate);
+
         let { data: profiles } = await client
           .from('profiles')
           .select('id,group_id,role,full_name,status')
@@ -86,7 +106,9 @@ export const SelectGroupPage: React.FC = () => {
             mergedByGroup.set(g.id, { ...existing, role: 'treasurer', group: g });
           }
         }
-        const merged = Array.from(mergedByGroup.values());
+        const merged = Array.from(mergedByGroup.values()).filter((item: any) =>
+          !allowedSet ? true : allowedSet.has(item.group_id)
+        );
         setItems(merged);
         setLoading(false);
         try {
@@ -132,6 +154,12 @@ export const SelectGroupPage: React.FC = () => {
         <div>
           <h1 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Choose group</h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">Select which Huluga group you want to manage right now.</p>
+          {isRestricted && (
+            <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+              <Lock className="w-3 h-3" />
+              Access locked by Super Admin
+            </div>
+          )}
         </div>
         {loading ? <p className="text-sm text-zinc-500">Loading...</p> : items.length === 0 ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-4 space-y-2">
@@ -139,7 +167,7 @@ export const SelectGroupPage: React.FC = () => {
             <p className="text-xs text-amber-800 dark:text-amber-300">
               If you are a member, ask your treasurer for an invite link. If you are a treasurer, your account must be promoted by the super admin; after that you can create up to 3 groups from My Groups.
             </p>
-            {isTreasurer && (
+            {isTreasurer && canCreateGroups && (
               <Button variant="primary" size="sm" className="min-h-[40px]" onClick={() => navigate('/my-groups')} icon={<FolderPlus className="w-4 h-4" />}>
                 Go to My Groups
               </Button>
@@ -167,7 +195,7 @@ export const SelectGroupPage: React.FC = () => {
                 </div>
               </button>
             ))}
-            {isTreasurer && (
+            {isTreasurer && canCreateGroups && (
               <Button variant="outline" size="sm" onClick={() => navigate('/my-groups')} icon={<FolderPlus className="w-4 h-4" />}>
                 Manage my groups
               </Button>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Users, CheckCircle2, AlertTriangle, Link2, ShieldCheck } from 'lucide-react';
+import { Plus, Users, CheckCircle2, AlertTriangle, Link2, ShieldCheck, Lock } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { Modal } from '../components/common/Modal';
@@ -37,7 +37,7 @@ function setStoredActiveGroup(user: any, groupId: string) {
 }
 
 export const MyGroupsPage: React.FC = () => {
-  const { settings, updateSettings, refreshData, enrollMember } = useData();
+  const { settings, groupRestriction, updateSettings, refreshData, enrollMember } = useData();
   const { showToast } = useToast();
   const { currentUser } = useAuth();
   const [groups, setGroups] = useState<HulugaGroup[]>([]);
@@ -57,8 +57,11 @@ export const MyGroupsPage: React.FC = () => {
     if (!isSupabaseConfigured() && !g.ownerAuthUserId && !g.ownerProfileId && g.id === DEFAULT_GROUP_ID) return true;
     return false;
   };
-  const myGroups = allGroups.filter(isMine);
-  const canCreate = myGroups.length < 3;
+  const isRestricted = Boolean(groupRestriction?.isRestricted);
+  const allowedSet = isRestricted ? new Set(groupRestriction?.allowedGroupIds || []) : null;
+  const canCreateByAdmin = !isRestricted || groupRestriction?.canCreateGroups !== false;
+  const myGroups = allGroups.filter((g) => isMine(g) && (!allowedSet || allowedSet.has(g.id)));
+  const canCreate = canCreateByAdmin && myGroups.length < 3;
   const storedActive = getStoredActiveGroupId(currentUser);
   const activeGroupId =
     (storedActive && myGroups.some((g) => g.id === storedActive) ? storedActive : null) ||
@@ -122,6 +125,7 @@ export const MyGroupsPage: React.FC = () => {
   };
 
   const createGroup = async () => {
+    if (!canCreateByAdmin) { showToast('Group creation is locked by the Super Admin.', 'error'); return; }
     if (!ownerAuthUserId && !ownerProfileId) { showToast('Sign in again to continue.', 'error'); return; }
     if (myGroups.length >= 3) { showToast('You can create up to 3 groups only.', 'error'); return; }
     const g: HulugaGroup = {
@@ -163,6 +167,10 @@ export const MyGroupsPage: React.FC = () => {
   };
 
   const switchGroup = async (id: string) => {
+    if (allowedSet && !allowedSet.has(id)) {
+      showToast('Access to this group is restricted by the Super Admin.', 'error');
+      return;
+    }
     const target = allGroups.find((g) => g.id === id);
     if (!target) { showToast('Group not found.', 'error'); return; }
     await saveAll(allGroups, id, `Switched to ${target.name}.`, { switchActive: true });
@@ -315,7 +323,20 @@ export const MyGroupsPage: React.FC = () => {
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <PageHeader title="My Groups" description="Create and manage up to 3 Huluga groups. Each group is separate and has its own members and records." badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Users className="w-3 h-3" />Treasurer</span>} actions={<Button variant="primary" size="sm" onClick={createGroup} disabled={saving || !canCreate} icon={<Plus className="w-3.5 h-3.5" />}>{myGroups.length >= 3 ? '3 groups max' : 'Create group'}</Button>} />
+      <PageHeader title="My Groups" description={isRestricted ? 'Manage your assigned Huluga group, members, and invite links.' : 'Create and manage up to 3 Huluga groups. Each group is separate and has its own members and records.'} badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Users className="w-3 h-3" />Treasurer</span>} actions={canCreateByAdmin ? <Button variant="primary" size="sm" onClick={createGroup} disabled={saving || !canCreate} icon={<Plus className="w-3.5 h-3.5" />}>{myGroups.length >= 3 ? '3 groups max' : 'Create group'}</Button> : <span data-testid="my-groups-locked-badge" className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><Lock className="w-3.5 h-3.5" />Locked by Admin</span>} />
+      {isRestricted && (
+        <div
+          data-testid="my-groups-restriction-banner"
+          className="rounded-xl border border-amber-300/90 bg-amber-50/90 dark:bg-amber-950/40 dark:border-amber-800/80 p-3 text-xs text-amber-900 dark:text-amber-200 flex gap-2"
+        >
+          <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            <strong>Group access restricted by Super Admin:</strong> You are locked to{' '}
+            <strong>{myGroups.map((g) => g.name).join(', ') || 'your assigned group'}</strong> so you cannot mistakenly access other groups.
+            {groupRestriction?.notes ? ` Note: ${groupRestriction.notes}` : ''}
+          </span>
+        </div>
+      )}
       <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-3 text-xs text-amber-900 dark:text-amber-200 flex gap-2"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>Each group has only one treasurer (you). Members can be invited to a specific group. Confirm the active group before adding members or money.</span></div>
       {myGroups.length === 0 && <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">No groups yet. Create your first Huluga group.</div>}
       <div className="grid gap-3">
