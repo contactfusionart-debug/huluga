@@ -25,6 +25,7 @@ import {
   formatShares,
 } from '../../utils/formatters';
 import type { FundEntry, FundEntryType } from '../../types';
+import { getCoopCategoryBadge } from '../../services/coopAccounting';
 import { getEntryAuditTrail } from '../../utils/fundEntryGuards';
 import { cn } from '../../utils/cn';
 
@@ -49,6 +50,7 @@ const TYPE_CONFIG: Record<
 > = {
   contribution: { label: 'Contribution', variant: 'emerald' },
   deposit: { label: 'Deposit', variant: 'sky' },
+  withdrawal: { label: 'Withdrawal', variant: 'rose' },
   loan_repayment: { label: 'Loan Repayment', variant: 'indigo' },
   loan_disbursement: { label: 'Disbursement', variant: 'rose' },
   expense: { label: 'Expense', variant: 'amber' },
@@ -316,9 +318,9 @@ export const FundLedgerTable: React.FC<FundLedgerTableProps> = ({
                     {formatDate(entry.date)}
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant={typeMeta.variant} size="sm">
-                        {typeMeta.label}
+                        {getCoopCategoryBadge(entry.category) || typeMeta.label}
                       </Badge>
                       {entry.voided && (
                         <Badge variant="zinc" size="sm">

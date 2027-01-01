@@ -126,7 +126,10 @@ export const MemberDashboard: React.FC = () => {
   const currency = settings.currencySymbol || '₱';
   const shareValue = settings.shareValue || DEFAULT_SHARE_VALUE;
   const monthlyRate = settings.defaultMonthlyInterestRate ?? 5.0;
-  const shareWindow = useMemo(() => getShareEnrollmentWindowStatus(new Date()), []);
+  const shareWindow = useMemo(
+    () => getShareEnrollmentWindowStatus(new Date(), settings.groupType),
+    [settings.groupType]
+  );
 
   const maskMoney = (amount: number) =>
     hideBalances ? `${currency} ••••••` : formatCurrency(amount, currency);

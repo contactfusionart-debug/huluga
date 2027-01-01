@@ -70,7 +70,8 @@ export interface MemberStatusChangeInput {
 
 export type FundEntryType =
   | 'contribution'       // Member regular capital contribution
-  | 'deposit'            // General external capital deposit
+  | 'deposit'            // General external capital deposit / Coop savings deposit
+  | 'withdrawal'         // Coop member savings withdrawal (outflow)
   | 'loan_disbursement'  // Cash outflow when loan is given out
   | 'loan_repayment'     // Cash inflow from loan principal or interest
   | 'expense'            // Operational or bank fee
@@ -319,9 +320,13 @@ export interface TreasurerGroupRestriction {
   updatedAt?: string;
 }
 
+export type GroupType = 'huluga' | 'coop';
+
 export interface HulugaGroup {
   id: string;
   name: string;
+  /** Group operating model: 'huluga' (annual cycle + committed shares) or 'coop' (credit cooperative capital + savings). */
+  groupType?: GroupType;
   shareValue: number;
   defaultMonthlyInterestRate: number;
   currencySymbol?: string;
@@ -359,6 +364,8 @@ export interface AppSettings {
   coMakerLoanThreshold?: number;
   /** The currently selected Huluga group. */
   activeGroupId?: string;
+  /** Operating model of the active group ('huluga' | 'coop'). */
+  groupType?: GroupType;
   /** Configured Huluga groups (each can have its own per-share amount/interest rate). */
   groups?: HulugaGroup[];
 }

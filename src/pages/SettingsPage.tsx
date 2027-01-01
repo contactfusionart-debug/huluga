@@ -449,7 +449,12 @@ export const SettingsPage: React.FC = () => {
                     <div key={g.id} className={`rounded-lg border p-3 ${g.id === activeGroupId ? 'border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 dark:border-emerald-800' : 'border-zinc-200 dark:border-zinc-800'}`}>
                       <div className="flex flex-wrap items-center gap-2 justify-between">
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">{g.name}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">{g.name}</p>
+                            <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide shrink-0 ${g.groupType === 'coop' ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>
+                              {g.groupType === 'coop' ? 'Coop' : 'Huluga'}
+                            </span>
+                          </div>
                           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Per share: {currencySymbol}{Number(g.shareValue||0).toLocaleString()} · Interest: {Number(g.defaultMonthlyInterestRate||0)}% / month</p>
                         </div>
                         <div className="flex items-center gap-2">

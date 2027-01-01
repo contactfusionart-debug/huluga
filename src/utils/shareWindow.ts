@@ -37,12 +37,27 @@ function getMonthAndDay(date: Date, timeZone = 'Asia/Manila'): { month: number; 
   };
 }
 
-export function isShareEnrollmentWindowOpen(date: Date = new Date()): boolean {
+import type { GroupType } from '../types';
+
+export function isShareEnrollmentWindowOpen(date: Date = new Date(), groupType?: GroupType): boolean {
+  if (groupType === 'coop') return true;
   const { month, day } = getMonthAndDay(date);
   return month === 12 && day >= 15 && day <= 31;
 }
 
-export function getShareEnrollmentWindowStatus(date: Date = new Date()): ShareEnrollmentWindowStatus {
+export function getShareEnrollmentWindowStatus(
+  date: Date = new Date(),
+  groupType?: GroupType
+): ShareEnrollmentWindowStatus {
+  if (groupType === 'coop') {
+    return {
+      isOpen: true,
+      startMonthDay: 'Jan 1',
+      endMonthDay: 'Dec 31',
+      daysRemaining: 365,
+      statusLabel: 'Open year-round (Cooperative)',
+    };
+  }
   const { month, day } = getMonthAndDay(date);
   const isOpen = month === 12 && day >= 15 && day <= 31;
   const daysRemaining = isOpen ? 31 - day + 1 : 0;

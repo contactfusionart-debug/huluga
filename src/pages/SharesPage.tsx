@@ -4,23 +4,26 @@ import { Wallet, PieChart } from 'lucide-react';
 import { Tabs } from '../components/common/Tabs';
 import { FundsPage } from './FundsPage';
 import { DividendsPage } from './DividendsPage';
-
-const SHARE_TABS = [
-  { id: 'contributions', label: 'Contributions', icon: Wallet },
-  { id: 'dividends', label: 'Year-End Dividends', icon: PieChart },
-];
+import { useData } from '../context/DataContext';
 
 /**
- * Shares hub: member contributions (shares ledger) and year-end dividends in one place.
+ * Shares hub: member contributions (shares/savings ledger) and year-end dividends in one place.
  */
 export const SharesPage: React.FC = () => {
+  const { settings } = useData();
+  const isCoop = settings?.groupType === 'coop';
   const [params, setParams] = useSearchParams();
   const activeTab = params.get('tab') === 'dividends' ? 'dividends' : 'contributions';
+
+  const tabs = [
+    { id: 'contributions', label: isCoop ? 'Capital & Savings' : 'Contributions', icon: Wallet },
+    { id: 'dividends', label: 'Year-End Dividends', icon: PieChart },
+  ];
 
   return (
     <div className="space-y-5" data-testid="shares-page">
       <Tabs
-        tabs={SHARE_TABS}
+        tabs={tabs}
         activeId={activeTab}
         onChange={(id) => setParams(id === 'contributions' ? {} : { tab: id })}
         ariaLabel="Shares sections"

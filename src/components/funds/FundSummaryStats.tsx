@@ -12,6 +12,7 @@ import {
   formatShares,
 } from '../../utils/formatters';
 import { isShareInterestEntry } from '../../services/shareInterestEngine';
+import { buildCoopReconciliation } from '../../services/coopAccounting';
 import type { FundEntry, Loan, UserProfile } from '../../types';
 import { cn } from '../../utils/cn';
 
@@ -50,6 +51,8 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
 
   const shareValue = data?.settings?.shareValue || DEFAULT_SHARE_VALUE;
   const currency = data?.settings?.currencySymbol || '₱';
+  const isCoop = data?.settings?.groupType === 'coop';
+  const coopSummary = isCoop ? buildCoopReconciliation(members, entries) : null;
 
   // Member Capital Contributed: sum of 'contribution' entries
   const contributionEntries = entries.filter((e) => e.type === 'contribution');
@@ -143,63 +146,132 @@ export const FundSummaryStats: React.FC<FundSummaryStatsProps> = ({
         />
       </div>
 
-      {/* Committed Share Capital Accounting Strip (Separate from Cash On Hand) */}
-      <div
-        data-testid="committed-capital-accounting-card"
-        className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
-      >
-        <div className="flex items-start gap-3 min-w-0">
-          <span className="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
-            <CalendarClock className="w-4 h-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+      {/* Cooperative Capital Share & Savings Breakdown OR Huluga Committed Share Strip */}
+      {isCoop && coopSummary ? (
+        <div
+          data-testid="coop-capital-savings-card"
+          className="rounded-xl border border-sky-200/80 dark:border-sky-900/60 bg-sky-50/40 dark:bg-sky-950/20 p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
-                Committed Share Capital (Unpaid Receivable)
+                Cooperative Share Capital &amp; Member Savings
               </span>
-              <Badge variant="amber" size="sm">
-                Not Cash On Hand
+              <Badge variant="sky" size="sm">
+                Coop Mode
               </Badge>
             </div>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-              Unpaid share commitments are excluded from Net Liquid Cash until settled into paid-up capital.{' '}
-              {inRouter && (
-                <Link
-                  to="/committed-shares"
-                  className="inline-flex items-center gap-0.5 font-semibold text-amber-800 dark:text-amber-300 hover:underline"
-                >
-                  Open Committed Shares
-                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                </Link>
-              )}
-            </p>
+            <div className="text-xs font-mono tabular-nums font-bold text-emerald-800 dark:text-emerald-300">
+              Total Equity &amp; Savings: {formatCurrency(coopSummary.grandTotalEquity, currency)}
+            </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-2 gap-5 shrink-0 border-t md:border-t-0 md:border-l border-amber-200/70 dark:border-amber-900/50 pt-3 md:pt-0 md:pl-5 text-xs">
-          <div>
-            <div className="text-zinc-500 dark:text-zinc-400">Committed (Unpaid)</div>
-            <div
-              data-testid="committed-capital-total-value"
-              className="font-mono font-bold text-amber-700 dark:text-amber-400 tabular-nums text-sm mt-0.5"
-            >
-              {formatCurrency(totalCommittedCapital, currency)}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
+            <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+              <span className="text-[10px] text-zinc-500 block">Initial / Prior Share</span>
+              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                {formatCurrency(coopSummary.totalInitialShare, currency)}
+              </span>
             </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-              {formatShares(totalCommittedShares)} · {committedMembers.length} member{committedMembers.length === 1 ? '' : 's'}
+            <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+              <span className="text-[10px] text-zinc-500 block">Additional Share</span>
+              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                {formatCurrency(coopSummary.totalAdditionalShare, currency)}
+              </span>
             </div>
-          </div>
-          <div>
-            <div className="text-zinc-500 dark:text-zinc-400">Monthly Interest ({monthlyRate}%)</div>
-            <div className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums text-sm mt-0.5">
-              {formatCurrency(monthlyCommittedInterest, currency)}/mo
+            <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+              <span className="text-[10px] text-zinc-500 block">Subs Capital</span>
+              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                {formatCurrency(coopSummary.totalSubsCapital, currency)}
+              </span>
             </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              Until settled to paid
+            <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+              <span className="text-[10px] text-zinc-500 block">CBU</span>
+              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                {formatCurrency(coopSummary.totalCbu, currency)}
+              </span>
+            </div>
+            <div className="rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/60 p-2.5">
+              <span className="text-[10px] text-emerald-800 dark:text-emerald-300 block">Total Share Capital</span>
+              <span className="font-mono font-bold text-emerald-800 dark:text-emerald-300 tabular-nums">
+                {formatCurrency(coopSummary.totalShareCapital, currency)}
+              </span>
+            </div>
+            <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-zinc-200/70 dark:border-zinc-800 p-2.5">
+              <span className="text-[10px] text-zinc-500 block">Savings / Wdrawn</span>
+              <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                {formatCurrency(coopSummary.totalSavingsDeposited, currency)} / −{formatCurrency(coopSummary.totalSavingsWithdrawn, currency)}
+              </span>
+            </div>
+            <div className="rounded-lg bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-900/60 p-2.5">
+              <span className="text-[10px] text-sky-800 dark:text-sky-300 block">Net Member Savings</span>
+              <span
+                data-testid="coop-net-savings-value"
+                className="font-mono font-bold text-sky-800 dark:text-sky-300 tabular-nums"
+              >
+                {formatCurrency(coopSummary.totalNetSavings, currency)}
+              </span>
             </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div
+          data-testid="committed-capital-accounting-card"
+          className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <CalendarClock className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
+                  Committed Share Capital (Unpaid Receivable)
+                </span>
+                <Badge variant="amber" size="sm">
+                  Not Cash On Hand
+                </Badge>
+              </div>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                Unpaid share commitments are excluded from Net Liquid Cash until settled into paid-up capital.{' '}
+                {inRouter && (
+                  <Link
+                    to="/committed-shares"
+                    className="inline-flex items-center gap-0.5 font-semibold text-amber-800 dark:text-amber-300 hover:underline"
+                  >
+                    Open Committed Shares
+                    <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  </Link>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-5 shrink-0 border-t md:border-t-0 md:border-l border-amber-200/70 dark:border-amber-900/50 pt-3 md:pt-0 md:pl-5 text-xs">
+            <div>
+              <div className="text-zinc-500 dark:text-zinc-400">Committed (Unpaid)</div>
+              <div
+                data-testid="committed-capital-total-value"
+                className="font-mono font-bold text-amber-700 dark:text-amber-400 tabular-nums text-sm mt-0.5"
+              >
+                {formatCurrency(totalCommittedCapital, currency)}
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                {formatShares(totalCommittedShares)} · {committedMembers.length} member{committedMembers.length === 1 ? '' : 's'}
+              </div>
+            </div>
+            <div>
+              <div className="text-zinc-500 dark:text-zinc-400">Monthly Interest ({monthlyRate}%)</div>
+              <div className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums text-sm mt-0.5">
+                {formatCurrency(monthlyCommittedInterest, currency)}/mo
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Until settled to paid
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Fund Utilization & Collapsible Cash Reconciliation */}
       <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-subtle space-y-3">

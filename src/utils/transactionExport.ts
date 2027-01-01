@@ -6,6 +6,7 @@ import { toISODateString } from './formatters';
 export const TRANSACTION_TYPE_LABELS: Record<FundEntry['type'], string> = {
   contribution: 'Share contribution',
   deposit: 'Deposit',
+  withdrawal: 'Savings withdrawal',
   loan_disbursement: 'Loan disbursement',
   loan_repayment: 'Loan repayment',
   expense: 'Expense',
@@ -24,6 +25,7 @@ export function getTransactionTypeLabel(type: FundEntry['type'] | string): strin
 export function getMemberFlow(entry: FundEntry): 'inflow' | 'outflow' {
   switch (entry.type) {
     case 'loan_disbursement':
+    case 'withdrawal':
       return 'inflow'; // member received the proceeds
     case 'contribution':
     case 'deposit':

@@ -7,7 +7,7 @@ import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { getSharedSupabaseClient, isSupabaseConfigured } from '../services/supabaseAdapter';
-import type { HulugaGroup } from '../types';
+import type { GroupType, HulugaGroup } from '../types';
 
 const DEFAULT_GROUP_ID = '00000000-0000-0000-0000-000000000001';
 const newId = () => (globalThis.crypto?.randomUUID?.() || `g_${Date.now()}_${Math.random().toString(16).slice(2)}`);
@@ -83,6 +83,7 @@ export const MyGroupsPage: React.FC = () => {
       const payload: any = {
         id: g.id,
         name: g.name,
+        group_type: g.groupType === 'coop' ? 'coop' : 'huluga',
         share_value: g.shareValue,
         default_monthly_interest_rate: g.defaultMonthlyInterestRate,
         currency_symbol: g.currencySymbol || '₱',
@@ -124,15 +125,17 @@ export const MyGroupsPage: React.FC = () => {
     }
   };
 
-  const createGroup = async () => {
+  const createGroup = async (groupType: GroupType = 'huluga') => {
     if (!canCreateByAdmin) { showToast('Group creation is locked by the Super Admin.', 'error'); return; }
     if (!ownerAuthUserId && !ownerProfileId) { showToast('Sign in again to continue.', 'error'); return; }
     if (myGroups.length >= 3) { showToast('You can create up to 3 groups only.', 'error'); return; }
+    const isCoopNew = groupType === 'coop';
     const g: HulugaGroup = {
       id: newId(),
-      name: `Huluga Group ${myGroups.length + 1}`,
-      shareValue: 2000,
-      defaultMonthlyInterestRate: 10,
+      name: isCoopNew ? `Credit Cooperative ${myGroups.length + 1}` : `Huluga Group ${myGroups.length + 1}`,
+      groupType,
+      shareValue: isCoopNew ? 1000 : 2000,
+      defaultMonthlyInterestRate: isCoopNew ? 2 : 10,
       currencySymbol: settings?.currencySymbol || '₱',
       isActive: true,
       ownerAuthUserId,
@@ -148,7 +151,7 @@ export const MyGroupsPage: React.FC = () => {
       createdAt: new Date().toISOString(),
     };
     const nextAll = [...allGroups.filter((x:any)=>x.id !== g.id), g];
-    await saveAll(nextAll, g.id, `${g.name} created.`, { switchActive: true });
+    await saveAll(nextAll, g.id, `${g.name} (${isCoopNew ? 'Coop' : 'Huluga'}) created.`, { switchActive: true });
   };
 
   const updateMine = (id: string, patch: Partial<HulugaGroup>) => {
@@ -323,7 +326,7 @@ export const MyGroupsPage: React.FC = () => {
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <PageHeader title="My Groups" description={isRestricted ? 'Manage your assigned Huluga group, members, and invite links.' : 'Create and manage up to 3 Huluga groups. Each group is separate and has its own members and records.'} badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Users className="w-3 h-3" />Treasurer</span>} actions={canCreateByAdmin ? <Button variant="primary" size="sm" onClick={createGroup} disabled={saving || !canCreate} icon={<Plus className="w-3.5 h-3.5" />}>{myGroups.length >= 3 ? '3 groups max' : 'Create group'}</Button> : <span data-testid="my-groups-locked-badge" className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><Lock className="w-3.5 h-3.5" />Locked by Admin</span>} />
+      <PageHeader title="My Groups" description={isRestricted ? 'Manage your assigned group, members, and invite links.' : 'Create and manage up to 3 Huluga or Cooperative groups. Each group is separate with its own members and records.'} badge={<span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"><Users className="w-3 h-3" />Treasurer</span>} actions={canCreateByAdmin ? <div className="flex flex-wrap items-center gap-2"><Button variant="primary" size="sm" onClick={() => createGroup('huluga')} disabled={saving || !canCreate} icon={<Plus className="w-3.5 h-3.5" />}>{myGroups.length >= 3 ? '3 groups max' : 'Create group'}</Button><Button variant="outline" size="sm" onClick={() => createGroup('coop')} disabled={saving || !canCreate} icon={<Plus className="w-3.5 h-3.5" />} data-testid="create-coop-group-btn">New Coop</Button></div> : <span data-testid="my-groups-locked-badge" className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><Lock className="w-3.5 h-3.5" />Locked by Admin</span>} />
       {isRestricted && (
         <div
           data-testid="my-groups-restriction-banner"
@@ -347,19 +350,43 @@ export const MyGroupsPage: React.FC = () => {
             <div key={g.id} className={`rounded-2xl border p-4 ${isActive ? 'border-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20 dark:border-emerald-800' : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900'}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2"><h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{edited.name || 'Untitled group'}</h3>{isActive && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" />Active</span>}</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{edited.name || 'Untitled group'}</h3>
+                    <span
+                      data-testid={`group-type-badge-${g.id}`}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${
+                        edited.groupType === 'coop'
+                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                          : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                      }`}
+                    >
+                      {edited.groupType === 'coop' ? 'Cooperative (Coop)' : 'Huluga'}
+                    </span>
+                    {isActive && <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" />Active</span>}
+                  </div>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Per share {currency}{Number(edited.shareValue || 0).toLocaleString()} · Interest {Number(edited.defaultMonthlyInterestRate || 0)}% / month</p>
                   <p className="text-[11px] text-zinc-400 mt-0.5">Group ID: {g.id.slice(0, 8)}</p>
                 </div>
                 <div className="flex gap-2">{!isActive && <Button variant="outline" size="sm" onClick={() => switchGroup(g.id)} disabled={saving}>Use this group</Button>}</div>
               </div>
               <div className="mt-4 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <label className="text-xs text-zinc-700 dark:text-zinc-300">Group name<input className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={edited.name} onChange={(e) => updateMine(g.id, { name: e.target.value })} /></label>
+                  <label className="text-xs text-zinc-700 dark:text-zinc-300">Group type
+                    <select
+                      data-testid={`group-type-select-${g.id}`}
+                      className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
+                      value={edited.groupType === 'coop' ? 'coop' : 'huluga'}
+                      onChange={(e) => updateMine(g.id, { groupType: e.target.value as GroupType })}
+                    >
+                      <option value="huluga">Huluga (Annual cycle + Committed shares)</option>
+                      <option value="coop">Cooperative / Coop (Capital Share + CBU + Savings)</option>
+                    </select>
+                  </label>
                   <label className="text-xs text-zinc-700 dark:text-zinc-300">Per-share amount ({currency})<input type="number" min="1" step="100" className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={edited.shareValue} onChange={(e) => updateMine(g.id, { shareValue: parseFloat(e.target.value) || 0 })} /></label>
                   <label className="text-xs text-zinc-700 dark:text-zinc-300">Monthly interest rate (%)<input type="number" min="0" step="0.1" className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={edited.defaultMonthlyInterestRate} onChange={(e) => updateMine(g.id, { defaultMonthlyInterestRate: parseFloat(e.target.value) || 0 })} /></label>
                 </div>
-                <div className="flex justify-end"><Button variant="primary" size="md" className="min-h-[44px] w-full sm:w-auto" onClick={() => saveGroup(g.id)} disabled={saving}>{saving ? 'Saving...' : 'Save group'}</Button></div>
+                <div className="flex justify-end"><Button variant="primary" size="md" className="min-h-[44px] w-full sm:w-auto" onClick={() => saveGroup(g.id)} disabled={saving} data-testid={`save-group-btn-${g.id}`}>{saving ? 'Saving...' : 'Save group'}</Button></div>
               </div>
             </div>
           );
@@ -387,7 +414,7 @@ export const MyGroupsPage: React.FC = () => {
           <label className="text-xs text-zinc-700 dark:text-zinc-300">Full name<input className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollName} onChange={(e)=>setEnrollName(e.target.value)} placeholder="First Last" disabled={!activeGroup || enrolling} /></label>
           <label className="text-xs text-zinc-700 dark:text-zinc-300">Phone (optional)<input className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollPhone} onChange={(e)=>setEnrollPhone(e.target.value)} placeholder="09..." disabled={!activeGroup || enrolling} /></label>
           <label className="text-xs text-zinc-700 dark:text-zinc-300">Shares<input type="number" min="0.5" step="0.5" className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollShares} onChange={(e)=>setEnrollShares(e.target.value)} disabled={!activeGroup || enrolling} /></label>
-          <label className="text-xs text-zinc-700 dark:text-zinc-300">Type<select className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={enrollMode} onChange={(e)=>setEnrollMode(e.target.value as any)} disabled={!activeGroup || enrolling}><option value="paid">Paid capital</option><option value="committed">Committed (pays interest)</option></select></label>
+          <label className="text-xs text-zinc-700 dark:text-zinc-300">Type<select className="mt-1 w-full h-11 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800" value={activeGroup?.groupType === 'coop' ? 'paid' : enrollMode} onChange={(e)=>setEnrollMode(e.target.value as any)} disabled={!activeGroup || enrolling}><option value="paid">{activeGroup?.groupType === 'coop' ? 'Initial share capital (Coop)' : 'Paid capital'}</option>{activeGroup?.groupType !== 'coop' && <option value="committed">Committed (pays interest)</option>}</select></label>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" size="md" className="min-h-[44px]" onClick={requestEnrollConfirm} disabled={enrolling || !activeGroup} data-testid="my-groups-enroll-btn">{enrolling ? 'Enrolling...' : 'Enroll member'}</Button>

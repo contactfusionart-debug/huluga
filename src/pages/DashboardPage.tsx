@@ -22,6 +22,7 @@ import { PaymentAlertsBanner } from '../components/loans/PaymentAlertsBanner';
 import { BooksHealthBanner } from '../components/dashboard/BooksHealthBanner';
 import { PendingShareRequestsPanel } from '../components/funds/PendingShareRequestsPanel';
 import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
+import { CoopTransactionModal } from '../components/funds/CoopTransactionModal';
 import { AddFundModal } from '../components/funds/AddFundModal';
 import { EnrollMemberModal } from '../components/members/EnrollMemberModal';
 import { AnnouncementsBoard } from '../components/common/AnnouncementsBoard';
@@ -231,9 +232,16 @@ export const DashboardPage: React.FC = () => {
         title="Executive Cockpit"
         description="Cash on hand, share capital accounting, loans, and approvals."
         badge={
-          <Badge variant="emerald" size="sm">
-            Treasurer
-          </Badge>
+          <div className="flex items-center gap-1.5">
+            <Badge variant="emerald" size="sm">
+              Treasurer
+            </Badge>
+            {settings.groupType === 'coop' && (
+              <Badge variant="sky" size="sm">
+                Cooperative
+              </Badge>
+            )}
+          </div>
         }
         actions={
           <div className="hidden sm:flex items-center gap-2">
@@ -785,11 +793,18 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Direct Action Modals — Zero Extra Page Hops on Mobile */}
-      <QuickCapitalModal
-        isOpen={isQuickCapitalOpen}
-        onClose={() => setIsQuickCapitalOpen(false)}
-        onRequestEnrollMember={() => setIsEnrollOpen(true)}
-      />
+      {settings.groupType === 'coop' ? (
+        <CoopTransactionModal
+          isOpen={isQuickCapitalOpen}
+          onClose={() => setIsQuickCapitalOpen(false)}
+        />
+      ) : (
+        <QuickCapitalModal
+          isOpen={isQuickCapitalOpen}
+          onClose={() => setIsQuickCapitalOpen(false)}
+          onRequestEnrollMember={() => setIsEnrollOpen(true)}
+        />
+      )}
 
       <EnrollMemberModal
         isOpen={isEnrollOpen}

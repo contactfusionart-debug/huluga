@@ -69,7 +69,7 @@ export const SelectGroupPage: React.FC = () => {
         // even though their account-level profile has group_id = null.
         const { data: ownedGroups } = await client
           .from('groups')
-          .select('id,name,share_value,default_monthly_interest_rate,currency_symbol')
+          .select('id,name,group_type,share_value,default_monthly_interest_rate,currency_symbol')
           .eq('owner_auth_user_id', uid)
           .order('created_at', { ascending: true });
 
@@ -77,7 +77,7 @@ export const SelectGroupPage: React.FC = () => {
         if (memberGroupIds.length > 0) {
           const { data } = await client
             .from('groups')
-            .select('id,name,share_value,default_monthly_interest_rate,currency_symbol')
+            .select('id,name,group_type,share_value,default_monthly_interest_rate,currency_symbol')
             .in('id', memberGroupIds);
           memberGroups = data || [];
         }
@@ -188,7 +188,12 @@ export const SelectGroupPage: React.FC = () => {
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{m.group?.name || 'Huluga Group'}</div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">{m.group?.name || 'Huluga Group'}</span>
+                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${m.group?.group_type === 'coop' ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'}`}>
+                        {m.group?.group_type === 'coop' ? 'Coop' : 'Huluga'}
+                      </span>
+                    </div>
                     <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Role: {m.role} {m.group?.share_value ? `• Per share ${m.group.share_value}` : ''}</div>
                   </div>
                   <Users className="w-4 h-4 text-zinc-400" />

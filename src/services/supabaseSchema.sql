@@ -39,7 +39,7 @@ create unique index if not exists one_treasurer_per_group
 -- 2. FUND ENTRIES TABLE
 create table if not exists public.fund_entries (
   id uuid primary key default gen_random_uuid(),
-  type text not null check (type in ('contribution', 'deposit', 'loan_disbursement', 'loan_repayment', 'expense', 'adjustment')),
+  type text not null check (type in ('contribution', 'deposit', 'withdrawal', 'loan_disbursement', 'loan_repayment', 'expense', 'adjustment')),
   amount numeric(14,2) not null check (amount > 0),
   shares_count numeric(10,2),
   direction text not null check (direction in ('inflow', 'outflow')),

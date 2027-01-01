@@ -409,6 +409,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       // leak into another group.
       const neutral = {
         organizationName: 'Huluga Community Fund',
+        groupType: 'huluga' as const,
         currencySymbol: '₱',
         shareValue: 2000,
         defaultMonthlyInterestRate: 10,
@@ -425,6 +426,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         ...settingsData,
         groups,
         activeGroupId,
+        groupType: (activeGroup?.groupType === 'coop' ? 'coop' : 'huluga') as import('../types').GroupType,
         organizationName: activeGroup?.name || fallback.organizationName,
         currencySymbol: activeGroup?.currencySymbol || fallback.currencySymbol,
         shareValue: activeGroup?.shareValue ?? fallback.shareValue,
@@ -642,7 +644,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({
         if (!currentUser) {
           throw new Error('You must be signed in to request shares.');
         }
-        if (!isShareEnrollmentWindowOpen(new Date())) {
+        if (settings.groupType !== 'coop' && !isShareEnrollmentWindowOpen(new Date())) {
           throw new Error(
             'Members can only request shares during the annual enrollment window (December 15 to December 31).'
           );

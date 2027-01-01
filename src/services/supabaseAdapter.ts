@@ -305,6 +305,7 @@ interface DbAnnouncement {
 interface DbGroupRow {
   id: string;
   name: string;
+  group_type?: 'huluga' | 'coop' | null;
   share_value: number | string | null;
   default_monthly_interest_rate: number | string | null;
   currency_symbol?: string | null;
@@ -635,6 +636,7 @@ function mapGroupFromDb(row: DbGroupRow): HulugaGroup {
   return {
     id: row.id,
     name: row.name,
+    groupType: row.group_type === 'coop' ? 'coop' : 'huluga',
     shareValue: row.share_value != null ? Number(row.share_value) : 0,
     defaultMonthlyInterestRate:
       row.default_monthly_interest_rate != null ? Number(row.default_monthly_interest_rate) : 0,

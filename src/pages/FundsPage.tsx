@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { Plus, Receipt } from 'lucide-react';
+import { Plus, Receipt, PiggyBank } from 'lucide-react';
 import { Button } from '../components/common/Button';
+import { Badge } from '../components/common/Badge';
 import { PageHeader } from '../components/common/PageHeader';
 import { FundSummaryStats } from '../components/funds/FundSummaryStats';
 import { CashCountReconciliationCard } from '../components/funds/CashCountReconciliationCard';
+import { CoopReconciliationSheet } from '../components/funds/CoopReconciliationSheet';
+import { CoopTransactionModal } from '../components/funds/CoopTransactionModal';
 import { FundLedgerTable } from '../components/funds/FundLedgerTable';
 import { AddFundModal } from '../components/funds/AddFundModal';
 import { QuickCapitalModal } from '../components/funds/QuickCapitalModal';
@@ -13,6 +16,8 @@ import { EditFundEntryModal } from '../components/funds/EditFundEntryModal';
 import { VoidFundEntryModal } from '../components/funds/VoidFundEntryModal';
 import { RestoreFundEntryModal } from '../components/funds/RestoreFundEntryModal';
 import { useAuth } from '../context/AuthContext';
+import { useData } from '../context/DataContext';
+import type { CoopEntryCategory } from '../services/coopAccounting';
 import type { FundEntry } from '../types';
 import { cn } from '../utils/cn';
 
@@ -22,10 +27,17 @@ export interface FundsPageProps {
 
 export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
   const { currentUser } = useAuth();
+  const { settings } = useData();
   const isTreasurer = currentUser?.role === 'treasurer';
+  const isCoop = settings?.groupType === 'coop';
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isQuickCapitalOpen, setIsQuickCapitalOpen] = useState(false);
+  const [coopTxModal, setCoopTxModal] = useState<{
+    open: boolean;
+    category: CoopEntryCategory;
+    memberId?: string;
+  }>({ open: false, category: 'coop_additional_share' });
   const [editingEntry, setEditingEntry] = useState<FundEntry | null>(null);
   const [voidingEntry, setVoidingEntry] = useState<FundEntry | null>(null);
   const [restoringEntry, setRestoringEntry] = useState<FundEntry | null>(null);
@@ -34,19 +46,57 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
     <div className={cn('space-y-6', className)} data-testid="funds-page">
       {/* Page Header */}
       <PageHeader
-        title="Fund Management & Treasury"
-        description="Manage member capital contributions, cash inflows/outflows, and monitor liquid reserves."
+        title={isCoop ? 'Capital Share & Savings' : 'Fund Management & Treasury'}
+        description={
+          isCoop
+            ? 'Track member share capital (Initial, Additional, Subs Capital, CBU), savings deposits/withdrawals, and cooperative liquidity.'
+            : 'Manage member capital contributions, cash inflows/outflows, and monitor liquid reserves.'
+        }
+        badge={
+          isCoop ? (
+            <Badge variant="sky" size="sm">
+              Cooperative (Coop)
+            </Badge>
+          ) : undefined
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="primary"
-              size="md"
-              onClick={() => setIsQuickCapitalOpen(true)}
-              icon={<Plus className="w-4 h-4" />}
-              data-testid="add-capital-button"
-            >
-              Add Share Capital
-            </Button>
+            {isCoop ? (
+              <>
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() =>
+                    setCoopTxModal({ open: true, category: 'coop_additional_share' })
+                  }
+                  icon={<Plus className="w-4 h-4" />}
+                  data-testid="coop-add-share-btn"
+                >
+                  Record Share / CBU
+                </Button>
+                <Button
+                  variant="outline"
+                  size="md"
+                  onClick={() =>
+                    setCoopTxModal({ open: true, category: 'coop_savings_deposit' })
+                  }
+                  icon={<PiggyBank className="w-4 h-4" />}
+                  data-testid="coop-add-savings-btn"
+                >
+                  Savings Deposit / Withdraw
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => setIsQuickCapitalOpen(true)}
+                icon={<Plus className="w-4 h-4" />}
+                data-testid="add-capital-button"
+              >
+                Add Share Capital
+              </Button>
+            )}
             <Button
               variant="outline"
               size="md"
@@ -72,6 +122,17 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
         {isTreasurer && <CashCountReconciliationCard />}
       </section>
 
+      {/* Cooperative Capital Share & Savings Reconciliation Sheet */}
+      {isCoop && (
+        <CoopReconciliationSheet
+          onQuickRecord={
+            isTreasurer
+              ? (memberId, category) => setCoopTxModal({ open: true, category, memberId })
+              : undefined
+          }
+        />
+      )}
+
       {/* Transaction Ledger Section */}
       <section aria-labelledby="ledger-section-heading" className="space-y-3">
         <div className="flex items-center justify-between">
@@ -83,7 +144,9 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
               Transaction Ledger
             </h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Historical ledger of capital shares, loans, repayments, and operational expenses.
+              {isCoop
+                ? 'Full chronological ledger of cooperative share capital, subs capital, CBU, savings deposits/withdrawals, and loans.'
+                : 'Historical ledger of capital shares, loans, repayments, and operational expenses.'}
             </p>
           </div>
         </div>
@@ -106,10 +169,18 @@ export const FundsPage: React.FC<FundsPageProps> = ({ className }) => {
         onClose={() => setIsAddModalOpen(false)}
       />
 
-      {/* Quick Share Capital Modal (On-the-Spot Cash & Committed Shares) */}
+      {/* Quick Share Capital Modal (Huluga mode: Cash & Committed Shares) */}
       <QuickCapitalModal
         isOpen={isQuickCapitalOpen}
         onClose={() => setIsQuickCapitalOpen(false)}
+      />
+
+      {/* Cooperative Share Capital / CBU / Savings Modal */}
+      <CoopTransactionModal
+        isOpen={coopTxModal.open}
+        onClose={() => setCoopTxModal((prev) => ({ ...prev, open: false }))}
+        defaultCategory={coopTxModal.category}
+        defaultMemberId={coopTxModal.memberId}
       />
 
       {/* Treasurer-only ledger corrections */}

@@ -20,6 +20,7 @@ import type { TreasurerGroupRestriction } from '../types';
 interface AdminGroupRow {
   id: string;
   name: string;
+  groupType: 'huluga' | 'coop';
   shareValue: number;
   defaultMonthlyInterestRate: number;
   currencySymbol?: string;
@@ -84,7 +85,7 @@ export const GroupAdminPage: React.FC = () => {
       const { data, error } = await client
         .from('groups')
         .select(
-          'id,name,share_value,default_monthly_interest_rate,currency_symbol,owner_auth_user_id,owner_profile_id'
+          'id,name,group_type,share_value,default_monthly_interest_rate,currency_symbol,owner_auth_user_id,owner_profile_id'
         )
         .order('created_at', { ascending: true });
       if (error) throw error;
@@ -92,6 +93,7 @@ export const GroupAdminPage: React.FC = () => {
         (data || []).map((g: any) => ({
           id: g.id,
           name: g.name,
+          groupType: g.group_type === 'coop' ? 'coop' : 'huluga',
           shareValue: Number(g.share_value ?? 0),
           defaultMonthlyInterestRate: Number(g.default_monthly_interest_rate ?? 0),
           currencySymbol: g.currency_symbol || '₱',
@@ -411,10 +413,19 @@ export const GroupAdminPage: React.FC = () => {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                           {g.name || 'Untitled group'}
                         </h3>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${
+                            g.groupType === 'coop'
+                              ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                              : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                          }`}
+                        >
+                          {g.groupType === 'coop' ? 'Coop' : 'Huluga'}
+                        </span>
                         {g.id === '00000000-0000-0000-0000-000000000001' && (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                             <CheckCircle2 className="w-3.5 h-3.5" />

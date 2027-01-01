@@ -59,14 +59,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
 
   const isSuperAdmin = auth?.isSuperAdmin ?? false;
   const isMember = auth?.currentUser?.role === 'member' && !isSuperAdmin;
+  const isCoopGroup = data?.settings?.groupType === 'coop';
   const isLockedSingleGroup =
     Boolean(data?.groupRestriction?.isRestricted) &&
     (data?.groupRestriction?.allowedGroupIds?.length ?? 0) <= 1;
   const visibleNavItems = isSuperAdmin
     ? [{ name: 'Admin', to: '/admin', icon: ShieldCheck } as NavItemConfig]
-    : (isMember ? NAV_ITEMS.filter((item) => !item.treasurerOnly) : NAV_ITEMS).filter(
-        (item) => !(isLockedSingleGroup && item.to === '/select-group')
-      );
+    : (isMember ? NAV_ITEMS.filter((item) => !item.treasurerOnly) : NAV_ITEMS)
+        .filter((item) => !(isLockedSingleGroup && item.to === '/select-group'))
+        .filter((item) => !(isCoopGroup && item.to === '/committed-shares'))
+        .map((item) =>
+          isCoopGroup && item.to === '/shares' ? { ...item, name: 'Shares & Savings' } : item
+        );
   const applications = data?.applications ?? [];
   const shareRequests = data?.shareRequests ?? [];
   const defaultRate = data?.settings?.defaultMonthlyInterestRate ?? 5.0;
