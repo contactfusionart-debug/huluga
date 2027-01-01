@@ -1,11 +1,13 @@
 import { calculateLoanSummary } from '../services/interestEngine';
 import { calculateDividendSummary } from '../services/dividendEngine';
+import { buildCoopReconciliation } from '../services/coopAccounting';
 import { isShareInterestEntry } from '../services/shareInterestEngine';
-import { DEFAULT_SHARE_VALUE, calculateShares, formatCurrency, formatPercent, formatShares } from './formatters';
+import { DEFAULT_SHARE_VALUE, calculateShares, formatCurrency, formatPercent, formatShares, toISODateString } from './formatters';
 import { roundMoney, subtractMoney, sumMoney } from './money';
 import type { AppSettings, FundEntry, Loan, ShareRequest, UserProfile } from '../types';
 
 export interface MonthlyFinancialReport {
+  isCoop: boolean;
   monthKey: string; // YYYY-MM
   monthLabel: string;
   organizationName: string;
@@ -18,6 +20,8 @@ export interface MonthlyFinancialReport {
   totalOutflowsAllTime: number;
   paidShareCapital: number;
   paidShares: number;
+  coopNetSavings: number;
+  coopTotalMemberEquity: number;
   committedCapital: number;
   committedShares: number;
   pendingCommittedShares: number;
@@ -43,6 +47,8 @@ export interface MonthlyFinancialReport {
     remainingPrincipal: number;
     unpaidInterest: number;
     startDate: string;
+    dueDate?: string;
+    loanType?: string;
   }>;
   // Members & Dividends
   memberCount: number;
@@ -61,10 +67,13 @@ export function buildMonthlyFinancialReport(input: {
   settings: AppSettings;
 }): MonthlyFinancialReport {
   const { monthKey, fundEntries, loans, members, shareRequests = [], settings } = input;
+  const isCoop = settings.groupType === 'coop';
+  const todayKey = toISODateString(new Date());
   const currency = settings.currencySymbol || '₱';
   const shareValue = settings.shareValue || DEFAULT_SHARE_VALUE;
   const monthlyRate = settings.defaultMonthlyInterestRate ?? 10;
   const organizationName = settings.organizationName || 'Huluga Community Fund';
+  const coopRec = isCoop ? buildCoopReconciliation(members, fundEntries) : null;
 
   const [yStr, mStr] = monthKey.split('-');
   const dt = new Date(Number(yStr) || new Date().getFullYear(), (Number(mStr) || 1) - 1, 1);
@@ -136,7 +145,11 @@ export function buildMonthlyFinancialReport(input: {
       nonMemberLoansCount += 1;
       nonMemberLoansPrincipal = roundMoney(nonMemberLoansPrincipal + s.remainingPrincipal);
     }
-    if (s.unpaidInterest > 0) {
+    const isOverdue =
+      loan.interestMode === 'fixed'
+        ? Boolean(loan.dueDate && loan.dueDate < todayKey)
+        : s.unpaidInterest > 0;
+    if (isOverdue) {
       overdueLoans.push({
         loanId: loan.id,
         borrowerName: loan.borrowerName,
@@ -144,6 +157,8 @@ export function buildMonthlyFinancialReport(input: {
         remainingPrincipal: s.remainingPrincipal,
         unpaidInterest: s.unpaidInterest,
         startDate: loan.startDate,
+        dueDate: loan.dueDate,
+        loanType: loan.loanType,
       });
     }
   }
@@ -156,6 +171,7 @@ export function buildMonthlyFinancialReport(input: {
   });
 
   return {
+    isCoop,
     monthKey,
     monthLabel,
     organizationName,
@@ -165,8 +181,10 @@ export function buildMonthlyFinancialReport(input: {
     cashOnHand,
     totalInflowsAllTime,
     totalOutflowsAllTime,
-    paidShareCapital,
+    paidShareCapital: coopRec ? coopRec.totalShareCapital : paidShareCapital,
     paidShares,
+    coopNetSavings: coopRec ? coopRec.totalNetSavings : 0,
+    coopTotalMemberEquity: coopRec ? coopRec.grandTotalEquity : paidShareCapital,
     committedCapital,
     committedShares,
     pendingCommittedShares,
@@ -194,6 +212,27 @@ export function buildMonthlyFinancialReport(input: {
 
 export function formatMonthlyMeetingText(r: MonthlyFinancialReport): string {
   const c = r.currency;
+  if (r.isCoop) {
+    return [
+      `${r.organizationName.toUpperCase()} — COOPERATIVE FINANCIAL REPORT (${r.monthLabel.toUpperCase()})`,
+      '',
+      '1. STATEMENT OF FINANCIAL CONDITION',
+      `- Total Paid-Up Share Capital: ${formatCurrency(r.paidShareCapital, c)}`,
+      `- Net Member Savings Deposits: ${formatCurrency(r.coopNetSavings, c)}`,
+      `- Total Member Equity & Savings: ${formatCurrency(r.coopTotalMemberEquity, c)}`,
+      `- Active Loans Principal: ${formatCurrency(r.activeLoansPrincipal, c)} (${r.activeLoansCount} active)`,
+      `- Active Scheduled Interest: ${formatCurrency(r.activeLoansUnpaidInterest, c)}`,
+      `- Past-Maturity Loans: ${r.overdueLoans.length}`,
+      '',
+      `2. ${r.monthLabel.toUpperCase()} ACTIVITY (${r.monthEntryCount} entries)`,
+      `- Share Capital / CBU Inflows: +${formatCurrency(r.monthContributions, c)}`,
+      `- Loan Repayments Collected: +${formatCurrency(r.monthLoanRepayments, c)}`,
+      `- Loan Disbursements: -${formatCurrency(r.monthLoanDisbursements, c)}`,
+      `- Net Month Cash Flow: ${formatCurrency(r.monthInflows - r.monthOutflows, c)}`,
+      '',
+      `- Total Cooperative Members: ${r.memberCount}`,
+    ].join('\n');
+  }
   const lines = [
     `${r.organizationName.toUpperCase()} — MONTHLY FINANCIAL REPORT (${r.monthLabel.toUpperCase()})`,
     '',

@@ -64,6 +64,10 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const [nonMemberAddress, setNonMemberAddress] = useState<string>('');
   const [nonMemberSponsorId, setNonMemberSponsorId] = useState<string>('');
   const [customInterestRate, setCustomInterestRate] = useState<string>('');
+  const [coopLoanType, setCoopLoanType] = useState<string>('regular');
+  const [coopScheduledInterest, setCoopScheduledInterest] = useState<string>('0');
+  const [coopApplicationNo, setCoopApplicationNo] = useState<string>('');
+  const [coopDueDate, setCoopDueDate] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
   const [purpose, setPurpose] = useState<string>('');
   const [coMakerId, setCoMakerId] = useState<string>('');
@@ -97,6 +101,8 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   const wasOpenRef = useRef<boolean>(false);
 
   const defaultMonthlyRate = settings?.defaultMonthlyInterestRate ?? 5.0;
+  const isCoopGroup = settings?.groupType === 'coop';
+  const isCoopLoanMode = isCoopGroup && isTreasurer;
   const loanLimit = settings?.memberLoanLimit;
   const coMakerThreshold = settings?.coMakerLoanThreshold ?? 20000;
   const isNonMemberLoan = isTreasurer && borrowerType === 'non-member';
@@ -128,15 +134,19 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     setNonMemberAddress('');
     setNonMemberSponsorId('');
     setCustomInterestRate(String(defaultMonthlyRate));
+    setCoopLoanType('regular');
+    setCoopScheduledInterest('0');
+    setCoopApplicationNo('');
+    setCoopDueDate('');
     setAmount('');
     setPurpose('');
     setCoMakerId('');
-    setWaiveCoMaker(false);
-    setWaiveShareRequirement(false);
+    setWaiveCoMaker(isCoopGroup && isTreasurer);
+    setWaiveShareRequirement(isCoopGroup && isTreasurer);
     setLoanDate(toISODateString(new Date()));
-    setAcceptedTerms(Boolean(isTreasurer && defaultDisburseNow));
-    setAcceptedPolicy(Boolean(isTreasurer && defaultDisburseNow));
-    setDisburseNow(Boolean(isTreasurer && defaultDisburseNow));
+    setAcceptedTerms(Boolean(isTreasurer && (defaultDisburseNow || isCoopGroup)));
+    setAcceptedPolicy(Boolean(isTreasurer && (defaultDisburseNow || isCoopGroup)));
+    setDisburseNow(Boolean(isTreasurer && (defaultDisburseNow || isCoopGroup)));
     setDisbursementMethod('cash');
     setDisbursementRefNo('');
     setStep('form');
@@ -235,11 +245,12 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
   }, [parsedAmount, effectiveMonthlyRate]);
 
   const isCoMakerTriggered = useMemo(() => {
+    if (isCoopLoanMode) return false;
     return isCoMakerRequired(parsedAmount, coMakerThreshold);
-  }, [parsedAmount, coMakerThreshold]);
+  }, [isCoopLoanMode, parsedAmount, coMakerThreshold]);
 
   // Treasurer can opt out / waive the co-maker requirement for a loan
-  const isCoMakerNeeded = isCoMakerTriggered && !(isTreasurer && waiveCoMaker);
+  const isCoMakerNeeded = !isCoopLoanMode && isCoMakerTriggered && !(isTreasurer && waiveCoMaker);
 
   const eligibleCoMakers = useMemo(() => {
     return getEligibleCoMakers(
@@ -277,18 +288,27 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
     const numAmount = parseFloat(amount);
     if (!amount || isNaN(numAmount) || numAmount <= 0) {
       newErrors.amount = 'Loan amount must be greater than 0';
-    } else if (creditSummary.blockReason) {
-      newErrors.amount = creditSummary.blockReason;
-    } else if (creditSummary.hasLimit && numAmount > creditSummary.creditLimit) {
-      newErrors.amount = `Requested amount exceeds member loan limit of ${formatCurrency(creditSummary.creditLimit)}`;
-    } else if (creditSummary.hasLimit && numAmount > creditSummary.availableCredit) {
-      newErrors.amount = `Requested amount exceeds available credit of ${formatCurrency(creditSummary.availableCredit)} (Limit: ${formatCurrency(creditSummary.creditLimit)}, Used: ${formatCurrency(creditSummary.usedCredit)})`;
-    } else if (numAmount > creditSummary.availableFund) {
-      const reserveNote =
-        creditSummary.reserveBuffer > 0
-          ? ` (${formatCurrency(creditSummary.reserveBuffer)} held as ${settings?.treasuryReservePercent ?? 15}% cash reserve from ${formatCurrency(creditSummary.netLiquidPool)} pool — adjust Cash Reserve % in Settings if needed)`
-          : '';
-      newErrors.amount = `Requested amount exceeds available treasury fund of ${formatCurrency(creditSummary.availableFund)}${reserveNote}`;
+    } else if (!isCoopLoanMode) {
+      if (creditSummary.blockReason) {
+        newErrors.amount = creditSummary.blockReason;
+      } else if (creditSummary.hasLimit && numAmount > creditSummary.creditLimit) {
+        newErrors.amount = `Requested amount exceeds member loan limit of ${formatCurrency(creditSummary.creditLimit)}`;
+      } else if (creditSummary.hasLimit && numAmount > creditSummary.availableCredit) {
+        newErrors.amount = `Requested amount exceeds available credit of ${formatCurrency(creditSummary.availableCredit)} (Limit: ${formatCurrency(creditSummary.creditLimit)}, Used: ${formatCurrency(creditSummary.usedCredit)})`;
+      } else if (numAmount > creditSummary.availableFund) {
+        const reserveNote =
+          creditSummary.reserveBuffer > 0
+            ? ` (${formatCurrency(creditSummary.reserveBuffer)} held as ${settings?.treasuryReservePercent ?? 15}% cash reserve from ${formatCurrency(creditSummary.netLiquidPool)} pool — adjust Cash Reserve % in Settings if needed)`
+            : '';
+        newErrors.amount = `Requested amount exceeds available treasury fund of ${formatCurrency(creditSummary.availableFund)}${reserveNote}`;
+      }
+    }
+
+    if (isCoopLoanMode) {
+      const parsedSched = parseFloat(coopScheduledInterest || '0');
+      if (!Number.isFinite(parsedSched) || parsedSched < 0) {
+        newErrors.coopScheduledInterest = 'Scheduled interest must be 0 or greater.';
+      }
     }
 
     if (!purpose.trim()) {
@@ -384,11 +404,21 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
 
       if (shouldDisburseNow) {
         try {
+          const parsedSchedInt = Math.max(0, Math.round((parseFloat(coopScheduledInterest || '0') || 0) * 100) / 100);
           await disburseLoan(created.id, {
             method: disbursementMethod,
             referenceNo: disbursementRefNo.trim() || undefined,
             loanDate,
-            bypassShareRequirement: effectiveBypassShare,
+            bypassShareRequirement: effectiveBypassShare || isCoopLoanMode,
+            ...(isCoopLoanMode
+              ? {
+                  interestMode: 'fixed' as const,
+                  scheduledInterest: parsedSchedInt,
+                  loanType: coopLoanType.trim() || 'regular',
+                  applicationNo: coopApplicationNo.trim() || undefined,
+                  dueDate: coopDueDate.trim() || undefined,
+                }
+              : {}),
           });
           showToast(
             `Loan of ${formatCurrency(numAmount)} registered and disbursed to ${resolvedBorrowerName}.`,
@@ -604,12 +634,35 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
                 {formatCurrency(parsedAmount)}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-zinc-500 dark:text-zinc-400">Monthly Interest</span>
-              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                {formatCurrency(monthlyInterest)}/mo ({formatPercent(effectiveMonthlyRate)})
-              </span>
-            </div>
+            {isCoopLoanMode ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-zinc-500 dark:text-zinc-400">Loan Product</span>
+                  <span className="font-semibold capitalize text-zinc-900 dark:text-zinc-100">
+                    {coopLoanType}{coopApplicationNo.trim() ? ` · App #${coopApplicationNo.trim()}` : ''}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-zinc-500 dark:text-zinc-400">Scheduled Fixed Interest</span>
+                  <span className="font-mono font-semibold text-amber-700 dark:text-amber-400">
+                    {formatCurrency(Math.max(0, parseFloat(coopScheduledInterest || '0') || 0))}
+                  </span>
+                </div>
+                {coopDueDate && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-zinc-500 dark:text-zinc-400">Maturity Due Date</span>
+                    <span className="font-mono text-zinc-900 dark:text-zinc-100">{coopDueDate}</span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500 dark:text-zinc-400">Monthly Interest</span>
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(monthlyInterest)}/mo ({formatPercent(effectiveMonthlyRate)})
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-zinc-500 dark:text-zinc-400">Loan Date</span>
               <span className="font-mono text-zinc-900 dark:text-zinc-100">{loanDate}</span>
@@ -1194,7 +1247,149 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
           })()}
         </div>
 
-        {/* Live monthly interest calculator preview card */}
+        {/* Live Interest / Coop Schedule Card */}
+        {isCoopLoanMode ? (
+          <div
+            className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-3.5"
+            data-testid="coop-loan-schedule-section"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-md bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                  <Calculator className="w-4 h-4" />
+                </div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
+                  Cooperative Fixed-Schedule Loan Terms
+                </span>
+              </div>
+              <Badge variant="emerald" size="sm">Fixed Interest Schedule</Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="coop-loan-type"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                >
+                  Loan Product Type
+                </label>
+                <select
+                  id="coop-loan-type"
+                  value={coopLoanType}
+                  onChange={(e) => setCoopLoanType(e.target.value)}
+                  disabled={isSubmitting}
+                  data-testid="coop-loan-type-select"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="regular">Regular Loan</option>
+                  <option value="#1-regular">#1-Regular</option>
+                  <option value="#2-otc">#2-OTC</option>
+                  <option value="midyear">Midyear Bonus Loan</option>
+                  <option value="year end">Year-End Bonus Loan</option>
+                  <option value="eyeglass">Eyeglass Loan</option>
+                  <option value="appliance">Appliance Loan</option>
+                  <option value="clothing">Clothing Loan</option>
+                  <option value="rice">Rice / Grocery Loan</option>
+                  <option value="emergency">Emergency Loan</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="coop-scheduled-interest"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                >
+                  Scheduled Fixed Interest (₱)
+                </label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-sm font-semibold text-zinc-400 pointer-events-none">
+                    ₱
+                  </span>
+                  <input
+                    id="coop-scheduled-interest"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    value={coopScheduledInterest}
+                    onChange={(e) => {
+                      setCoopScheduledInterest(e.target.value);
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.coopScheduledInterest;
+                        return next;
+                      });
+                    }}
+                    disabled={isSubmitting}
+                    data-testid="coop-scheduled-interest-input"
+                    className="w-full pl-8 pr-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                {errors.coopScheduledInterest && (
+                  <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{errors.coopScheduledInterest}</p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="coop-application-no"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                >
+                  Application # <span className="text-zinc-400 font-normal">(optional)</span>
+                </label>
+                <input
+                  id="coop-application-no"
+                  type="text"
+                  placeholder="e.g. 2026-0412"
+                  value={coopApplicationNo}
+                  onChange={(e) => setCoopApplicationNo(e.target.value)}
+                  disabled={isSubmitting}
+                  data-testid="coop-application-no-input"
+                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="coop-due-date"
+                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1"
+                >
+                  Maturity Due Date <span className="text-zinc-400 font-normal">(optional)</span>
+                </label>
+                <input
+                  id="coop-due-date"
+                  type="date"
+                  value={coopDueDate}
+                  onChange={(e) => setCoopDueDate(e.target.value)}
+                  disabled={isSubmitting}
+                  data-testid="coop-due-date-input"
+                  className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                <span className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider block">Principal</span>
+                <span className="text-base font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
+                  {formatCurrency(parsedAmount)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-amber-200/80 dark:border-amber-800/60">
+                <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400 uppercase tracking-wider block">Scheduled Interest</span>
+                <span className="text-base font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                  {formatCurrency(Math.max(0, parseFloat(coopScheduledInterest || '0') || 0))}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-emerald-200/90 dark:border-emerald-800/60">
+                <span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 uppercase tracking-wider block">Total Contract Due</span>
+                <span className="text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(parsedAmount + Math.max(0, parseFloat(coopScheduledInterest || '0') || 0))}
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div
           className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-4 space-y-3"
           data-testid="interest-calculation-preview"
@@ -1296,6 +1491,7 @@ export const LoanApplicationModal: React.FC<LoanApplicationModalProps> = ({
             </span>
           </div>
         </div>
+        )}
 
         {/* Loan Date (Treasurer can choose today or a past date) */}
         {isTreasurer && (

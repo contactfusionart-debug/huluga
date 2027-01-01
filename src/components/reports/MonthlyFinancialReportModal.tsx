@@ -143,33 +143,68 @@ export const MonthlyFinancialReportModal: React.FC<MonthlyFinancialReportModalPr
 
         {/* Balance Sheet Strip */}
         <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800 overflow-hidden">
-          <div className="p-3.5">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Net Cash On Hand</span>
-            <span className="text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 mt-0.5 block">
-              {formatCurrency(report.cashOnHand, c)}
-            </span>
-          </div>
-          <div className="p-3.5">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Paid-Up Shares</span>
-            <span className="text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 mt-0.5 block">
-              {formatCurrency(report.paidShareCapital, c)}
-            </span>
-            <span className="text-[11px] text-zinc-500">{formatShares(report.paidShares)}</span>
-          </div>
-          <div className="p-3.5">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Active Loans</span>
-            <span className="text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 mt-0.5 block">
-              {formatCurrency(report.activeLoansPrincipal, c)}
-            </span>
-            <span className="text-[11px] text-zinc-500">{report.activeLoansCount} active</span>
-          </div>
-          <div className="p-3.5">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Committed (Unpaid)</span>
-            <span className="text-base font-semibold tabular-nums text-amber-700 dark:text-amber-400 mt-0.5 block">
-              {formatCurrency(report.committedCapital, c)}
-            </span>
-            <span className="text-[11px] text-zinc-500">{formatShares(report.committedShares)}</span>
-          </div>
+          {report.isCoop ? (
+            <>
+              <div className="p-3.5">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Share Capital</span>
+                <span className="text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 mt-0.5 block">
+                  {formatCurrency(report.paidShareCapital, c)}
+                </span>
+                <span className="text-[11px] text-zinc-500">Paid-up + CBU + Subs</span>
+              </div>
+              <div className="p-3.5">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Net Member Savings</span>
+                <span className="text-base font-semibold tabular-nums text-sky-700 dark:text-sky-400 mt-0.5 block">
+                  {formatCurrency(report.coopNetSavings, c)}
+                </span>
+                <span className="text-[11px] text-zinc-500">Deposits net of withdrawals</span>
+              </div>
+              <div className="p-3.5">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Total Equity &amp; Savings</span>
+                <span className="text-base font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 block">
+                  {formatCurrency(report.coopTotalMemberEquity, c)}
+                </span>
+                <span className="text-[11px] text-zinc-500">{report.memberCount} members</span>
+              </div>
+              <div className="p-3.5">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Active Loans Principal</span>
+                <span className="text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 mt-0.5 block">
+                  {formatCurrency(report.activeLoansPrincipal, c)}
+                </span>
+                <span className="text-[11px] text-zinc-500">{report.activeLoansCount} active · {report.overdueLoans.length} past maturity</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="p-3.5">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Net Cash On Hand</span>
+                <span className="text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 mt-0.5 block">
+                  {formatCurrency(report.cashOnHand, c)}
+                </span>
+              </div>
+              <div className="p-3.5">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Paid-Up Shares</span>
+                <span className="text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 mt-0.5 block">
+                  {formatCurrency(report.paidShareCapital, c)}
+                </span>
+                <span className="text-[11px] text-zinc-500">{formatShares(report.paidShares)}</span>
+              </div>
+              <div className="p-3.5">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Active Loans</span>
+                <span className="text-base font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 mt-0.5 block">
+                  {formatCurrency(report.activeLoansPrincipal, c)}
+                </span>
+                <span className="text-[11px] text-zinc-500">{report.activeLoansCount} active</span>
+              </div>
+              <div className="p-3.5">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400 block">Committed (Unpaid)</span>
+                <span className="text-base font-semibold tabular-nums text-amber-700 dark:text-amber-400 mt-0.5 block">
+                  {formatCurrency(report.committedCapital, c)}
+                </span>
+                <span className="text-[11px] text-zinc-500">{formatShares(report.committedShares)}</span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Two-column Activity & Dividend Projection */}
@@ -247,14 +282,18 @@ export const MonthlyFinancialReportModal: React.FC<MonthlyFinancialReportModalPr
           </div>
         </div>
 
-        {/* Unpaid Loan Interest Table */}
+        {/* Unpaid Loan Interest / Past-Maturity Loans Table */}
         <div className="space-y-2">
           <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-            Active Loans with Accrued Unpaid Interest ({report.overdueLoans.length})
+            {report.isCoop
+              ? `Past-Maturity Cooperative Loans (${report.overdueLoans.length})`
+              : `Active Loans with Accrued Unpaid Interest (${report.overdueLoans.length})`}
           </h4>
           {report.overdueLoans.length === 0 ? (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              All active loan interest is currently paid up.
+              {report.isCoop
+                ? 'All active cooperative loans are currently within their maturity dates.'
+                : 'All active loan interest is currently paid up.'}
             </p>
           ) : (
             <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-x-auto">

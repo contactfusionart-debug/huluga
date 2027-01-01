@@ -887,7 +887,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({
           if (dateErr) throw new Error(dateErr);
         }
         const { bypassShareRequirement, ...appPayload } = app;
-        const allowBypass = currentUser?.role === 'treasurer' && Boolean(bypassShareRequirement);
+        const isCoopTreasurer = settings.groupType === 'coop' && currentUser?.role === 'treasurer';
+        const allowBypass =
+          currentUser?.role === 'treasurer' && (Boolean(bypassShareRequirement) || isCoopTreasurer);
         const borrower = members.find((m) => m.id === appPayload.borrowerId);
         // If a new non-member borrower was just registered before this call, `members` state
         // may not have re-rendered yet; treat them as an active non-member when treasurer bypasses.
@@ -901,28 +903,33 @@ export const DataProvider: React.FC<DataProviderProps> = ({
                 isNonMember: true,
               } as UserProfile)
             : undefined);
-        const creditSummary = getMemberCreditSummary(
-          effectiveBorrower,
-          loans,
-          applications,
-          settings.memberLoanLimit,
-          { fundEntries, settings, bypassShareRequirement: allowBypass }
-        );
-        if (creditSummary.blockReason) {
-          throw new Error(creditSummary.blockReason);
+        if (effectiveBorrower?.status === 'suspended') {
+          throw new Error('This member account is suspended and cannot apply for a loan.');
         }
-        if (
-          Number.isFinite(creditSummary.maxLoanableAmount) &&
-          appPayload.requestedAmount > creditSummary.maxLoanableAmount
-        ) {
-          if (creditSummary.availableFund < creditSummary.availableCredit) {
+        if (!isCoopTreasurer) {
+          const creditSummary = getMemberCreditSummary(
+            effectiveBorrower,
+            loans,
+            applications,
+            settings.memberLoanLimit,
+            { fundEntries, settings, bypassShareRequirement: allowBypass }
+          );
+          if (creditSummary.blockReason) {
+            throw new Error(creditSummary.blockReason);
+          }
+          if (
+            Number.isFinite(creditSummary.maxLoanableAmount) &&
+            appPayload.requestedAmount > creditSummary.maxLoanableAmount
+          ) {
+            if (creditSummary.availableFund < creditSummary.availableCredit) {
+              throw new Error(
+                `Requested amount (${formatCurrency(appPayload.requestedAmount, settings.currencySymbol)}) exceeds available treasury fund (${formatCurrency(creditSummary.availableFund, settings.currencySymbol)}).`
+              );
+            }
             throw new Error(
-              `Requested amount (${formatCurrency(appPayload.requestedAmount, settings.currencySymbol)}) exceeds available treasury fund (${formatCurrency(creditSummary.availableFund, settings.currencySymbol)}).`
+              `Requested amount (${formatCurrency(appPayload.requestedAmount, settings.currencySymbol)}) exceeds available credit limit (${formatCurrency(creditSummary.availableCredit, settings.currencySymbol)}).`
             );
           }
-          throw new Error(
-            `Requested amount (${formatCurrency(appPayload.requestedAmount, settings.currencySymbol)}) exceeds available credit limit (${formatCurrency(creditSummary.availableCredit, settings.currencySymbol)}).`
-          );
         }
 
         if (appPayload.coMakerRequired && appPayload.coMakerId) {
@@ -1088,7 +1095,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({
       setError(null);
       try {
         const targetApp = applications.find((a) => a.id === applicationId);
-        if (targetApp) {
+        const isCoopTreasurer = settings.groupType === 'coop' && currentUser?.role === 'treasurer';
+        if (targetApp && !isCoopTreasurer) {
           const allowBypass = currentUser?.role === 'treasurer' && Boolean(options?.bypassShareRequirement);
           const borrower = members.find((m) => m.id === targetApp.borrowerId);
           const otherApps = applications.filter((a) => a.id !== applicationId);

@@ -17,6 +17,7 @@ import { PageHeader } from '../components/common/PageHeader';
 import { Button } from '../components/common/Button';
 import { RecordPaymentModal } from '../components/loans/RecordPaymentModal';
 import { BatchCollectionSheet } from '../components/calendar/BatchCollectionSheet';
+import { CoopBatchPayrollSheet } from '../components/calendar/CoopBatchPayrollSheet';
 import {
   buildMonthCalendarGrid,
   findNextDueDate,
@@ -188,6 +189,7 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
   const currency = settings?.currencySymbol || '₱';
   const orgName = settings?.organizationName || 'Huluga Community Fund';
   const defaultRate = settings?.defaultMonthlyInterestRate ?? 10;
+  const isCoopGroup = settings?.groupType === 'coop';
 
   const allMonthItems = useMemo(
     () =>
@@ -323,6 +325,9 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
 
   const describeItem = (item: CalendarDueItem): string => {
     if (item.kind === 'loan' && item.loan) {
+      if (item.loan.interestMode === 'fixed') {
+        return item.subtitle;
+      }
       const bal = formatCurrency(item.remainingPrincipal ?? item.loan.principalAmount, currency);
       return `Loan interest on ${bal} balance at ${formatPercent(item.loan.monthlyInterestRate)} monthly`;
     }
@@ -333,8 +338,12 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
   return (
     <div className="space-y-5" data-testid="due-calendar-page">
       <PageHeader
-        title="Due Calendar"
-        description="Select any date to inspect dues, copy polite member reminders, or batch-post collections."
+        title={isCoopGroup ? 'Payroll Collections & Loan Maturities' : 'Due Calendar'}
+        description={
+          isCoopGroup
+            ? 'Track cooperative loan maturity dates or batch-post payroll deductions (Principal + Interest + Subs Capital).'
+            : 'Select any date to inspect dues, copy polite member reminders, or batch-post collections.'
+        }
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -389,7 +398,7 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
           )}
         >
           <CalendarDays className="w-3.5 h-3.5 stroke-[1.7]" aria-hidden="true" />
-          Calendar &amp; Reminders
+          {isCoopGroup ? 'Maturity Calendar' : 'Calendar & Reminders'}
         </button>
         <button
           type="button"
@@ -405,18 +414,26 @@ export const DueCalendarPage: React.FC<DueCalendarPageProps> = ({ initialDate })
           )}
         >
           <ListChecks className="w-3.5 h-3.5 stroke-[1.7]" aria-hidden="true" />
-          Batch Collection Sheet
+          {isCoopGroup ? 'Batch Payroll Sheet' : 'Batch Collection Sheet'}
         </button>
       </div>
 
       {activeView === 'batch' ? (
-        <BatchCollectionSheet
-          monthLabel={`${MONTH_NAMES[viewMonth]} ${viewYear}`}
-          monthItems={allMonthItems}
-          selectedDate={selectedDate}
-          currency={currency}
-          organizationName={orgName}
-        />
+        isCoopGroup ? (
+          <CoopBatchPayrollSheet
+            selectedDate={selectedDate}
+            currency={currency}
+            organizationName={orgName}
+          />
+        ) : (
+          <BatchCollectionSheet
+            monthLabel={`${MONTH_NAMES[viewMonth]} ${viewYear}`}
+            monthItems={allMonthItems}
+            selectedDate={selectedDate}
+            currency={currency}
+            organizationName={orgName}
+          />
+        )
       ) : (
       <>
 

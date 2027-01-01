@@ -17,7 +17,7 @@ export const SharesPage: React.FC = () => {
 
   const tabs = [
     { id: 'contributions', label: isCoop ? 'Capital & Savings' : 'Contributions', icon: Wallet },
-    { id: 'dividends', label: 'Year-End Dividends', icon: PieChart },
+    { id: 'dividends', label: isCoop ? 'Surplus & Patronage' : 'Year-End Dividends', icon: PieChart },
   ];
 
   return (

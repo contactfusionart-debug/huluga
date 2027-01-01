@@ -105,12 +105,46 @@ export function getDueItemsForMonth({
 
   const items: CalendarDueItem[] = [];
 
-  // 1. Active loan monthly interest dues (recurring on monthly anniversary of startDate)
+  // 1. Active loan dues
+  // - Fixed-schedule Coop loans: plotted on their maturity dueDate (remainingPrincipal + unpaidInterest)
+  // - Monthly Huluga loans: recurring on monthly anniversary of startDate
   for (const loan of loans) {
-    if (loan.status !== 'active' || loan.voided || !loan.startDate) continue;
+    if (loan.status !== 'active' || loan.voided) continue;
 
     const summaryNow = calculateLoanSummary(loan, today);
-    if (summaryNow.isFullyPaid || summaryNow.remainingPrincipal <= 0) continue;
+    if (summaryNow.isFullyPaid || summaryNow.totalPayoffAmount <= TOLERANCE) continue;
+
+    if (loan.interestMode === 'fixed') {
+      const dueDate = loan.dueDate?.slice(0, 10);
+      if (!dueDate || dueDate < monthStart || dueDate > monthEnd) continue;
+
+      const borrower = memberById.get(loan.borrowerId);
+      const amountDue = summaryNow.totalPayoffAmount;
+      const status = resolveStatus(dueDate, todayKey, amountDue);
+      const typeLabel = loan.loanType ? loan.loanType.trim() : 'Coop Loan';
+      const appTag = loan.applicationNo ? ` #${loan.applicationNo}` : '';
+
+      items.push({
+        id: `loan-${loan.id}-${dueDate}`,
+        date: dueDate,
+        kind: 'loan',
+        memberId: loan.borrowerId,
+        memberName: loan.borrowerName || borrower?.fullName || 'Borrower',
+        isNonMember: Boolean(borrower?.isNonMember),
+        sponsorMemberName: borrower?.sponsorMemberName,
+        amountDue,
+        paidAmount: roundMoney((loan.principalPaid || 0) + (loan.interestPaid || 0)),
+        totalCharge: roundMoney((loan.principalAmount || 0) + (loan.scheduledInterest || 0)),
+        status,
+        subtitle: `${typeLabel}${appTag} · Prin ${formatCurrency(summaryNow.remainingPrincipal, currency)} + Int ${formatCurrency(summaryNow.unpaidInterest, currency)}`,
+        loanId: loan.id,
+        loan,
+        remainingPrincipal: summaryNow.remainingPrincipal,
+      });
+      continue;
+    }
+
+    if (!loan.startDate || summaryNow.remainingPrincipal <= 0) continue;
 
     const startKey = loan.startDate.slice(0, 10);
     if (startKey > monthEnd) continue;
@@ -254,7 +288,12 @@ export function formatPersonalDueReminder(
 ): string {
   const firstName = item.memberName.trim().split(/\s+/)[0] || item.memberName;
   const amountText = formatCurrency(item.amountDue, options.currency);
-  const dueLabel = item.kind === 'loan' ? 'monthly loan interest' : 'monthly committed-share interest';
+  const dueLabel =
+    item.kind === 'loan'
+      ? item.loan?.interestMode === 'fixed'
+        ? `${item.loan.loanType || 'cooperative'} loan balance`
+        : 'monthly loan interest'
+      : 'monthly committed-share interest';
 
   const [y, m, d] = item.date.split('-').map(Number);
   const prettyDate = new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('en-US', {

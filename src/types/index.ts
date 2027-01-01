@@ -238,6 +238,12 @@ export interface DisbursementOptions {
   loanDate?: string;
   /** Treasurer override: bypass the paid-up share capital requirement during disbursement. */
   bypassShareRequirement?: boolean;
+  /** Cooperative fixed-schedule loan metadata. */
+  interestMode?: LoanInterestMode;
+  scheduledInterest?: number;
+  loanType?: string;
+  applicationNo?: string;
+  dueDate?: string;
 }
 
 export interface Loan {

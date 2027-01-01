@@ -63,13 +63,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
   const isLockedSingleGroup =
     Boolean(data?.groupRestriction?.isRestricted) &&
     (data?.groupRestriction?.allowedGroupIds?.length ?? 0) <= 1;
+  const COOP_NAV_LABELS: Record<string, string> = {
+    '/': 'Coop Overview',
+    '/shares': 'Capital & Savings',
+    '/loans': 'Loans & SOA',
+    '/calendar': 'Payroll & Maturities',
+    '/analytics': 'Reports & Analytics',
+    '/settings': 'Coop Settings',
+  };
+
   const visibleNavItems = isSuperAdmin
     ? [{ name: 'Admin', to: '/admin', icon: ShieldCheck } as NavItemConfig]
     : (isMember ? NAV_ITEMS.filter((item) => !item.treasurerOnly) : NAV_ITEMS)
         .filter((item) => !(isLockedSingleGroup && item.to === '/select-group'))
         .filter((item) => !(isCoopGroup && item.to === '/committed-shares'))
         .map((item) =>
-          isCoopGroup && item.to === '/shares' ? { ...item, name: 'Shares & Savings' } : item
+          isCoopGroup && COOP_NAV_LABELS[item.to]
+            ? { ...item, name: COOP_NAV_LABELS[item.to] }
+            : item
         );
   const applications = data?.applications ?? [];
   const shareRequests = data?.shareRequests ?? [];

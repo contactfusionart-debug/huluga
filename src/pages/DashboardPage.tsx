@@ -41,6 +41,7 @@ import { Badge } from '../components/common/Badge';
 import { EmptyState } from '../components/common/EmptyState';
 import { PageHeader } from '../components/common/PageHeader';
 import { MemberDashboard } from '../components/dashboard/MemberDashboard';
+import { CoopExecutiveCockpit } from '../components/dashboard/CoopExecutiveCockpit';
 import { cn } from '../utils/cn';
 import { addMoney, multiplyMoney, roundMoney, subtractMoney, sumMoney } from '../utils/money';
 import { reconcileBooks } from '../utils/reconciliation';
@@ -224,6 +225,10 @@ export const DashboardPage: React.FC = () => {
 
   if (!isTreasurer) {
     return <MemberDashboard />;
+  }
+
+  if (settings.groupType === 'coop' && !needsGroupSetup) {
+    return <CoopExecutiveCockpit />;
   }
 
   return (

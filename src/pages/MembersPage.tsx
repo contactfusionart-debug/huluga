@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users,
   UserPlus,
@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   BellRing,
   Clock,
+  PiggyBank,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -35,6 +36,7 @@ import { MemberDetailModal } from '../components/members/MemberDetailModal';
 import { EnrollMemberModal } from '../components/members/EnrollMemberModal';
 import { useNavigate } from 'react-router-dom';
 import { calculateLoanSummary } from '../services/interestEngine';
+import { buildCoopReconciliation } from '../services/coopAccounting';
 import { getMemberDueStatus, type MemberDueStatus } from '../utils/paymentAlerts';
 import { calculateCreditScore } from '../utils/creditScore';
 import { CreditScoreBadge } from '../components/common/CreditScoreBadge';
@@ -59,11 +61,18 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   const { members, fundEntries, loans, settings, dataSource } = useData();
   const shareValue = settings?.shareValue || DEFAULT_SHARE_VALUE;
   const currency = settings?.currencySymbol || '₱';
+  const isCoopGroup = settings?.groupType === 'coop';
   const needsGroupSetup = dataSource === 'supabase' && !settings?.activeGroupId;
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [roleTab, setRoleTab] = useState<MemberRoleTab>('all');
-  const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
+  const [viewMode, setViewMode] = useState<'card' | 'list'>(() =>
+    settings?.groupType === 'coop' ? 'list' : 'card'
+  );
+
+  useEffect(() => {
+    setViewMode(isCoopGroup ? 'list' : 'card');
+  }, [isCoopGroup]);
   const [selectedMember, setSelectedMember] = useState<UserProfile | null>(null);
   const [isEnrollModalOpen, setIsEnrollModalOpen] = useState<boolean>(false);
   const navigate = useNavigate();
@@ -154,11 +163,27 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
   const totalMembers = cooperativeMembers.length;
   const activeBorrowersCount = activeBorrowerIds.size;
 
+  const coopReconciliation = useMemo(
+    () => (isCoopGroup ? buildCoopReconciliation(members, fundEntries) : null),
+    [isCoopGroup, members, fundEntries]
+  );
+
+  const coopRowByMemberId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof buildCoopReconciliation>['rows'][number]>();
+    if (coopReconciliation) {
+      for (const row of coopReconciliation.rows) {
+        map.set(row.memberId, row);
+      }
+    }
+    return map;
+  }, [coopReconciliation]);
+
   const totalMemberEquity = useMemo(() => {
+    if (coopReconciliation) return coopReconciliation.totalShareCapital;
     return fundEntries
       .filter((e) => e.type === 'contribution')
       .reduce((sum, e) => sum + (e.amount || 0), 0);
-  }, [fundEntries]);
+  }, [fundEntries, coopReconciliation]);
 
   const treasurersCount = useMemo(() => {
     return cooperativeMembers.filter((m) => m.role === 'treasurer').length;
@@ -279,26 +304,34 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
           <div className="p-4 sm:p-5 border-r lg:border-r-0 border-zinc-200/80 dark:border-zinc-800" data-testid="stat-total-equity">
             <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
               <Wallet className="w-3.5 h-3.5 text-zinc-400 shrink-0 stroke-[1.7]" aria-hidden="true" />
-              <span>Total Member Equity</span>
+              <span>{isCoopGroup ? 'Total Share Capital' : 'Total Member Equity'}</span>
             </div>
             <div className="mt-1.5 text-xl sm:text-2xl font-semibold tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
-              {formatCurrency(totalMemberEquity)}
+              {formatCurrency(totalMemberEquity, currency)}
             </div>
             <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Sum of capital contributions
+              {isCoopGroup ? 'Paid-up share capital + CBU' : 'Sum of capital contributions'}
             </div>
           </div>
 
           <div className="p-4 sm:p-5" data-testid="stat-treasurers-count">
             <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              <ShieldCheck className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
-              <span>Treasurers</span>
+              {isCoopGroup ? (
+                <PiggyBank className="w-3.5 h-3.5 text-sky-500 shrink-0" aria-hidden="true" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
+              )}
+              <span>{isCoopGroup ? 'Net Member Savings' : 'Treasurers'}</span>
             </div>
-            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50">
-              {treasurersCount}
+            <div className="mt-1.5 text-xl sm:text-2xl font-semibold font-mono tabular-nums tracking-[-0.02em] text-zinc-950 dark:text-zinc-50 truncate">
+              {isCoopGroup
+                ? formatCurrency(coopReconciliation?.totalNetSavings ?? 0, currency)
+                : treasurersCount}
             </div>
             <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              Active administrative stewards
+              {isCoopGroup
+                ? `Total Equity: ${formatCurrency(coopReconciliation?.grandTotalEquity ?? 0, currency)}`
+                : 'Active administrative stewards'}
             </div>
           </div>
         </div>
@@ -480,10 +513,20 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
               <TableHeader>
                 <TableRow>
                   <TableHead>Member</TableHead>
-                  <TableHead>Role &amp; Status</TableHead>
-                  <TableHead className="text-right">Contributed Capital</TableHead>
+                  {isCoopGroup ? (
+                    <>
+                      <TableHead className="text-right">Share Capital</TableHead>
+                      <TableHead className="text-right">Net Savings</TableHead>
+                      <TableHead className="text-right hidden md:table-cell">Total Equity</TableHead>
+                    </>
+                  ) : (
+                    <>
+                      <TableHead>Role &amp; Status</TableHead>
+                      <TableHead className="text-right">Contributed Capital</TableHead>
+                    </>
+                  )}
                   <TableHead className="text-right">Active Loan Balance</TableHead>
-                  <TableHead className="hidden md:table-cell">Joined</TableHead>
+                  {!isCoopGroup && <TableHead className="hidden md:table-cell">Joined</TableHead>}
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
@@ -496,6 +539,7 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
                     principal: 0,
                     dueStatus: null,
                   };
+                  const coopRow = coopRowByMemberId.get(member.id);
                   const isSuspended = member.status === 'suspended';
 
                   return (
@@ -547,36 +591,63 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <CreditScoreBadge
-                            creditScore={calculateCreditScore(member, loans, fundEntries, [])}
-                            size="sm"
-                          />
-                          <Badge
-                            variant={member.role === 'treasurer' ? 'indigo' : 'zinc'}
-                            size="sm"
-                            dot={member.role === 'treasurer'}
-                          >
-                            {member.role === 'treasurer' ? 'Treasurer' : 'Member'}
-                          </Badge>
-                          <Badge
-                            variant={isSuspended ? 'rose' : 'emerald'}
-                            size="sm"
-                            dot
-                          >
-                            {isSuspended ? 'Suspended' : 'Active'}
-                          </Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums whitespace-nowrap">
-                        <div className="font-semibold text-zinc-900 dark:text-zinc-100">
-                          {formatCurrency(metrics.contributed, currency)}
-                        </div>
-                        <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                          {formatShares(metrics.shares)}
-                        </div>
-                      </TableCell>
+                      {isCoopGroup ? (
+                        <>
+                          <TableCell className="text-right font-mono tabular-nums whitespace-nowrap">
+                            <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                              {formatCurrency(coopRow?.totalShare ?? metrics.contributed, currency)}
+                            </div>
+                            {(coopRow?.cbu || 0) > 0 && (
+                              <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                                CBU {formatCurrency(coopRow!.cbu, currency)}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right font-mono tabular-nums whitespace-nowrap">
+                            <div className="font-semibold text-sky-700 dark:text-sky-400">
+                              {formatCurrency(coopRow?.netSavings ?? 0, currency)}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-mono tabular-nums whitespace-nowrap hidden md:table-cell">
+                            <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                              {formatCurrency(coopRow?.totalEquity ?? metrics.contributed, currency)}
+                            </div>
+                          </TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <CreditScoreBadge
+                                creditScore={calculateCreditScore(member, loans, fundEntries, [])}
+                                size="sm"
+                              />
+                              <Badge
+                                variant={member.role === 'treasurer' ? 'indigo' : 'zinc'}
+                                size="sm"
+                                dot={member.role === 'treasurer'}
+                              >
+                                {member.role === 'treasurer' ? 'Treasurer' : 'Member'}
+                              </Badge>
+                              <Badge
+                                variant={isSuspended ? 'rose' : 'emerald'}
+                                size="sm"
+                                dot
+                              >
+                                {isSuspended ? 'Suspended' : 'Active'}
+                              </Badge>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-mono tabular-nums whitespace-nowrap">
+                            <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                              {formatCurrency(metrics.contributed, currency)}
+                            </div>
+                            <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                              {formatShares(metrics.shares)}
+                            </div>
+                          </TableCell>
+                        </>
+                      )}
                       <TableCell className="text-right font-mono tabular-nums whitespace-nowrap">
                         <div
                           className={cn(
@@ -594,9 +665,11 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
                           </div>
                         )}
                       </TableCell>
-                      <TableCell className="hidden md:table-cell text-xs text-zinc-500 whitespace-nowrap">
-                        {formatDate(member.joinedDate)}
-                      </TableCell>
+                      {!isCoopGroup && (
+                        <TableCell className="hidden md:table-cell text-xs text-zinc-500 whitespace-nowrap">
+                          {formatDate(member.joinedDate)}
+                        </TableCell>
+                      )}
                       <TableCell className="text-right whitespace-nowrap">
                         <Button
                           variant="outline"
@@ -605,7 +678,7 @@ export const MembersPage: React.FC<MembersPageProps> = ({ className }) => {
                           icon={<Eye className="w-3.5 h-3.5" />}
                           data-testid={`inspect-member-list-btn-${member.id}`}
                         >
-                          View Profile
+                          {isCoopGroup ? 'Passbook' : 'View Profile'}
                         </Button>
                       </TableCell>
                     </TableRow>

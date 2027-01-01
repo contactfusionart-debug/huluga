@@ -22,10 +22,11 @@ import { Button } from '../components/common/Button';
 import { Badge } from '../components/common/Badge';
 import { MonthlyFinancialReportModal } from '../components/reports/MonthlyFinancialReportModal';
 import { calculateLoanSummary } from '../services/interestEngine';
+import { buildCoopReconciliation } from '../services/coopAccounting';
 import { isShareInterestEntry } from '../services/shareInterestEngine';
 import { calculateCreditScore } from '../utils/creditScore';
 import { convertToCSV, downloadFile } from '../utils/exportUtils';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, toISODateString } from '../utils/formatters';
 import { cn } from '../utils/cn';
 
 export const AnalyticsPage: React.FC = () => {
@@ -34,9 +35,16 @@ export const AnalyticsPage: React.FC = () => {
 
   const currency = settings?.currencySymbol || '₱';
   const shareValue = settings?.shareValue || 5000;
+  const isCoopGroup = settings?.groupType === 'coop';
+  const todayKey = toISODateString(new Date());
   const [exportFormat, setExportFormat] = useState<'csv' | 'json'>('csv');
   const [selectedReport] = useState<'all' | 'loans' | 'ledger' | 'members'>('all');
   const [isMonthlyReportOpen, setIsMonthlyReportOpen] = useState(false);
+
+  const coopReconciliation = useMemo(
+    () => (isCoopGroup ? buildCoopReconciliation(members, fundEntries) : null),
+    [isCoopGroup, members, fundEntries]
+  );
 
   // 1. Portfolio & Liquidity Analytics
   const metrics = useMemo(() => {
@@ -84,6 +92,16 @@ export const AnalyticsPage: React.FC = () => {
     let paidLoansCount = 0;
     let overdueLoansCount = 0;
 
+    const productMap = new Map<string, { count: number; principal: number; interest: number; total: number }>();
+    const agingBuckets = {
+      current: { label: 'Current / Upcoming Maturity', count: 0, balance: 0 },
+      days1to30: { label: '1–30 Days Past Maturity', count: 0, balance: 0 },
+      days31to90: { label: '31–90 Days Past Maturity', count: 0, balance: 0 },
+      days90Plus: { label: '90+ Days Past Maturity', count: 0, balance: 0 },
+      noDueDate: { label: 'No Maturity Date Set', count: 0, balance: 0 },
+    };
+    const todayMs = new Date(`${todayKey}T00:00:00`).getTime();
+
     loans.forEach((loan) => {
       const summary = calculateLoanSummary(loan);
       totalGrossDisbursed += loan.principalAmount;
@@ -96,11 +114,49 @@ export const AnalyticsPage: React.FC = () => {
         activeLoansCount++;
         activePrincipalBalance += summary.remainingPrincipal;
         totalUnpaidInterest += summary.unpaidInterest;
-        if (summary.unpaidInterest > 0) {
+
+        const isPastDue =
+          loan.interestMode === 'fixed'
+            ? Boolean(loan.dueDate && loan.dueDate < todayKey)
+            : summary.unpaidInterest > 0;
+        if (isPastDue) {
           overdueLoansCount++;
+        }
+
+        const prodKey = (loan.loanType || 'Regular').trim().toLowerCase();
+        const prod = productMap.get(prodKey) || { count: 0, principal: 0, interest: 0, total: 0 };
+        prod.count += 1;
+        prod.principal += summary.remainingPrincipal;
+        prod.interest += summary.unpaidInterest;
+        prod.total += summary.totalPayoffAmount;
+        productMap.set(prodKey, prod);
+
+        if (!loan.dueDate) {
+          agingBuckets.noDueDate.count += 1;
+          agingBuckets.noDueDate.balance += summary.totalPayoffAmount;
+        } else {
+          const dueMs = new Date(`${loan.dueDate.slice(0, 10)}T00:00:00`).getTime();
+          const daysPast = Math.floor((todayMs - dueMs) / (1000 * 60 * 60 * 24));
+          if (daysPast <= 0) {
+            agingBuckets.current.count += 1;
+            agingBuckets.current.balance += summary.totalPayoffAmount;
+          } else if (daysPast <= 30) {
+            agingBuckets.days1to30.count += 1;
+            agingBuckets.days1to30.balance += summary.totalPayoffAmount;
+          } else if (daysPast <= 90) {
+            agingBuckets.days31to90.count += 1;
+            agingBuckets.days31to90.balance += summary.totalPayoffAmount;
+          } else {
+            agingBuckets.days90Plus.count += 1;
+            agingBuckets.days90Plus.balance += summary.totalPayoffAmount;
+          }
         }
       }
     });
+
+    const productBreakdown = Array.from(productMap.entries())
+      .map(([type, data]) => ({ type, ...data }))
+      .sort((a, b) => b.total - a.total);
 
     const totalInterestEarned = Math.round((loanInterestEarned + shareInterestDeposits) * 100) / 100;
 
@@ -161,8 +217,10 @@ export const AnalyticsPage: React.FC = () => {
       avgCreditScore,
       creditTiers: { excellentCount, goodCount, fairCount, poorCount },
       principalRecoveryRate,
+      productBreakdown,
+      agingBuckets,
     };
-  }, [fundEntries, loans, members, shareValue]);
+  }, [fundEntries, loans, members, shareValue, todayKey]);
 
   // Export Data Handler
   const handleExport = (dataset: 'all' | 'loans' | 'ledger' | 'members') => {
@@ -334,9 +392,18 @@ export const AnalyticsPage: React.FC = () => {
       {/* Top Level Metric KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
-          title="Liquid Treasury Pool"
-          value={formatCurrency(metrics.netLiquidTreasury, currency)}
-          subtitle={`${formatCurrency(metrics.capitalContributed, currency)} total share capital`}
+          title={isCoopGroup ? 'Member Equity & Savings' : 'Liquid Treasury Pool'}
+          value={formatCurrency(
+            isCoopGroup && coopReconciliation
+              ? coopReconciliation.grandTotalEquity
+              : metrics.netLiquidTreasury,
+            currency
+          )}
+          subtitle={
+            isCoopGroup && coopReconciliation
+              ? `Shares ${formatCurrency(coopReconciliation.totalShareCapital, currency)} · Savings ${formatCurrency(coopReconciliation.totalNetSavings, currency)}`
+              : `${formatCurrency(metrics.capitalContributed, currency)} total share capital`
+          }
           icon={<DollarSign className="w-4 h-4 text-emerald-600" />}
           data-testid="analytics-stat-treasury"
         />
@@ -344,18 +411,24 @@ export const AnalyticsPage: React.FC = () => {
         <StatCard
           title="Active Loan Exposure"
           value={formatCurrency(metrics.activePrincipalBalance, currency)}
-          subtitle={`${metrics.activeLoansCount} active borrowers`}
+          subtitle={
+            isCoopGroup
+              ? `${metrics.activeLoansCount} active · Sched. Int ${formatCurrency(metrics.totalUnpaidInterest, currency)}`
+              : `${metrics.activeLoansCount} active borrowers`
+          }
           icon={<Layers className="w-4 h-4" />}
           data-testid="analytics-stat-exposure"
         />
 
         <StatCard
-          title="Interest Earned (Gross)"
-          value={formatCurrency(metrics.totalInterestEarned, currency)}
+          title={isCoopGroup ? 'Loan Interest Collected' : 'Interest Earned (Gross)'}
+          value={formatCurrency(isCoopGroup ? metrics.loanInterestEarned : metrics.totalInterestEarned, currency)}
           subtitle={
-            metrics.shareInterestDeposits > 0
-              ? `Loans ${formatCurrency(metrics.loanInterestEarned, currency)} + Shares ${formatCurrency(metrics.shareInterestDeposits, currency)}`
-              : `${metrics.returnOnCapitalPercent}% yield on paid equity`
+            isCoopGroup
+              ? `${metrics.principalRecoveryRate}% principal recovered`
+              : metrics.shareInterestDeposits > 0
+                ? `Loans ${formatCurrency(metrics.loanInterestEarned, currency)} + Shares ${formatCurrency(metrics.shareInterestDeposits, currency)}`
+                : `${metrics.returnOnCapitalPercent}% yield on paid equity`
           }
           icon={<TrendingUp className="w-4 h-4" />}
           data-testid="analytics-stat-interest"
@@ -366,13 +439,86 @@ export const AnalyticsPage: React.FC = () => {
           value={`${metrics.portfolioHealthRate}%`}
           subtitle={
             metrics.overdueLoansCount > 0
-              ? `${metrics.overdueLoansCount} loan(s) carry unpaid interest`
-              : 'Zero delinquent or overdue loans'
+              ? isCoopGroup
+                ? `${metrics.overdueLoansCount} loan(s) past maturity date`
+                : `${metrics.overdueLoansCount} loan(s) carry unpaid interest`
+              : isCoopGroup
+                ? 'Zero past-maturity loans'
+                : 'Zero delinquent or overdue loans'
           }
           icon={<ShieldCheck className="w-4 h-4 text-emerald-600" />}
           data-testid="analytics-stat-health"
         />
       </div>
+
+      {/* Cooperative Mode: Portfolio by Product & Maturity Aging */}
+      {isCoopGroup && (
+        <div
+          className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+          data-testid="coop-analytics-section"
+        >
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Loan Portfolio by Product Type</CardTitle>
+              <CardDescription>Active principal and scheduled interest across cooperative loan products</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {metrics.productBreakdown.length === 0 ? (
+                <p className="text-xs text-zinc-500">No active cooperative loans.</p>
+              ) : (
+                <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80 text-xs">
+                  {metrics.productBreakdown.map((item) => (
+                    <div key={item.type} className="py-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-semibold capitalize text-zinc-900 dark:text-zinc-100 truncate">
+                          {item.type}
+                        </span>
+                        <Badge variant="zinc" size="sm">{item.count}</Badge>
+                      </div>
+                      <div className="text-right font-mono tabular-nums">
+                        <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                          {formatCurrency(item.total, currency)}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          Prin {formatCurrency(item.principal, currency)} · Int {formatCurrency(item.interest, currency)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Loan Maturity Aging</CardTitle>
+              <CardDescription>Breakdown of active cooperative loans by maturity due date status</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <div className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80 text-xs">
+                {[
+                  { ...metrics.agingBuckets.current, tone: 'text-emerald-700 dark:text-emerald-400' },
+                  { ...metrics.agingBuckets.days1to30, tone: 'text-amber-700 dark:text-amber-400' },
+                  { ...metrics.agingBuckets.days31to90, tone: 'text-orange-700 dark:text-orange-400' },
+                  { ...metrics.agingBuckets.days90Plus, tone: 'text-rose-700 dark:text-rose-400' },
+                  { ...metrics.agingBuckets.noDueDate, tone: 'text-zinc-600 dark:text-zinc-400' },
+                ].map((bucket) => (
+                  <div key={bucket.label} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={cn('font-medium', bucket.tone)}>{bucket.label}</span>
+                      <Badge variant="zinc" size="sm">{bucket.count}</Badge>
+                    </div>
+                    <span className="font-mono tabular-nums font-semibold text-zinc-900 dark:text-zinc-100">
+                      {formatCurrency(bucket.balance, currency)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Plain-English Cash On Hand Reconciliation Proof */}
       <div

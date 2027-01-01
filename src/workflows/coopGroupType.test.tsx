@@ -316,9 +316,12 @@ describe('Cooperative (Coop) Group Type & NECCO Reconciliation', () => {
       </MemoryRouter>
     );
 
-    // Sidebar hides Huluga Committed Shares and renames Shares -> Shares & Savings
+    // Sidebar hides Huluga Committed Shares and uses Coop-native labels
     expect(screen.queryByText('Committed Shares')).toBeNull();
-    expect(screen.getByText('Shares & Savings')).toBeDefined();
+    expect(screen.getByText('Capital & Savings')).toBeDefined();
+    expect(screen.getByText('Coop Overview')).toBeDefined();
+    expect(screen.getByText('Loans & SOA')).toBeDefined();
+    expect(screen.getByText('Payroll & Maturities')).toBeDefined();
 
     // FundsPage renders Coop summary strip + NECCO reconciliation sheet (not Huluga committed card)
     expect(screen.getByTestId('coop-capital-savings-card')).toBeDefined();

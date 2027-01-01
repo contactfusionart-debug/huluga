@@ -1421,7 +1421,7 @@ export class SupabaseAdapter implements DatabaseAdapter {
   async disburseLoan(
     applicationId: string,
     recordedBy: string,
-    options?: { method: 'cash' | 'e-wallet'; referenceNo?: string; loanDate?: string }
+    options?: import('../types').DisbursementOptions
   ): Promise<Loan> {
     const method = options?.method ?? 'cash';
     const refNo = options?.referenceNo?.trim();
@@ -1476,12 +1476,22 @@ export class SupabaseAdapter implements DatabaseAdapter {
     const noteSuffix =
       method === 'e-wallet' ? ` [E-Wallet Ref: ${refNo}]` : ' [Cash]';
 
-    const loanRow = {
+    const isFixedMode = options?.interestMode === 'fixed';
+    const scheduledInterestVal = isFixedMode
+      ? Math.max(0, Math.round((Number(options?.scheduledInterest) || 0) * 100) / 100)
+      : 0;
+
+    const loanRow: Record<string, unknown> = {
       application_id: app.id,
       borrower_id: app.borrowerId,
       borrower_name: app.borrowerName,
       principal_amount: app.requestedAmount,
-      monthly_interest_rate: app.monthlyInterestRate ?? 5.0,
+      monthly_interest_rate: isFixedMode ? 0 : (app.monthlyInterestRate ?? 5.0),
+      interest_mode: isFixedMode ? 'fixed' : 'monthly',
+      scheduled_interest: scheduledInterestVal,
+      loan_type: options?.loanType?.trim() || null,
+      application_no: options?.applicationNo?.trim() || null,
+      due_date: options?.dueDate?.trim() || null,
       start_date: startDateStr,
       status: 'active',
       principal_paid: 0,

@@ -39,6 +39,7 @@ import { Badge } from '../components/common/Badge';
 import { Modal } from '../components/common/Modal';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../components/common/Table';
 import { EmptyState } from '../components/common/EmptyState';
+import { CoopSurplusDistributionView } from '../components/dividends/CoopSurplusDistributionView';
 import type { DividendFee, MemberDividendRow } from '../types';
 
 const trimShares = (n: number) => String(Math.round(n * 100) / 100);
@@ -373,6 +374,10 @@ export const DividendsPage: React.FC = () => {
   const totalPaidOut = sumMoney(dividendSummary.memberRows.map((r) => r.paidOut));
   const totalToPay = sumMoney(dividendSummary.memberRows.map((r) => r.remainingPayout));
   const canSeeLoan = (row: MemberDividendRow) => isTreasurer || row.memberId === currentUser?.id;
+
+  if (settings?.groupType === 'coop') {
+    return <CoopSurplusDistributionView />;
+  }
 
   return (
     <div className="space-y-6" data-testid="dividends-page">

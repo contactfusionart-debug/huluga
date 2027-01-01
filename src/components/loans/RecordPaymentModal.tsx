@@ -40,6 +40,8 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   const { showToast } = useToast();
 
   const [amount, setAmount] = useState<string>('');
+  const [principalInput, setPrincipalInput] = useState<string>('');
+  const [interestInput, setInterestInput] = useState<string>('');
   const [paymentDate, setPaymentDate] = useState<string>(() =>
     toISODateString(asOfDate || new Date())
   );
@@ -50,11 +52,15 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const isFixedLoan = loan?.interestMode === 'fixed';
+
   // Reset form and load payment history when modal opens or loan changes
   useEffect(() => {
     let active = true;
     if (isOpen && loan) {
       setAmount('');
+      setPrincipalInput('');
+      setInterestInput('');
       setPaymentDate(toISODateString(asOfDate || new Date()));
       setPaymentMethod('Cash');
       setReferenceNo('');
@@ -82,14 +88,31 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
     return calculateLoanSummary(loan, dateObj, loanPayments.length > 0 ? loanPayments : undefined);
   }, [loan, paymentDate, asOfDate, loanPayments]);
 
-  // Live payment waterfall allocation
-  const parsedAmount = parseFloat(amount) || 0;
+  // Live payment allocation: direct Principal + Interest split for fixed Coop loans,
+  // or interest-first waterfall for Huluga monthly loans.
+  const parsedPrincipalInput = Math.round((parseFloat(principalInput) || 0) * 100) / 100;
+  const parsedInterestInput = Math.round((parseFloat(interestInput) || 0) * 100) / 100;
+  const parsedAmount = isFixedLoan
+    ? Math.round((Math.max(0, parsedPrincipalInput) + Math.max(0, parsedInterestInput)) * 100) / 100
+    : parseFloat(amount) || 0;
+
   const allocation = useMemo(() => {
     if (!summary || parsedAmount <= 0) {
       return { interestPortion: 0, principalPortion: 0, excessAmount: 0 };
     }
+    if (isFixedLoan) {
+      const p = Math.max(0, parsedPrincipalInput);
+      const i = Math.max(0, parsedInterestInput);
+      const excessP = Math.max(0, Math.round((p - summary.remainingPrincipal) * 100) / 100);
+      const excessI = Math.max(0, Math.round((i - summary.unpaidInterest) * 100) / 100);
+      return {
+        principalPortion: Math.min(p, summary.remainingPrincipal),
+        interestPortion: Math.min(i, summary.unpaidInterest),
+        excessAmount: Math.round((excessP + excessI) * 100) / 100,
+      };
+    }
     return allocatePayment(parsedAmount, summary.unpaidInterest, summary.remainingPrincipal);
-  }, [parsedAmount, summary]);
+  }, [parsedAmount, parsedPrincipalInput, parsedInterestInput, isFixedLoan, summary]);
 
   const projectedRemainingPrincipal = summary
     ? Math.max(0, Math.round((summary.remainingPrincipal - allocation.principalPortion) * 100) / 100)
@@ -103,6 +126,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   const isPayoffAchieved =
     summary !== null &&
     parsedAmount > 0 &&
+    allocation.excessAmount === 0 &&
     projectedRemainingPrincipal === 0 &&
     projectedRemainingInterest === 0;
 
@@ -113,12 +137,27 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   const validate = (): boolean => {
     const nextErrors: Record<string, string> = {};
 
-    if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
-      nextErrors.amount = 'Payment amount must be greater than zero.';
-    } else if (allocation.excessAmount > 0) {
-      nextErrors.amount = `Payment cannot exceed total payoff amount of ${formatCurrency(
-        summary.totalPayoffAmount
-      )}. Excess is ${formatCurrency(allocation.excessAmount)}.`;
+    if (isFixedLoan) {
+      if (parsedPrincipalInput < 0 || parsedInterestInput < 0) {
+        nextErrors.amount = 'Principal and interest amounts cannot be negative.';
+      } else if (parsedAmount <= 0) {
+        nextErrors.amount = 'Enter a Principal Paid or Interest Paid amount greater than zero.';
+      } else {
+        if (parsedPrincipalInput > summary.remainingPrincipal + 0.001) {
+          nextErrors.principal = `Principal payment cannot exceed remaining principal (${formatCurrency(summary.remainingPrincipal)}).`;
+        }
+        if (parsedInterestInput > summary.unpaidInterest + 0.001) {
+          nextErrors.interest = `Interest payment cannot exceed unpaid scheduled interest (${formatCurrency(summary.unpaidInterest)}).`;
+        }
+      }
+    } else {
+      if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
+        nextErrors.amount = 'Payment amount must be greater than zero.';
+      } else if (allocation.excessAmount > 0) {
+        nextErrors.amount = `Payment cannot exceed total payoff amount of ${formatCurrency(
+          summary.totalPayoffAmount
+        )}. Excess is ${formatCurrency(allocation.excessAmount)}.`;
+      }
     }
 
     if (!paymentDate) {
@@ -135,6 +174,20 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
     setErrors((prev) => {
       const copy = { ...prev };
       delete copy.amount;
+      return copy;
+    });
+  };
+
+  const handleQuickSplit = (nextPrincipal: number, nextInterest: number) => {
+    const p = Math.max(0, Math.round(nextPrincipal * 100) / 100);
+    const i = Math.max(0, Math.round(nextInterest * 100) / 100);
+    setPrincipalInput(p > 0 ? p.toString() : '0');
+    setInterestInput(i > 0 ? i.toString() : '0');
+    setErrors((prev) => {
+      const copy = { ...prev };
+      delete copy.amount;
+      delete copy.principal;
+      delete copy.interest;
       return copy;
     });
   };
@@ -266,27 +319,41 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
             className="rounded-lg bg-white/90 dark:bg-zinc-900/80 border border-zinc-200/80 dark:border-zinc-800 px-3 py-2 text-[11px] text-zinc-600 dark:text-zinc-400 flex flex-wrap items-center justify-between gap-1.5"
           >
             <span>
-              <strong className="text-zinc-800 dark:text-zinc-200">Interest Formula:</strong>{' '}
-              {(loan.principalPaid || 0) > 0 ? (
+              {isFixedLoan ? (
                 <>
-                  Total billed <span className="font-mono">{formatCurrency(summary.totalInterestIncurred)}</span> − Paid{' '}
+                  <strong className="text-zinc-800 dark:text-zinc-200">Coop Amortization Schedule:</strong>{' '}
+                  Scheduled Interest <span className="font-mono">{formatCurrency(summary.totalInterestIncurred)}</span> − Paid{' '}
                   <span className="font-mono">{formatCurrency(summary.totalInterestPaid)}</span> ={' '}
                   <strong className="font-mono text-amber-700 dark:text-amber-400">
                     {formatCurrency(summary.unpaidInterest)}
                   </strong>{' '}
-                  unpaid ({formatCurrency(summary.monthlyInterestAmount)}/mo on current principal)
+                  unpaid{loan.dueDate ? ` · Due ${formatDate(loan.dueDate)}` : ''}
                 </>
               ) : (
                 <>
-                  <span className="font-mono">{formatCurrency(summary.remainingPrincipal)}</span> ×{' '}
-                  <span className="font-mono">{formatPercent(summary.monthlyInterestRate)}</span> ×{' '}
-                  <span className="font-mono">{summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'}</span> ={' '}
-                  <span className="font-mono">{formatCurrency(summary.totalInterestIncurred)}</span> − Paid{' '}
-                  <span className="font-mono">{formatCurrency(summary.totalInterestPaid)}</span> ={' '}
-                  <strong className="font-mono text-amber-700 dark:text-amber-400">
-                    {formatCurrency(summary.unpaidInterest)}
-                  </strong>{' '}
-                  unpaid
+                  <strong className="text-zinc-800 dark:text-zinc-200">Interest Formula:</strong>{' '}
+                  {(loan.principalPaid || 0) > 0 ? (
+                    <>
+                      Total billed <span className="font-mono">{formatCurrency(summary.totalInterestIncurred)}</span> − Paid{' '}
+                      <span className="font-mono">{formatCurrency(summary.totalInterestPaid)}</span> ={' '}
+                      <strong className="font-mono text-amber-700 dark:text-amber-400">
+                        {formatCurrency(summary.unpaidInterest)}
+                      </strong>{' '}
+                      unpaid ({formatCurrency(summary.monthlyInterestAmount)}/mo on current principal)
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-mono">{formatCurrency(summary.remainingPrincipal)}</span> ×{' '}
+                      <span className="font-mono">{formatPercent(summary.monthlyInterestRate)}</span> ×{' '}
+                      <span className="font-mono">{summary.monthsElapsed} mo{summary.monthsElapsed === 1 ? '' : 's'}</span> ={' '}
+                      <span className="font-mono">{formatCurrency(summary.totalInterestIncurred)}</span> − Paid{' '}
+                      <span className="font-mono">{formatCurrency(summary.totalInterestPaid)}</span> ={' '}
+                      <strong className="font-mono text-amber-700 dark:text-amber-400">
+                        {formatCurrency(summary.unpaidInterest)}
+                      </strong>{' '}
+                      unpaid
+                    </>
+                  )}
                 </>
               )}
             </span>
@@ -336,6 +403,144 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
         </div>
 
         {/* Payment Amount Input & Quick-Fill Shortcuts */}
+        {isFixedLoan ? (
+          <div className="space-y-3" data-testid="coop-split-amortization-section">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                Coop Amortization Split (Principal + Interest) *
+              </span>
+              <span className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-300">
+                Total Payment: <strong className="text-emerald-700 dark:text-emerald-400">{formatCurrency(parsedAmount)}</strong>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label
+                  htmlFor="split-principal-amount"
+                  className="text-xs font-medium text-zinc-700 dark:text-zinc-300 flex items-center justify-between"
+                >
+                  <span>Principal Paid (₱)</span>
+                  <span className="text-[11px] font-mono text-zinc-400">
+                    Max {formatCurrency(summary.remainingPrincipal)}
+                  </span>
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 font-mono text-sm">₱</span>
+                  <input
+                    id="split-principal-amount"
+                    type="number"
+                    step="any"
+                    min="0"
+                    max={summary.remainingPrincipal}
+                    value={principalInput}
+                    onChange={(e) => {
+                      setPrincipalInput(e.target.value);
+                      setErrors((prev) => {
+                        const c = { ...prev };
+                        delete c.amount;
+                        delete c.principal;
+                        return c;
+                      });
+                    }}
+                    placeholder="0.00"
+                    data-testid="split-principal-input"
+                    className={cn(
+                      'w-full pl-7 pr-3 py-2 text-sm font-mono tabular-nums font-semibold rounded-lg border bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500',
+                      errors.principal || errors.amount
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                        : 'border-zinc-300 dark:border-zinc-700'
+                    )}
+                  />
+                </div>
+                {errors.principal && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400">{errors.principal}</p>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="split-interest-amount"
+                  className="text-xs font-medium text-zinc-700 dark:text-zinc-300 flex items-center justify-between"
+                >
+                  <span>Interest Paid (₱)</span>
+                  <span className="text-[11px] font-mono text-zinc-400">
+                    Max {formatCurrency(summary.unpaidInterest)}
+                  </span>
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 font-mono text-sm">₱</span>
+                  <input
+                    id="split-interest-amount"
+                    type="number"
+                    step="any"
+                    min="0"
+                    max={summary.unpaidInterest}
+                    value={interestInput}
+                    onChange={(e) => {
+                      setInterestInput(e.target.value);
+                      setErrors((prev) => {
+                        const c = { ...prev };
+                        delete c.amount;
+                        delete c.interest;
+                        return c;
+                      });
+                    }}
+                    placeholder="0.00"
+                    data-testid="split-interest-input"
+                    className={cn(
+                      'w-full pl-7 pr-3 py-2 text-sm font-mono tabular-nums font-semibold rounded-lg border bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500',
+                      errors.interest || errors.amount
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                        : 'border-zinc-300 dark:border-zinc-700'
+                    )}
+                  />
+                </div>
+                {errors.interest && (
+                  <p className="text-xs text-rose-600 dark:text-rose-400">{errors.interest}</p>
+                )}
+              </div>
+            </div>
+
+            {errors.amount && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5" />
+                {errors.amount}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              <button
+                type="button"
+                disabled={summary.remainingPrincipal <= 0}
+                onClick={() => handleQuickSplit(summary.remainingPrincipal, 0)}
+                data-testid="quick-split-principal-only"
+                className="text-xs px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/80 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium"
+              >
+                Principal Only ({formatCurrency(summary.remainingPrincipal)})
+              </button>
+              <button
+                type="button"
+                disabled={summary.unpaidInterest <= 0}
+                onClick={() => handleQuickSplit(0, summary.unpaidInterest)}
+                data-testid="quick-split-interest-only"
+                className="text-xs px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/80 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium"
+              >
+                Interest Only ({formatCurrency(summary.unpaidInterest)})
+              </button>
+              <button
+                type="button"
+                disabled={summary.totalPayoffAmount <= 0}
+                onClick={() => handleQuickSplit(summary.remainingPrincipal, summary.unpaidInterest)}
+                data-testid="quick-pay-payoff"
+                className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-100/70 text-emerald-800 dark:text-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 font-medium"
+              >
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                Full Payoff ({formatCurrency(summary.totalPayoffAmount)})
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label
@@ -425,6 +630,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
             </button>
           </div>
         </div>
+        )}
 
         {/* Live Waterfall Allocation Preview */}
         {parsedAmount > 0 && (
@@ -439,6 +645,10 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
               {isPayoffAchieved ? (
                 <Badge variant="emerald" size="sm" dot>
                   Will mark loan as FULLY PAID
+                </Badge>
+              ) : isFixedLoan ? (
+                <Badge variant="zinc" size="sm">
+                  Coop Split: Principal + Interest applied directly
                 </Badge>
               ) : (
                 <Badge variant="zinc" size="sm">
@@ -509,7 +719,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
               </div>
             </div>
 
-            {allocation.principalPortion > 0 && projectedRemainingPrincipal > 0 && (
+            {!isFixedLoan && allocation.principalPortion > 0 && projectedRemainingPrincipal > 0 && (
               <div
                 className="p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between"
                 data-testid="new-monthly-interest-preview"

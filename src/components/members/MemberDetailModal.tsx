@@ -21,6 +21,7 @@ import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import { calculateLoanSummary } from '../../services/interestEngine';
 import { calculateShareInterest } from '../../services/shareInterestEngine';
+import { buildCoopReconciliation, type CoopEntryCategory } from '../../services/coopAccounting';
 import { formatCurrency, formatDate, formatPercent, toISODateString } from '../../utils/formatters';
 import { getMemberCreditSummary } from '../../utils/creditLimit';
 import { calculateCreditScore } from '../../utils/creditScore';
@@ -31,6 +32,7 @@ import { MemberStatementModal } from './MemberStatementModal';
 import { EditMemberModal } from './EditMemberModal';
 import { SuspendMemberModal } from './SuspendMemberModal';
 import { QuickCapitalModal } from '../funds/QuickCapitalModal';
+import { CoopTransactionModal } from '../funds/CoopTransactionModal';
 import { RecordShareInterestModal } from '../funds/RecordShareInterestModal';
 import { PaymentDateField } from '../common/PaymentDateField';
 import { validatePaymentDate } from '../../utils/shareEntry';
@@ -65,6 +67,7 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
 
   const [isUpdatingRole, setIsUpdatingRole] = useState(false);
   const [shareForm, setShareForm] = useState<'settle' | 'committed' | null>(null);
+  const [coopTxCategory, setCoopTxCategory] = useState<CoopEntryCategory | null>(null);
   const [isShareInterestOpen, setIsShareInterestOpen] = useState(false);
   const [pendingPaymentDate, setPendingPaymentDate] = useState(() => toISODateString(new Date()));
   const [approvingPendingCommitId, setApprovingPendingCommitId] = useState<string | null>(null);
@@ -170,6 +173,13 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
 
     return { activePrincipal, unpaidInterest, completedCount };
   }, [memberLoans]);
+
+  const isCoopGroup = settings?.groupType === 'coop';
+  const coopPassbook = useMemo(() => {
+    if (!isCoopGroup || !currentMember) return null;
+    const rec = buildCoopReconciliation([currentMember], fundEntries);
+    return rec.rows[0] || null;
+  }, [isCoopGroup, currentMember, fundEntries]);
 
   if (!currentMember) return null;
 
@@ -355,8 +365,80 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Committed Shares (Unpaid Capital · Not Cash On Hand) */}
-        {(currentMember.committedShares ?? 0) > 0 && (() => {
+        {/* Cooperative Member Passbook (Share Capital Breakdown + Net Savings + Quick Actions) */}
+        {isCoopGroup && coopPassbook && (
+          <div
+            data-testid="member-coop-passbook-panel"
+            className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+                  Cooperative Member Passbook
+                </h4>
+                <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
+                  Total Equity &amp; Savings: <strong className="font-mono">{formatCurrency(coopPassbook.totalEquity)}</strong>
+                </p>
+              </div>
+              {isTreasurer && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setCoopTxCategory('coop_additional_share')}
+                    data-testid="member-coop-add-share-btn"
+                  >
+                    Record Share / CBU
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCoopTxCategory('coop_savings_deposit')}
+                    data-testid="member-coop-savings-btn"
+                  >
+                    Savings Deposit / Out
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                <span className="text-[10px] uppercase text-zinc-500 block">Initial Share</span>
+                <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                  {formatCurrency(coopPassbook.initialShare)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                <span className="text-[10px] uppercase text-zinc-500 block">Add&apos;l Share</span>
+                <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                  {formatCurrency(coopPassbook.additionalShare)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                <span className="text-[10px] uppercase text-zinc-500 block">Subs Capital</span>
+                <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                  {formatCurrency(coopPassbook.subsCapital)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                <span className="text-[10px] uppercase text-zinc-500 block">CBU</span>
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(coopPassbook.cbu)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-sky-200/80 dark:border-sky-800/60">
+                <span className="text-[10px] uppercase text-sky-700 dark:text-sky-400 block">Net Savings</span>
+                <span className="font-mono font-semibold text-sky-700 dark:text-sky-400">
+                  {formatCurrency(coopPassbook.netSavings)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Committed Shares (Unpaid Capital · Not Cash On Hand) — Huluga Mode only */}
+        {!isCoopGroup && (currentMember.committedShares ?? 0) > 0 && (() => {
           const committedShares = currentMember.committedShares || 0;
           const committedCap = currentMember.committedCapital || committedShares * (settings?.shareValue || 2000);
           const rate = settings?.defaultMonthlyInterestRate ?? 10.0;
@@ -427,8 +509,8 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
           );
         })()}
 
-        {/* Pending Committed Shares (Awaiting Advance Interest Payment) */}
-        {pendingCommittedRequests.length > 0 && (
+        {/* Pending Committed Shares (Awaiting Advance Interest Payment) — Huluga Mode only */}
+        {!isCoopGroup && pendingCommittedRequests.length > 0 && (
           <div
             data-testid="member-pending-committed-panel"
             className="rounded-xl border border-amber-300 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-3"
@@ -505,7 +587,7 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
           </div>
         )}
 
-        {isTreasurer && addCommittedSharesForMember && (
+        {!isCoopGroup && isTreasurer && addCommittedSharesForMember && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
               Member is committing shares to pay later?
@@ -1081,6 +1163,13 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = ({
         );
       })()}
     </Modal>
+
+    <CoopTransactionModal
+      isOpen={Boolean(coopTxCategory)}
+      onClose={() => setCoopTxCategory(null)}
+      defaultCategory={coopTxCategory || 'coop_additional_share'}
+      defaultMemberId={currentMember.id}
+    />
     </>
   );
 };

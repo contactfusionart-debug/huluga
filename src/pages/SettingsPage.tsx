@@ -38,6 +38,7 @@ export const SettingsPage: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const needsGroupSetup = dataSource === 'supabase' && (!settings?.groups || settings.groups.length === 0);
+  const isCoopGroup = settings?.groupType === 'coop';
 
   const [organizationName, setOrganizationName] = useState(settings?.organizationName || 'Huluga Community Fund');
   const [currencySymbol, setCurrencySymbol] = useState(settings?.currencySymbol || '₱');
@@ -211,14 +212,21 @@ export const SettingsPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-              System Settings
+              {isCoopGroup ? 'Cooperative Settings' : 'System Settings'}
             </h1>
             <Badge variant="emerald" size="sm" className="font-semibold">
               Treasurer Admin
             </Badge>
+            {isCoopGroup && (
+              <Badge variant="sky" size="sm" className="font-semibold">
+                Cooperative Mode
+              </Badge>
+            )}
           </div>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            Configure lending policies, switch database persistence modes, and inspect Supabase PostgreSQL DDL.
+            {isCoopGroup
+              ? 'Configure cooperative identity, par value per share, default lending policies, and database settings.'
+              : 'Configure lending policies, switch database persistence modes, and inspect Supabase PostgreSQL DDL.'}
           </p>
         </div>
       </div>
@@ -235,9 +243,13 @@ export const SettingsPage: React.FC = () => {
                   <Building className="w-4 h-4" />
                 </div>
                 <div>
-                  <CardTitle>Organization &amp; Lending Rules</CardTitle>
+                  <CardTitle>
+                    {isCoopGroup ? 'Cooperative Identity & Policy Rules' : 'Organization & Lending Rules'}
+                  </CardTitle>
                   <CardDescription>
-                    Base community fund parameters, monthly interest rates, and borrowing caps
+                    {isCoopGroup
+                      ? 'Cooperative name, par value per share, reference rates, and member policy caps (fixed-schedule loans support custom scheduled interest per product).'
+                      : 'Base community fund parameters, monthly interest rates, and borrowing caps'}
                   </CardDescription>
                 </div>
               </div>

@@ -818,7 +818,7 @@ export class LocalStorageAdapter implements DatabaseAdapter {
   async disburseLoan(
     applicationId: string,
     recordedBy: string,
-    options?: { method: 'cash' | 'e-wallet'; referenceNo?: string; loanDate?: string }
+    options?: import('../types').DisbursementOptions
   ): Promise<Loan> {
     const method = options?.method ?? 'cash';
     const refNo = options?.referenceNo?.trim();
@@ -852,6 +852,11 @@ export class LocalStorageAdapter implements DatabaseAdapter {
     const noteSuffix =
       method === 'e-wallet' ? ` [E-Wallet Ref: ${refNo}]` : ' [Cash]';
 
+    const isFixedMode = options?.interestMode === 'fixed';
+    const scheduledInterestVal = isFixedMode
+      ? Math.max(0, Math.round((Number(options?.scheduledInterest) || 0) * 100) / 100)
+      : undefined;
+
     const newLoan: Loan = {
       id: `loan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       groupId: app.groupId || (options as any)?.groupId,
@@ -859,7 +864,12 @@ export class LocalStorageAdapter implements DatabaseAdapter {
       borrowerId: app.borrowerId,
       borrowerName: app.borrowerName,
       principalAmount: app.requestedAmount,
-      monthlyInterestRate: app.monthlyInterestRate ?? 5.0,
+      monthlyInterestRate: isFixedMode ? 0 : (app.monthlyInterestRate ?? 5.0),
+      interestMode: isFixedMode ? 'fixed' : 'monthly',
+      scheduledInterest: scheduledInterestVal,
+      loanType: options?.loanType?.trim() || undefined,
+      applicationNo: options?.applicationNo?.trim() || undefined,
+      dueDate: options?.dueDate?.trim() || undefined,
       startDate: startDateStr,
       status: 'active',
       principalPaid: 0,

@@ -52,6 +52,7 @@ import { CoMakerConsentModal } from '../loans/CoMakerConsentModal';
 import { LoanLedgerView } from '../loans/LoanLedgerView';
 import { AnnouncementsBoard } from '../common/AnnouncementsBoard';
 import { MemberStatementModal } from '../members/MemberStatementModal';
+import { CoopMemberPassbook } from './CoopMemberPassbook';
 import type { Loan, LoanApplication } from '../../types';
 import { cn } from '../../utils/cn';
 
@@ -421,6 +422,10 @@ export const MemberDashboard: React.FC = () => {
     : 50000;
   const clampedEstimate = Math.min(estimateAmount, Math.max(1000, estimatorMax));
   const estimatedMonthlyInterest = Math.round(clampedEstimate * (monthlyRate / 100) * 100) / 100;
+
+  if (settings.groupType === 'coop') {
+    return <CoopMemberPassbook />;
+  }
 
   return (
     <div className="space-y-5 sm:space-y-6" data-testid="member-dashboard">
