@@ -1,16 +1,22 @@
 import { getSharedSupabaseClient, isSupabaseConfigured } from './supabaseAdapter';
-import { recalculatePayrollEntry, sanitizeDeductions } from './payrollEngine';
+import {
+  getDefaultPayrollSignatories,
+  recalculatePayrollEntry,
+  sanitizeDeductions,
+} from './payrollEngine';
 import type {
   PayrollEmployee,
   PayrollEntry,
   PayrollRun,
   PayrollRecurringDeductions,
+  PayrollSignatories,
 } from '../types';
 
 const LS_KEYS = {
   EMPLOYEES: 'huluga_payroll_employees',
   RUNS: 'huluga_payroll_runs',
   ENTRIES: 'huluga_payroll_entries',
+  SIGNATORIES: 'huluga_payroll_signatories',
 } as const;
 
 function mapEmployeeFromDb(row: any): PayrollEmployee {
@@ -30,8 +36,38 @@ function mapEmployeeFromDb(row: any): PayrollEmployee {
     pagibigGs: Number(row.pagibig_gs ?? 0),
     gsisExempt: Boolean(row.gsis_exempt),
     phicExempt: Boolean(row.phic_exempt),
+    lbpAccountNo: row.lbp_account_no ?? '',
+    tin: row.tin ?? '',
+    gsisBpNo: row.gsis_bp_no ?? '',
+    pagibigMid: row.pagibig_mid ?? '',
+    philhealthNo: row.philhealth_no ?? '',
     recurringDeductions: (row.recurring_deductions || {}) as PayrollRecurringDeductions,
     status: row.status === 'inactive' ? 'inactive' : 'active',
+  };
+}
+
+function mapSignatoriesFromDb(row: any, groupId: string): PayrollSignatories {
+  const def = getDefaultPayrollSignatories(groupId);
+  if (!row) return def;
+  return {
+    groupId: row.group_id || groupId,
+    lguName: row.lgu_name || def.lguName,
+    province: row.province || def.province,
+    municipality: row.municipality || def.municipality,
+    bankName: row.bank_name || def.bankName,
+    bankBranch: row.bank_branch || def.bankBranch,
+    mayorName: row.mayor_name || def.mayorName,
+    mayorTitle: row.mayor_title || def.mayorTitle,
+    viceMayorName: row.vice_mayor_name || def.viceMayorName,
+    viceMayorTitle: row.vice_mayor_title || def.viceMayorTitle,
+    budgetOfficerName: row.budget_officer_name || def.budgetOfficerName,
+    budgetOfficerTitle: row.budget_officer_title || def.budgetOfficerTitle,
+    accountantName: row.accountant_name || def.accountantName,
+    accountantTitle: row.accountant_title || def.accountantTitle,
+    treasurerName: row.treasurer_name || def.treasurerName,
+    treasurerTitle: row.treasurer_title || def.treasurerTitle,
+    preparedByName: row.prepared_by_name || def.preparedByName,
+    preparedByTitle: row.prepared_by_title || def.preparedByTitle,
   };
 }
 
@@ -147,6 +183,11 @@ export async function savePayrollEmployee(
       pagibig_gs: employee.pagibigGs,
       gsis_exempt: Boolean(employee.gsisExempt),
       phic_exempt: Boolean(employee.phicExempt),
+      lbp_account_no: employee.lbpAccountNo?.trim() || null,
+      tin: employee.tin?.trim() || null,
+      gsis_bp_no: employee.gsisBpNo?.trim() || null,
+      pagibig_mid: employee.pagibigMid?.trim() || null,
+      philhealth_no: employee.philhealthNo?.trim() || null,
       recurring_deductions: employee.recurringDeductions || {},
       status: employee.status || 'active',
       updated_at: new Date().toISOString(),
@@ -396,4 +437,98 @@ export async function updatePayrollRunStatus(
     LS_KEYS.RUNS,
     all.map((r) => (r.id === runId ? { ...r, ...patch } : r))
   );
+}
+
+export async function bulkUpdatePayrollEntries(
+  updatedEntries: PayrollEntry[],
+  dataSource: 'local' | 'supabase'
+): Promise<PayrollEntry[]> {
+  if (updatedEntries.length === 0) return [];
+  const recalculated = updatedEntries.map((e) => recalculatePayrollEntry(e));
+
+  if (useRemote(dataSource)) {
+    const results: PayrollEntry[] = [];
+    for (const row of recalculated) {
+      const saved = await updatePayrollEntryRow(row, dataSource);
+      results.push(saved);
+    }
+    return results;
+  }
+
+  const byId = new Map(recalculated.map((r) => [r.id, r]));
+  const all = readLocal<PayrollEntry>(LS_KEYS.ENTRIES);
+  writeLocal(
+    LS_KEYS.ENTRIES,
+    all.map((e) => byId.get(e.id) || e)
+  );
+  return recalculated;
+}
+
+export async function fetchPayrollSignatories(
+  groupId: string,
+  dataSource: 'local' | 'supabase'
+): Promise<PayrollSignatories> {
+  const fallback = getDefaultPayrollSignatories(groupId);
+  if (!groupId) return fallback;
+  if (useRemote(dataSource)) {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('payroll_signatories')
+      .select('*')
+      .eq('group_id', groupId)
+      .maybeSingle();
+    if (error) return fallback;
+    return mapSignatoriesFromDb(data, groupId);
+  }
+  const all = readLocal<PayrollSignatories>(LS_KEYS.SIGNATORIES);
+  return all.find((s) => s.groupId === groupId) || fallback;
+}
+
+export async function savePayrollSignatories(
+  signatories: PayrollSignatories,
+  dataSource: 'local' | 'supabase'
+): Promise<PayrollSignatories> {
+  if (useRemote(dataSource)) {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('payroll_signatories')
+      .upsert(
+        {
+          group_id: signatories.groupId,
+          lgu_name: signatories.lguName,
+          province: signatories.province,
+          municipality: signatories.municipality,
+          bank_name: signatories.bankName,
+          bank_branch: signatories.bankBranch,
+          mayor_name: signatories.mayorName,
+          mayor_title: signatories.mayorTitle,
+          vice_mayor_name: signatories.viceMayorName,
+          vice_mayor_title: signatories.viceMayorTitle,
+          budget_officer_name: signatories.budgetOfficerName,
+          budget_officer_title: signatories.budgetOfficerTitle,
+          accountant_name: signatories.accountantName,
+          accountant_title: signatories.accountantTitle,
+          treasurer_name: signatories.treasurerName,
+          treasurer_title: signatories.treasurerTitle,
+          prepared_by_name: signatories.preparedByName,
+          prepared_by_title: signatories.preparedByTitle,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'group_id' }
+      )
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return mapSignatoriesFromDb(data, signatories.groupId);
+  }
+
+  const all = readLocal<PayrollSignatories>(LS_KEYS.SIGNATORIES);
+  const exists = all.some((s) => s.groupId === signatories.groupId);
+  writeLocal(
+    LS_KEYS.SIGNATORIES,
+    exists
+      ? all.map((s) => (s.groupId === signatories.groupId ? signatories : s))
+      : [...all, signatories]
+  );
+  return signatories;
 }

@@ -3,10 +3,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
+  buildAgencyEmployeeSchedule,
+  buildAgencyScheduleExcelHtml,
   buildEntriesFromEmployees,
   buildGeneralPayrollExcelHtml,
   buildGovernmentForms,
+  buildLandBankAdvice,
+  buildLandBankAdviceCsv,
+  cloneEntriesFromPreviousRun,
   computeStatutoryAmounts,
+  getDefaultPayrollSignatories,
+  parseBulkDeductionPaste,
   recalculatePayrollEntry,
   summarizePayrollEntries,
 } from '../services/payrollEngine';
@@ -431,5 +438,163 @@ describe('LGU General Payroll, ObR/DV/JEV & NECCO Coop Sync', () => {
     await waitFor(() => {
       expect(screen.getByText('Posted')).toBeDefined();
     });
+
+    // 5. Open Payslips & LBP Advice tab, verify payslip + LandBank ATM Advice
+    fireEvent.click(screen.getByTestId('payroll-tab-payslips'));
+    expect(screen.getByTestId('payslips-grid').textContent).toContain('Era Mae V. Macalong');
+    fireEvent.click(screen.getByTestId('subview-lbp-btn'));
+    expect(screen.getByTestId('lbp-advice-card').textContent).toContain('LAND BANK OF THE PHILIPPINES');
+
+    // 6. Open Remittances tab and inspect per-employee NECCO schedule
+    fireEvent.click(screen.getByTestId('payroll-tab-remittances'));
+    expect(screen.getByTestId('agency-schedule-card')).toBeDefined();
+    fireEvent.click(screen.getByTestId('agency-pill-necco'));
+    expect(screen.getByTestId('agency-schedule-card').textContent).toContain('3,315.00');
+
+    // 7. Clone Previous Cutoff into a new run + Bulk Update Deductions via Paste
+    fireEvent.click(screen.getByTestId('new-payroll-run-btn'));
+    fireEvent.click(screen.getByTestId('run-source-clone'));
+    fireEvent.click(screen.getByTestId('confirm-new-run-btn'));
+
+    // New cloned run resets neccoPosted = false and carries ₱3,315 NECCO
+    await waitFor(() => {
+      expect(screen.getByTestId('payroll-kpi-necco').textContent).toContain('3,315.00');
+    });
+
+    fireEvent.click(screen.getByTestId('payroll-tab-general'));
+    fireEvent.click(screen.getByTestId('open-bulk-deductions-btn'));
+    fireEvent.change(screen.getByTestId('bulk-paste-textarea'), {
+      target: { value: 'Era Mae V. Macalong, 4000' },
+    });
+    fireEvent.click(screen.getByTestId('apply-bulk-deductions-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('payroll-kpi-necco').textContent).toContain('4,000.00');
+    });
+  });
+
+  it('builds LDC consolidated vouchers (Regular + Casual split), Per-Employee Agency Schedules, LBP ATM Advice CSV, Clone Cutoff & Bulk Paste parser', () => {
+    const employees: PayrollEmployee[] = [
+      {
+        id: 'emp-loc',
+        groupId: 'g-necco',
+        employeeNo: 1,
+        fullName: 'Aldy S. Bacadon',
+        position: 'GSO',
+        office: 'Local',
+        monthlySalary: 74113,
+        pera: 2000,
+        rata: 12750,
+        withholdingTax: 6451.64,
+        pagibigPs: 1100,
+        pagibigGs: 200,
+        lbpAccountNo: '0346-1122-33',
+        gsisBpNo: '2001234567',
+        recurringDeductions: {
+          cutoff1to15: { gsis_mpl: 5000, necco: 1500 },
+          cutoff16to31: { gsis_mpl: 11546.47, gsis_cpl: 966.67 },
+        },
+        status: 'active',
+      },
+      {
+        id: 'emp-cas',
+        groupId: 'g-necco',
+        employeeNo: 1,
+        fullName: 'Ronil A. Brabantes',
+        position: 'Casual',
+        office: 'Casual',
+        monthlySalary: 11449,
+        pera: 2000,
+        rata: 0,
+        withholdingTax: 0,
+        pagibigPs: 200,
+        pagibigGs: 200,
+        lbpAccountNo: '0346-9988-77',
+        gsisBpNo: '2007654321',
+        recurringDeductions: {
+          cutoff1to15: { gsis_emergency: 655.56 },
+          cutoff16to31: { necco: 2334 },
+        },
+        status: 'active',
+      },
+      {
+        id: 'emp-sb',
+        groupId: 'g-necco',
+        employeeNo: 1,
+        fullName: 'Allan B. Roa',
+        position: 'Vice Mayor',
+        office: 'SB',
+        monthlySalary: 81719,
+        pera: 2000,
+        rata: 14250,
+        withholdingTax: 9384.45,
+        pagibigPs: 1400,
+        pagibigGs: 200,
+        recurringDeductions: { cutoff1to15: { gsis_gsl: 9000 }, cutoff16to31: {} },
+        status: 'active',
+      },
+    ];
+
+    const run16: PayrollRun = {
+      id: 'run-16',
+      groupId: 'g-necco',
+      periodKey: '2026-12-16-31',
+      periodLabel: 'DECEMBER 16-31, 2026',
+      payrollKind: 'semi_monthly',
+      cutoff: '16-31',
+      payDate: '2026-12-31',
+      status: 'finalized',
+    };
+    const entries16 = buildEntriesFromEmployees(employees, run16).map((e, i) => ({
+      ...e,
+      id: `e16-${i}`,
+      neccoPosted: true,
+    }));
+
+    // 1. LDC Consolidated ObR / DV / JEV includes Local + Casual (excludes SB!) and splits Regular vs Casual
+    const ldcForms = buildGovernmentForms(run16, entries16, 'LDC');
+    expect(ldcForms.approverRole).toBe('mayor');
+    expect(ldcForms.isBalanced).toBe(true);
+    expect(ldcForms.obrLines.some((l) => l.accountCode === '5-01-01-010')).toBe(true);
+    expect(ldcForms.obrLines.some((l) => l.accountCode === '5-01-01-020')).toBe(true);
+    expect(ldcForms.dvOfficeBreakdown.map((o) => o.office).sort()).toEqual(['Casual', 'Local']);
+
+    // SB uses Vice Mayor signatory
+    const sbForms = buildGovernmentForms(run16, entries16, 'SB');
+    expect(sbForms.approverRole).toBe('vice_mayor');
+    expect(sbForms.isBalanced).toBe(true);
+
+    // 2. Per-Employee GSIS Agency Schedule includes PS, GS, ECC, and itemized loans
+    const gsisSchedule = buildAgencyEmployeeSchedule(entries16, employees, 'gsis');
+    expect(gsisSchedule.rows.length).toBe(3);
+    const aldyRow = gsisSchedule.rows.find((r) => r.employeeName === 'Aldy S. Bacadon')!;
+    expect(aldyRow.idNumber).toBe('2001234567');
+    expect(aldyRow.loansTotal).toBe(12513.14);
+    const sigs = getDefaultPayrollSignatories('g-necco');
+    expect(buildAgencyScheduleExcelHtml(run16, gsisSchedule, sigs)).toContain('2001234567');
+
+    // 3. LandBank ATM Advice for LDC carries account numbers & CSV export
+    const lbp = buildLandBankAdvice(entries16, employees, 'LDC');
+    expect(lbp.rows.length).toBe(2);
+    expect(lbp.missingAccountCount).toBe(0);
+    expect(lbp.grandTotal).toBe(ldcForms.dvNetAmount);
+    expect(buildLandBankAdviceCsv(lbp)).toContain('0346-1122-33');
+
+    // 4. Clone Previous Cutoff resets neccoPosted = false
+    const cloned = cloneEntriesFromPreviousRun(entries16, {
+      id: 'run-jan-16',
+      groupId: 'g-necco',
+      cutoff: '16-31',
+      payrollKind: 'semi_monthly',
+    });
+    expect(cloned.length).toBe(3);
+    expect(cloned.every((c) => c.neccoPosted === false)).toBe(true);
+
+    // 5. Bulk Deduction Paste fuzzy-matches employee names and computes new Net
+    const preview = parseBulkDeductionPaste('Aldy Bacadon\t2500\nUnknown Person, 500', entries16, 'necco');
+    expect(preview.length).toBe(2);
+    expect(preview[0].entry?.employeeName).toBe('Aldy S. Bacadon');
+    expect(preview[0].newNet).toBe(Number((preview[0].oldNet - 2500).toFixed(2)));
+    expect(preview[1].entry).toBeUndefined();
   });
 });

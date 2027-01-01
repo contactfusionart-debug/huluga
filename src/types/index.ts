@@ -516,8 +516,34 @@ export interface PayrollEmployee {
   pagibigGs: number;
   gsisExempt?: boolean;
   phicExempt?: boolean;
+  lbpAccountNo?: string;
+  tin?: string;
+  gsisBpNo?: string;
+  pagibigMid?: string;
+  philhealthNo?: string;
   recurringDeductions?: PayrollRecurringDeductions;
   status: 'active' | 'inactive';
+}
+
+export interface PayrollSignatories {
+  groupId: string;
+  lguName: string;
+  province: string;
+  municipality: string;
+  bankName: string;
+  bankBranch: string;
+  mayorName: string;
+  mayorTitle: string;
+  viceMayorName: string;
+  viceMayorTitle: string;
+  budgetOfficerName: string;
+  budgetOfficerTitle: string;
+  accountantName: string;
+  accountantTitle: string;
+  treasurerName: string;
+  treasurerTitle: string;
+  preparedByName: string;
+  preparedByTitle: string;
 }
 
 export interface PayrollRun {

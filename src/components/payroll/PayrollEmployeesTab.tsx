@@ -66,6 +66,11 @@ export const PayrollEmployeesTab: React.FC<PayrollEmployeesTabProps> = ({
       pagibigGs: 200,
       gsisExempt: false,
       phicExempt: false,
+      lbpAccountNo: '',
+      tin: '',
+      gsisBpNo: '',
+      pagibigMid: '',
+      philhealthNo: '',
       recurringDeductions: { cutoff1to15: {}, cutoff16to31: {} },
       status: 'active',
     });
@@ -96,6 +101,11 @@ export const PayrollEmployeesTab: React.FC<PayrollEmployeesTabProps> = ({
           pagibigGs: Number(editing.pagibigGs) || 0,
           gsisExempt: Boolean(editing.gsisExempt),
           phicExempt: Boolean(editing.phicExempt),
+          lbpAccountNo: editing.lbpAccountNo?.trim() || '',
+          tin: editing.tin?.trim() || '',
+          gsisBpNo: editing.gsisBpNo?.trim() || '',
+          pagibigMid: editing.pagibigMid?.trim() || '',
+          philhealthNo: editing.philhealthNo?.trim() || '',
           recurringDeductions: {
             cutoff1to15: sanitizeDeductions(editing.recurringDeductions?.cutoff1to15),
             cutoff16to31: sanitizeDeductions(editing.recurringDeductions?.cutoff16to31),
@@ -397,6 +407,61 @@ export const PayrollEmployeesTab: React.FC<PayrollEmployeesTabProps> = ({
                 />
                 <span>PhilHealth Exempt</span>
               </label>
+            </div>
+
+            {/* Bank & Government IDs (for LBP ATM Advice & Agency Schedules) */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+              <div>
+                <label className="block text-[11px] text-zinc-500 mb-1">LBP Account No.</label>
+                <input
+                  type="text"
+                  placeholder="ATM / Account #"
+                  value={editing.lbpAccountNo || ''}
+                  onChange={(e) => setEditing({ ...editing, lbpAccountNo: e.target.value })}
+                  data-testid="payroll-emp-lbp-input"
+                  className="w-full px-2 py-1.5 font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-500 mb-1">TIN</label>
+                <input
+                  type="text"
+                  placeholder="000-000-000"
+                  value={editing.tin || ''}
+                  onChange={(e) => setEditing({ ...editing, tin: e.target.value })}
+                  className="w-full px-2 py-1.5 font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-500 mb-1">GSIS BP No.</label>
+                <input
+                  type="text"
+                  placeholder="BP Number"
+                  value={editing.gsisBpNo || ''}
+                  onChange={(e) => setEditing({ ...editing, gsisBpNo: e.target.value })}
+                  className="w-full px-2 py-1.5 font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-500 mb-1">Pag-IBIG MID</label>
+                <input
+                  type="text"
+                  placeholder="MID Number"
+                  value={editing.pagibigMid || ''}
+                  onChange={(e) => setEditing({ ...editing, pagibigMid: e.target.value })}
+                  className="w-full px-2 py-1.5 font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-zinc-500 mb-1">PhilHealth No.</label>
+                <input
+                  type="text"
+                  placeholder="PHIC Number"
+                  value={editing.philhealthNo || ''}
+                  onChange={(e) => setEditing({ ...editing, philhealthNo: e.target.value })}
+                  className="w-full px-2 py-1.5 font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                />
+              </div>
             </div>
 
             {/* Key Recurring Deductions (NECCO + top banks/loans) */}

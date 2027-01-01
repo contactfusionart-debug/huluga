@@ -12,6 +12,8 @@ import {
   Download,
   Wallet,
   Building2,
+  ReceiptText,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -20,6 +22,8 @@ import {
   DEDUCTION_FIELDS,
   buildEntriesFromEmployees,
   buildGeneralPayrollExcelHtml,
+  cloneEntriesFromPreviousRun,
+  getDefaultPayrollSignatories,
   recalculatePayrollEntry,
   sanitizeDeductions,
   summarizePayrollEntries,
@@ -29,13 +33,14 @@ import {
   fetchPayrollEmployees,
   fetchPayrollEntries,
   fetchPayrollRuns,
+  fetchPayrollSignatories,
   updatePayrollEntryRow,
   updatePayrollRunStatus,
 } from '../services/payrollService';
 import { downloadFile } from '../utils/exportUtils';
 import { formatCurrency, toISODateString } from '../utils/formatters';
 import { PageHeader } from '../components/common/PageHeader';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/common/Card';
+import { Card, CardContent } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Badge } from '../components/common/Badge';
 import { Modal } from '../components/common/Modal';
@@ -43,6 +48,9 @@ import { EmptyState } from '../components/common/EmptyState';
 import { GovernmentFormsPanel } from '../components/payroll/GovernmentFormsPanel';
 import { PayrollNeccoSyncPanel } from '../components/payroll/PayrollNeccoSyncPanel';
 import { PayrollEmployeesTab } from '../components/payroll/PayrollEmployeesTab';
+import { PayslipsAndBankPanel } from '../components/payroll/PayslipsAndBankPanel';
+import { AgencyRemittanceSchedulesPanel } from '../components/payroll/AgencyRemittanceSchedulesPanel';
+import { BulkDeductionUpdateModal } from '../components/payroll/BulkDeductionUpdateModal';
 import type {
   PayrollCutoff,
   PayrollDeductionsMap,
@@ -50,10 +58,11 @@ import type {
   PayrollEntry,
   PayrollKind,
   PayrollRun,
+  PayrollSignatories,
 } from '../types';
 import { cn } from '../utils/cn';
 
-type PayrollTab = 'general' | 'remittances' | 'forms' | 'necco_sync' | 'employees';
+type PayrollTab = 'general' | 'payslips' | 'remittances' | 'forms' | 'necco_sync' | 'employees';
 
 export const PayrollPage: React.FC = () => {
   const { currentUser } = useAuth();
@@ -69,13 +78,20 @@ export const PayrollPage: React.FC = () => {
   const [runs, setRuns] = useState<PayrollRun[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string>('');
   const [entries, setEntries] = useState<PayrollEntry[]>([]);
+  const [signatories, setSignatories] = useState<PayrollSignatories>(() =>
+    getDefaultPayrollSignatories(groupId)
+  );
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const [officeFilter, setOfficeFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [focusedPayslipEntryId, setFocusedPayslipEntryId] = useState<string | null>(null);
+  const [isBulkUpdateOpen, setIsBulkUpdateOpen] = useState<boolean>(false);
 
   // Create New Run Modal
   const [isNewRunOpen, setIsNewRunOpen] = useState(false);
+  const [newRunSource, setNewRunSource] = useState<'roster' | 'clone'>('roster');
+  const [cloneSourceRunId, setCloneSourceRunId] = useState<string>('');
   const [newRunKind, setNewRunKind] = useState<PayrollKind>('semi_monthly');
   const [newRunCutoff, setNewRunCutoff] = useState<PayrollCutoff>('1-15');
   const [newRunMonth, setNewRunMonth] = useState<string>(() => toISODateString(new Date()).slice(0, 7));
@@ -89,15 +105,20 @@ export const PayrollPage: React.FC = () => {
   const loadBase = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [emps, runList] = await Promise.all([
+      const [emps, runList, sigs] = await Promise.all([
         fetchPayrollEmployees(groupId, dataSource),
         fetchPayrollRuns(groupId, dataSource),
+        fetchPayrollSignatories(groupId, dataSource),
       ]);
       setEmployees(emps);
       setRuns(runList);
+      setSignatories(sigs);
       setSelectedRunId((prev) =>
         prev && runList.some((r) => r.id === prev) ? prev : runList[0]?.id || ''
       );
+      if (runList.length > 0) {
+        setCloneSourceRunId((prev) => prev || runList[0].id);
+      }
     } catch (err: any) {
       showToast(err?.message || 'Could not load payroll data.', 'error');
     } finally {
@@ -172,12 +193,23 @@ export const PayrollPage: React.FC = () => {
           ? `${monthName} ${cutoff === '1-15' ? '01-15' : '16-31'}, ${yearNum}`
           : `${newRunKind.toUpperCase()} BONUS ${yearNum}`;
 
-      const generated = buildEntriesFromEmployees(employees, {
-        id: '',
-        groupId,
-        cutoff,
-        payrollKind: newRunKind,
-      });
+      let generated: Omit<PayrollEntry, 'id'>[] = [];
+      if (newRunSource === 'clone' && cloneSourceRunId) {
+        const sourceRows = await fetchPayrollEntries(cloneSourceRunId, dataSource);
+        generated = cloneEntriesFromPreviousRun(sourceRows, {
+          id: '',
+          groupId,
+          cutoff,
+          payrollKind: newRunKind,
+        });
+      } else {
+        generated = buildEntriesFromEmployees(employees, {
+          id: '',
+          groupId,
+          cutoff,
+          payrollKind: newRunKind,
+        });
+      }
 
       const { run, entries: createdEntries } = await createPayrollRunWithEntries(
         {
@@ -199,7 +231,9 @@ export const PayrollPage: React.FC = () => {
       setEntries(createdEntries);
       setIsNewRunOpen(false);
       showToast(
-        `Created payroll run "${periodLabel}" with ${createdEntries.length} employee rows.`,
+        newRunSource === 'clone'
+          ? `Cloned previous cutoff into "${periodLabel}" (${createdEntries.length} employee rows).`
+          : `Created payroll run "${periodLabel}" with ${createdEntries.length} employee rows.`,
         'success'
       );
     } catch (err: any) {
@@ -423,14 +457,15 @@ export const PayrollPage: React.FC = () => {
         </div>
       )}
 
-      {/* 5 Organized Payroll Tabs */}
+      {/* 6 Organized Payroll Tabs */}
       <div
-        className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800"
+        className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 print:hidden"
         role="tablist"
       >
         {[
           { id: 'general' as const, label: 'General Payroll', icon: FileSpreadsheet },
-          { id: 'remittances' as const, label: 'Deductions & Remittances', icon: Building2 },
+          { id: 'payslips' as const, label: 'Payslips & LBP', icon: ReceiptText },
+          { id: 'remittances' as const, label: 'Remittances', icon: Building2 },
           { id: 'forms' as const, label: 'ObR / DV / JEV', icon: FileText },
           { id: 'necco_sync' as const, label: 'NECCO Coop Sync', icon: ArrowRightLeft },
           { id: 'employees' as const, label: `Roster (${employees.length})`, icon: Users },
@@ -443,7 +478,10 @@ export const PayrollPage: React.FC = () => {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                if (tab.id !== 'payslips') setFocusedPayslipEntryId(null);
+              }}
               data-testid={`payroll-tab-${tab.id}`}
               className={cn(
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer',
@@ -476,6 +514,17 @@ export const PayrollPage: React.FC = () => {
           description="Generate a 1–15, 16–31, or bonus payroll run directly from your employee roster."
           action={{ label: 'New Payroll Run', onClick: () => setIsNewRunOpen(true) }}
         />
+      ) : activeTab === 'payslips' ? (
+        <PayslipsAndBankPanel
+          run={selectedRun}
+          entries={entries}
+          employees={employees}
+          offices={officesInRun}
+          currency={currency}
+          signatories={signatories}
+          focusedEntryId={focusedPayslipEntryId}
+          onClearFocus={() => setFocusedPayslipEntryId(null)}
+        />
       ) : activeTab === 'forms' ? (
         <GovernmentFormsPanel
           run={selectedRun}
@@ -483,6 +532,8 @@ export const PayrollPage: React.FC = () => {
           offices={officesInRun}
           currency={currency}
           organizationName={orgName}
+          signatories={signatories}
+          onSignatoriesSaved={setSignatories}
         />
       ) : activeTab === 'necco_sync' ? (
         <PayrollNeccoSyncPanel
@@ -495,93 +546,13 @@ export const PayrollPage: React.FC = () => {
           }}
         />
       ) : activeTab === 'remittances' ? (
-        <div className="space-y-5" data-testid="payroll-remittances-tab">
-          <Card className="border-zinc-200/80 dark:border-zinc-800">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Agency &amp; Bank Remittance Summary</CardTitle>
-              <CardDescription>
-                Consolidated payroll deductions and employer government shares for {selectedRun.periodLabel}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 text-[11px] uppercase text-zinc-500">
-                      <th className="py-2 pr-3">Agency / Payable</th>
-                      <th className="py-2 px-2">Account Code</th>
-                      <th className="py-2 px-2 text-right">Employees</th>
-                      <th className="py-2 px-2 text-right">Employee Share</th>
-                      <th className="py-2 px-2 text-right">Govt Share</th>
-                      <th className="py-2 pl-2 text-right">Total Remittance</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
-                    {fullRunSummary.remittances.map((rem) => (
-                      <tr key={rem.key} className={rem.key === 'necco' ? 'bg-emerald-50/40 dark:bg-emerald-950/15' : ''}>
-                        <td className="py-2 pr-3 font-medium text-zinc-900 dark:text-zinc-100">
-                          {rem.label}
-                        </td>
-                        <td className="py-2 px-2 font-mono text-zinc-500">{rem.jevCode}</td>
-                        <td className="py-2 px-2 text-right font-mono">{rem.employeeCount}</td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums">
-                          {formatCurrency(rem.employeeShare, currency)}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-zinc-500">
-                          {rem.govtShare > 0 ? formatCurrency(rem.govtShare, currency) : '—'}
-                        </td>
-                        <td className="py-2 pl-2 text-right font-mono tabular-nums font-semibold text-zinc-950 dark:text-zinc-50">
-                          {formatCurrency(rem.totalRemittance, currency)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-zinc-200/80 dark:border-zinc-800">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Totals by Office (Grand Total Sheet)</CardTitle>
-              <CardDescription>Per-office gross pay, deductions, NECCO deduction, and net payroll disbursed</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 text-[11px] uppercase text-zinc-500">
-                      <th className="py-2 pr-3">Office</th>
-                      <th className="py-2 px-2 text-right">Personnel</th>
-                      <th className="py-2 px-2 text-right">Gross Pay</th>
-                      <th className="py-2 px-2 text-right">Deductions</th>
-                      <th className="py-2 px-2 text-right">NECCO</th>
-                      <th className="py-2 pl-2 text-right">Net Received</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800">
-                    {fullRunSummary.officeTotals.map((o) => (
-                      <tr key={o.office}>
-                        <td className="py-2 pr-3 font-semibold text-zinc-900 dark:text-zinc-100">{o.office}</td>
-                        <td className="py-2 px-2 text-right font-mono">{o.employeeCount}</td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums">{formatCurrency(o.grossEarnings, currency)}</td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-amber-700 dark:text-amber-400">
-                          {formatCurrency(o.totalEmployeeDeductions, currency)}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                          {formatCurrency(o.neccoTotal, currency)}
-                        </td>
-                        <td className="py-2 pl-2 text-right font-mono tabular-nums font-bold">
-                          {formatCurrency(o.netReceived, currency)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <AgencyRemittanceSchedulesPanel
+          run={selectedRun}
+          entries={entries}
+          employees={employees}
+          currency={currency}
+          signatories={signatories}
+        />
       ) : (
         /* General Payroll Tab */
         <div className="space-y-3" data-testid="payroll-general-tab">
@@ -604,15 +575,26 @@ export const PayrollPage: React.FC = () => {
               ))}
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search employee..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
-              />
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsBulkUpdateOpen(true)}
+                data-testid="open-bulk-deductions-btn"
+                icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
+              >
+                Bulk Update Deductions
+              </Button>
+              <div className="relative flex-1 sm:w-56">
+                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search employee..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                />
+              </div>
             </div>
           </div>
 
@@ -674,16 +656,30 @@ export const PayrollPage: React.FC = () => {
                         <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-zinc-950 dark:text-zinc-50">
                           {formatCurrency(row.netReceived, currency)}
                         </td>
-                        <td className="py-2 px-2 text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEditingEntry(row)}
-                            data-testid={`edit-payroll-row-${row.id}`}
-                            icon={<Pencil className="w-3 h-3" />}
-                          >
-                            Edit
-                          </Button>
+                        <td className="py-2 px-2 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setFocusedPayslipEntryId(row.id);
+                                setActiveTab('payslips');
+                              }}
+                              data-testid={`payslip-row-${row.id}`}
+                              icon={<ReceiptText className="w-3 h-3" />}
+                            >
+                              Slip
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditingEntry(row)}
+                              data-testid={`edit-payroll-row-${row.id}`}
+                              icon={<Pencil className="w-3 h-3" />}
+                            >
+                              Edit
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -736,10 +732,58 @@ export const PayrollPage: React.FC = () => {
         isOpen={isNewRunOpen}
         onClose={() => !isCreatingRun && setIsNewRunOpen(false)}
         title="Generate New Payroll Run"
-        description={`Auto-generates rows for all ${employees.filter((e) => e.status !== 'inactive').length} active employees with Philippine statutory formulas.`}
+        description="Clone exact deductions from a prior cutoff or generate fresh rows from your employee roster templates."
         size="md"
       >
         <form onSubmit={handleCreateRun} className="space-y-4 text-xs">
+          {runs.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950 p-3">
+              <label className="block font-semibold text-zinc-800 dark:text-zinc-200">
+                Starting Data Source
+              </label>
+              <div className="flex flex-wrap gap-3">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="runSource"
+                    checked={newRunSource === 'roster'}
+                    onChange={() => setNewRunSource('roster')}
+                    data-testid="run-source-roster"
+                  />
+                  <span>Roster Templates ({employees.filter((e) => e.status !== 'inactive').length} active)</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="runSource"
+                    checked={newRunSource === 'clone'}
+                    onChange={() => {
+                      setNewRunSource('clone');
+                      const matching = runs.find((r) => r.cutoff === newRunCutoff) || runs[0];
+                      if (matching) setCloneSourceRunId(matching.id);
+                    }}
+                    data-testid="run-source-clone"
+                  />
+                  <span>Clone Previous Cutoff</span>
+                </label>
+              </div>
+              {newRunSource === 'clone' && (
+                <select
+                  value={cloneSourceRunId}
+                  onChange={(e) => setCloneSourceRunId(e.target.value)}
+                  data-testid="clone-source-run-select"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                >
+                  {runs.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      Clone: {r.periodLabel} ({r.cutoff})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-medium mb-1">Payroll Type</label>
@@ -972,6 +1016,18 @@ export const PayrollPage: React.FC = () => {
           </form>
         )}
       </Modal>
+      {/* Bulk Deduction Update Modal */}
+      <BulkDeductionUpdateModal
+        isOpen={isBulkUpdateOpen}
+        onClose={() => setIsBulkUpdateOpen(false)}
+        entries={entries}
+        offices={officesInRun}
+        currency={currency}
+        onApplied={(updated) => {
+          const map = new Map(updated.map((u) => [u.id, u]));
+          setEntries((prev) => prev.map((row) => map.get(row.id) || row));
+        }}
+      />
     </div>
   );
 };
