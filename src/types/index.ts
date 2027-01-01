@@ -466,3 +466,101 @@ export interface PaymentAllocation {
   principalPortion: number;
   excessAmount: number;
 }
+
+// --- LGU Semi-Monthly Payroll + NECCO Sync ---
+
+export type PayrollKind = 'semi_monthly' | 'midyear' | 'yearend' | 'pei' | 'praise';
+export type PayrollCutoff = '1-15' | '16-31' | 'bonus';
+
+export interface PayrollDeductionsMap {
+  gsis_conso?: number;
+  gsis_policy?: number;
+  gsis_cpl?: number;
+  gsis_mpl_lite?: number;
+  gsis_mpl?: number;
+  gsis_emergency?: number;
+  gsis_gsl?: number;
+  gsis_housing?: number;
+  gsis_gfal?: number;
+  pagibig_mpl?: number;
+  necco?: number;
+  fvb?: number;
+  bdo?: number;
+  dbp?: number;
+  lbp?: number;
+  producers?: number;
+  msu_iit?: number;
+  tagum?: number;
+  mccb?: number;
+  ncrb?: number;
+}
+
+export interface PayrollRecurringDeductions {
+  cutoff1to15?: PayrollDeductionsMap;
+  cutoff16to31?: PayrollDeductionsMap;
+}
+
+export interface PayrollEmployee {
+  id: string;
+  groupId: string;
+  memberId?: string;
+  employeeNo: number;
+  fullName: string;
+  position?: string;
+  office: string;
+  monthlySalary: number;
+  pera: number;
+  rata: number;
+  withholdingTax: number;
+  pagibigPs: number;
+  pagibigGs: number;
+  gsisExempt?: boolean;
+  phicExempt?: boolean;
+  recurringDeductions?: PayrollRecurringDeductions;
+  status: 'active' | 'inactive';
+}
+
+export interface PayrollRun {
+  id: string;
+  groupId: string;
+  periodKey: string;
+  periodLabel: string;
+  payrollKind: PayrollKind;
+  cutoff: PayrollCutoff;
+  payDate: string;
+  status: 'draft' | 'finalized';
+  neccoSyncedAt?: string;
+  neccoSyncedBy?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt?: string;
+}
+
+export interface PayrollEntry {
+  id: string;
+  groupId: string;
+  runId: string;
+  employeeId?: string;
+  memberId?: string;
+  employeeNo: number;
+  employeeName: string;
+  position?: string;
+  office: string;
+  monthlySalary: number;
+  amountEarned: number;
+  pera: number;
+  rata: number;
+  withholdingTax: number;
+  phicPs: number;
+  phicGs: number;
+  gsisPs: number;
+  gsisGs: number;
+  gsisEcc: number;
+  pagibigPs: number;
+  pagibigGs: number;
+  deductions: PayrollDeductionsMap;
+  neccoDeduction: number;
+  totalDeductions: number;
+  netReceived: number;
+  neccoPosted?: boolean;
+}

@@ -13,6 +13,7 @@ import {
   LogOut,
   ChevronRight,
   FileDown,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
 import { DataContext } from '../../context/DataContext';
@@ -35,21 +36,24 @@ interface NavItemConfig {
   isCoMakerBadge?: boolean;
   treasurerNotice?: boolean;
   treasurerOnly?: boolean;
+  coopOnly?: boolean;
+  coopSection?: 'payroll' | 'coop' | 'workspace';
 }
 
 const NAV_ITEMS: NavItemConfig[] = [
-  { name: 'Home', to: '/', icon: LayoutDashboard },
-  { name: 'Shares', to: '/shares', icon: Wallet, isShareRequestBadge: true, treasurerOnly: true },
+  { name: 'General Payroll', to: '/payroll', icon: FileSpreadsheet, treasurerOnly: true, coopOnly: true, coopSection: 'payroll' },
+  { name: 'Home', to: '/', icon: LayoutDashboard, coopSection: 'coop' },
+  { name: 'Shares', to: '/shares', icon: Wallet, isShareRequestBadge: true, treasurerOnly: true, coopSection: 'coop' },
   { name: 'Committed Shares', to: '/committed-shares', icon: CalendarClock, isCommittedBadge: true, treasurerOnly: true },
-  { name: 'Loans', to: '/loans', icon: HandCoins, isPendingBadge: true, treasurerOnly: true },
-  { name: 'Due Calendar', to: '/calendar', icon: CalendarDays, treasurerOnly: true },
-  { name: 'Co-Maker', to: '/co-maker', icon: ShieldCheck, isCoMakerBadge: true },
-  { name: 'Members', to: '/members', icon: Users, treasurerOnly: true },
-  { name: 'Analytics', to: '/analytics', icon: BarChart3, treasurerOnly: true },
-  { name: 'My Groups', to: '/my-groups', icon: Users, treasurerOnly: true },
-  { name: 'Downloads', to: '/downloads', icon: FileDown },
-  { name: 'Switch Group', to: '/select-group', icon: Users },
-  { name: 'Settings', to: '/settings', icon: Settings, treasurerNotice: true, treasurerOnly: true },
+  { name: 'Loans', to: '/loans', icon: HandCoins, isPendingBadge: true, treasurerOnly: true, coopSection: 'coop' },
+  { name: 'Due Calendar', to: '/calendar', icon: CalendarDays, treasurerOnly: true, coopSection: 'payroll' },
+  { name: 'Co-Maker', to: '/co-maker', icon: ShieldCheck, isCoMakerBadge: true, coopSection: 'coop' },
+  { name: 'Members', to: '/members', icon: Users, treasurerOnly: true, coopSection: 'coop' },
+  { name: 'Analytics', to: '/analytics', icon: BarChart3, treasurerOnly: true, coopSection: 'coop' },
+  { name: 'My Groups', to: '/my-groups', icon: Users, treasurerOnly: true, coopSection: 'workspace' },
+  { name: 'Downloads', to: '/downloads', icon: FileDown, coopSection: 'workspace' },
+  { name: 'Switch Group', to: '/select-group', icon: Users, coopSection: 'workspace' },
+  { name: 'Settings', to: '/settings', icon: Settings, treasurerNotice: true, treasurerOnly: true, coopSection: 'workspace' },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
@@ -77,11 +81,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
     : (isMember ? NAV_ITEMS.filter((item) => !item.treasurerOnly) : NAV_ITEMS)
         .filter((item) => !(isLockedSingleGroup && item.to === '/select-group'))
         .filter((item) => !(isCoopGroup && item.to === '/committed-shares'))
+        .filter((item) => !(!isCoopGroup && item.coopOnly))
         .map((item) =>
           isCoopGroup && COOP_NAV_LABELS[item.to]
             ? { ...item, name: COOP_NAV_LABELS[item.to] }
             : item
         );
+
+  const groupedCoopSections = useMemo(() => {
+    if (!isCoopGroup || isSuperAdmin || isMember) return null;
+    const payrollItems = visibleNavItems.filter((i) => i.coopSection === 'payroll');
+    const coopItems = visibleNavItems.filter((i) => i.coopSection === 'coop');
+    const workspaceItems = visibleNavItems.filter((i) => i.coopSection === 'workspace');
+    return [
+      { id: 'payroll', title: 'Payroll', items: payrollItems },
+      { id: 'coop', title: 'Cooperative (Sub-Feature)', items: coopItems },
+      { id: 'workspace', title: 'Workspace', items: workspaceItems },
+    ].filter((s) => s.items.length > 0);
+  }, [isCoopGroup, isSuperAdmin, isMember, visibleNavItems]);
   const applications = data?.applications ?? [];
   const shareRequests = data?.shareRequests ?? [];
   const defaultRate = data?.settings?.defaultMonthlyInterestRate ?? 5.0;
@@ -131,8 +148,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
     >
       {/* Navigation Links */}
       <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
-        <nav className="space-y-0.5" aria-label="Main Navigation">
-          {visibleNavItems.map((item) => {
+        <nav className="space-y-4" aria-label="Main Navigation">
+          {(groupedCoopSections ?? [{ id: 'main', title: '', items: visibleNavItems }]).map((section) => (
+            <div key={section.id} className="space-y-0.5">
+              {section.title && (
+                <div
+                  className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 select-none"
+                  data-testid={`sidebar-section-${section.id}`}
+                >
+                  {section.title}
+                </div>
+              )}
+              {section.items.map((item) => {
             const active = isActive(item.to);
             const Icon = item.icon;
 
@@ -230,6 +257,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose, className }) => {
               </Link>
             );
           })}
+            </div>
+          ))}
         </nav>
 
         {/* Member Standing Card */}

@@ -19,6 +19,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { SharesPage } from './pages/SharesPage';
 import { CommittedSharesPage } from './pages/CommittedSharesPage';
 import { LoansHubPage } from './pages/LoansHubPage';
+import { PayrollPage } from './pages/PayrollPage';
 import { DueCalendarPage } from './pages/DueCalendarPage';
 import { MembersPage } from './pages/MembersPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
@@ -125,6 +126,7 @@ export function AppRoutes() {
             <Route path="/co-maker" element={<CoMakerPage />} />
             <Route path="/downloads" element={<DownloadsPage />} />
             <Route element={<TreasurerOnlyRoute />}>
+              <Route path="/payroll" element={<PayrollPage />} />
               <Route path="/shares" element={<SharesPage />} />
               <Route path="/committed-shares" element={<CommittedSharesPage />} />
               <Route path="/loans" element={<LoansHubPage />} />

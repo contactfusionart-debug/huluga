@@ -206,6 +206,13 @@ export const CoopExecutiveCockpit: React.FC = () => {
         actions={
           <div className="hidden sm:flex items-center gap-2">
             <Link
+              to="/payroll"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100/70 text-xs font-semibold text-emerald-800 dark:text-emerald-300 transition-colors"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+              General Payroll
+            </Link>
+            <Link
               to="/calendar"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors"
             >
